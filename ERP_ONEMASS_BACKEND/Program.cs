@@ -1,5 +1,11 @@
-var builder = WebApplication.CreateBuilder(args);
+using Microsoft.EntityFrameworkCore;
+using ERP_ONEMASS_BACKEND.Data;
 
+var builder = WebApplication.CreateBuilder(args);
+var conneccionBaseDatos = builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? builder.Configuration["DefaultConnection"]
+            ?? throw new InvalidOperationException("ConexionInvalida string 'DefaultConnection' not found.");
+builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conneccionBaseDatos));  
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
