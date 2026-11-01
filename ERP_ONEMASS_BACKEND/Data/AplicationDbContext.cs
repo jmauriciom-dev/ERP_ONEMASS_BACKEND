@@ -9,7 +9,6 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
 
         }
-
         public  AplicationDbContext(DbContextOptions<AplicationDbContext>options) : base(options)
         {
 
