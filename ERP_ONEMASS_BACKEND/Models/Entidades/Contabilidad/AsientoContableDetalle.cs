@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
@@ -26,5 +27,6 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
         public AsientoContable AsientoContable { get; set; } = null!;
 
         public CuentaContable CuentaContable { get; set; } = null!;
+        public CentroCosto? CentroCosto { get; set; }
     }
 }

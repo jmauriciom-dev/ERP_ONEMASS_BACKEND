@@ -22,7 +22,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
         public decimal ImporteTotal { get; set; }
 
         [Required, StringLength(30)]
-        public EstadoProgramacionPago EstadoCodigo { get; set; } = EstadoProgramacionPago.Borrador;
+        public EstadoProgramacionPago Estado { get; set; } = EstadoProgramacionPago.Borrador;
 
         public ICollection<ProgramacionPagoDetalle> Detalles { get; set; }
             = [];

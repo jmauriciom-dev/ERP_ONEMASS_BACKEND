@@ -1,9 +1,11 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 {
+    [Table("ComprobantesProveedor")]
     public class ComprobanteProveedor: Base.EntidadAuditable
     {
 
@@ -45,5 +47,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 
         public ICollection<ComprobanteProveedorDetalle> Detalles { get; set; }
             = [];
+        public TipoComprobante TipoComprobante { get; set; } = null!;
+        public Moneda Moneda { get; set; } = null!;
     }
 }
