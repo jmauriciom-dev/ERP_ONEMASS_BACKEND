@@ -1,4 +1,5 @@
-﻿using ERP_ONEMASS_BACKEND.Models.Enums;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using System.ComponentModel.DataAnnotations;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
@@ -21,5 +22,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
 
         [StringLength(500)]
         public string? Comentario { get; set; }
+
+        public ProgramacionPago ProgramacionPago { get; set; } = null!;
+        public Usuario UsuarioAutorizador { get; set; } = null!;
     }
 }

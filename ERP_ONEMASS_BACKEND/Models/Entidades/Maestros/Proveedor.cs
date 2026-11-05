@@ -39,5 +39,6 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
 
         public ICollection<CuentaPorPagar> CuentasPorPagar { get; set; }
             = new List<CuentaPorPagar>();
+        public Moneda Moneda { get; set; } = null!;
     }
 }
