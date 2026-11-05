@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
 {
@@ -13,6 +14,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
 
         }
+
+        public DbSet<Usuario> Usuario { get; set; }
 
      
 
