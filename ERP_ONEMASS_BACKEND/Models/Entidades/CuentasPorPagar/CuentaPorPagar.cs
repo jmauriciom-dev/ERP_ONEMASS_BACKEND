@@ -1,7 +1,8 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
-using ERP_ONEMASS_BACKEND.Models.Enums;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 {
@@ -58,5 +59,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 
         public ICollection<CuotaCuentaPorPagar> Cuotas { get; set; }
             = [];
+
+        public Moneda Moneda { get; set; } = null!;
+        public Usuario? BloqueadaPorUsuario { get; set; }
     }
 }

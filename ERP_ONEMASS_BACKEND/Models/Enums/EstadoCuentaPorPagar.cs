@@ -7,7 +7,6 @@
         Vencida = 3,
         ParcialmentePagada = 4,
         Pagada = 5,
-        Bloqueada = 6,
         Anulada = 7
     }
 }

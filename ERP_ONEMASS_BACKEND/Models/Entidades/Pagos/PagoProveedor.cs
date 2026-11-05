@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
@@ -28,6 +30,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
 
         public ICollection<AplicacionPago> Aplicaciones { get; set; }
             = [];
+
+        public OrdenPago OrdenPago { get; set; } = null!;
+        public Proveedor Proveedor { get; set; } = null!;
+        public Moneda Moneda { get; set; } = null!;
+        public AsientoContable? AsientoContable { get; set; }
 
     }
 }

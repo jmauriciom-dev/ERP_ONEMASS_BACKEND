@@ -1,4 +1,5 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
@@ -36,5 +37,9 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
 
         public ICollection<RespuestaBancaria> Respuestas { get; set; }
             = [];
+
+        public ProgramacionPago ProgramacionPago { get; set; } = null!;
+        public CuentaBancaria CuentaBancariaOrigen { get; set; } = null!;
+        public Usuario? UsuarioEjecutor { get; set; }
     }
 }

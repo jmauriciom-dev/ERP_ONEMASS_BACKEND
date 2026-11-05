@@ -1,6 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
-using System.ComponentModel.DataAnnotations;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 {
@@ -34,5 +35,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 
         public ICollection<AsientoContableDetalle> Detalles { get; set; }
             = [];
+
+        public Moneda Moneda { get; set; } = null!;
     }
 }
