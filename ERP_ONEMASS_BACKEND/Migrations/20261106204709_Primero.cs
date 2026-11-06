@@ -6,77 +6,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ERP_ONEMASS_BACKEND.Migrations
 {
     /// <inheritdoc />
-    public partial class EsperoFuncione : Migration
+    public partial class Primero : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "CreadoPor",
-                table: "Usuario");
-
-            migrationBuilder.DropColumn(
-                name: "Modificado",
-                table: "Usuario");
-
-            migrationBuilder.DropColumn(
-                name: "ModificadoPor",
-                table: "Usuario");
-
-            migrationBuilder.RenameColumn(
-                name: "celular",
-                table: "Usuario",
-                newName: "Celular");
-
-            migrationBuilder.RenameColumn(
-                name: "Password",
-                table: "Usuario",
-                newName: "PasswordHash");
-
-            migrationBuilder.AlterColumn<string>(
-                name: "Celular",
-                table: "Usuario",
-                type: "nvarchar(15)",
-                maxLength: 15,
-                nullable: true,
-                oldClrType: typeof(string),
-                oldType: "nvarchar(50)",
-                oldMaxLength: 50);
-
-            migrationBuilder.AlterColumn<DateOnly>(
-                name: "FechaNacimiento",
-                table: "Usuario",
-                type: "date",
-                nullable: true,
-                oldClrType: typeof(DateOnly),
-                oldType: "date");
-
-            migrationBuilder.AddColumn<int>(
-                name: "CreadoPorUsuarioId",
-                table: "Usuario",
-                type: "int",
-                nullable: true);
-
-            migrationBuilder.AddColumn<DateTime>(
-                name: "FechaModificacion",
-                table: "Usuario",
-                type: "datetime2",
-                nullable: true);
-
-            migrationBuilder.AddColumn<int>(
-                name: "ModificadoPorUsuarioId",
-                table: "Usuario",
-                type: "int",
-                nullable: true);
-
-            migrationBuilder.AddColumn<byte[]>(
-                name: "RowVersion",
-                table: "Usuario",
-                type: "rowversion",
-                rowVersion: true,
-                nullable: false,
-                defaultValue: new byte[0]);
-
             migrationBuilder.CreateTable(
                 name: "CentroCosto",
                 columns: table => new
@@ -230,6 +164,34 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_TipoComprobante", x => x.TipoComprobanteCodigo);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Usuario",
+                columns: table => new
+                {
+                    UsuarioId = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    UsuarioName = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    PasswordHash = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: false),
+                    Nombre = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    Apellidos = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    FechaNacimiento = table.Column<DateOnly>(type: "date", nullable: true),
+                    Correo = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Celular = table.Column<string>(type: "nvarchar(15)", maxLength: 15, nullable: true),
+                    TipoDocumento = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    NumeroDocumento = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    EstadoCodigo = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    FechaCreacion = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreadoPorUsuarioId = table.Column<int>(type: "int", nullable: true),
+                    FechaModificacion = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ModificadoPorUsuarioId = table.Column<int>(type: "int", nullable: true),
+                    Habilitado = table.Column<bool>(type: "bit", nullable: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Usuario", x => x.UsuarioId);
                 });
 
             migrationBuilder.CreateTable(
@@ -785,6 +747,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 name: "ComprobantesProveedor");
 
             migrationBuilder.DropTable(
+                name: "Usuario");
+
+            migrationBuilder.DropTable(
                 name: "Proveedor");
 
             migrationBuilder.DropTable(
@@ -792,77 +757,6 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             migrationBuilder.DropTable(
                 name: "Moneda");
-
-            migrationBuilder.DropColumn(
-                name: "CreadoPorUsuarioId",
-                table: "Usuario");
-
-            migrationBuilder.DropColumn(
-                name: "FechaModificacion",
-                table: "Usuario");
-
-            migrationBuilder.DropColumn(
-                name: "ModificadoPorUsuarioId",
-                table: "Usuario");
-
-            migrationBuilder.DropColumn(
-                name: "RowVersion",
-                table: "Usuario");
-
-            migrationBuilder.RenameColumn(
-                name: "Celular",
-                table: "Usuario",
-                newName: "celular");
-
-            migrationBuilder.RenameColumn(
-                name: "PasswordHash",
-                table: "Usuario",
-                newName: "Password");
-
-            migrationBuilder.AlterColumn<DateOnly>(
-                name: "FechaNacimiento",
-                table: "Usuario",
-                type: "date",
-                nullable: false,
-                defaultValue: new DateOnly(1, 1, 1),
-                oldClrType: typeof(DateOnly),
-                oldType: "date",
-                oldNullable: true);
-
-            migrationBuilder.AlterColumn<string>(
-                name: "celular",
-                table: "Usuario",
-                type: "nvarchar(50)",
-                maxLength: 50,
-                nullable: false,
-                defaultValue: "",
-                oldClrType: typeof(string),
-                oldType: "nvarchar(15)",
-                oldMaxLength: 15,
-                oldNullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "CreadoPor",
-                table: "Usuario",
-                type: "nvarchar(50)",
-                maxLength: 50,
-                nullable: false,
-                defaultValue: "");
-
-            migrationBuilder.AddColumn<DateTime>(
-                name: "Modificado",
-                table: "Usuario",
-                type: "datetime2",
-                nullable: false,
-                defaultValue: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-
-            migrationBuilder.AddColumn<string>(
-                name: "ModificadoPor",
-                table: "Usuario",
-                type: "nvarchar(150)",
-                maxLength: 150,
-                nullable: false,
-                defaultValue: "");
         }
     }
 }
