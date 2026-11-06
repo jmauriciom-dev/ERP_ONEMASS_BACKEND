@@ -1,14 +1,17 @@
-using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-var conneccionBaseDatos = builder.Configuration.GetConnectionString("DefaultConnection")
+var conexionBaseDatos = builder.Configuration.GetConnectionString("DefaultConnection")
             ?? builder.Configuration["DefaultConnection"]
             ?? throw new InvalidOperationException("ConexionInvalida string 'DefaultConnection' not found.");
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conneccionBaseDatos));  
+builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
+
+builder.Services.AddScoped<DAProveedor>();
 
 builder.Services.AddCors(options =>
 {
