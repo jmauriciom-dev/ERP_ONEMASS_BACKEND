@@ -3,9 +3,13 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-var conexionBaseDatos = builder.Configuration.GetConnectionString("DefaultConnection")
-            ?? builder.Configuration["DefaultConnection"]
-            ?? throw new InvalidOperationException("ConexionInvalida string 'DefaultConnection' not found.");
+
+var conexionBaseDatos =
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "No se encontró ConnectionStrings:DefaultConnection."
+    );
+
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
 // Add services to the container.
 builder.Services.AddControllersWithViews();
