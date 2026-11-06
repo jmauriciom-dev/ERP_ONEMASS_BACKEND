@@ -95,6 +95,16 @@ namespace ERP_ONEMASS_BACKEND.Data
             set;
         } = null!;
 
+
+        // --- MÓDULO PO.03: INVENTARIO Y PRODUCTOS (Responsable: Deisler) ---
+        public DbSet<CategoriaProducto> CategoriaProductos { get; set; }
+        public DbSet<UnidadMedida> UnidadesMedida { get; set; }
+        public DbSet<Producto> Productos { get; set; }
+        public DbSet<Almacen> Almacenes { get; set; }
+        public DbSet<ZonaAlmacen> ZonasAlmacen { get; set; }
+        public DbSet<UbicacionAnaquel> UbicacionesAnaquel { get; set; }
+        public DbSet<Lote> Lotes { get; set; }
+
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
@@ -569,6 +579,6 @@ namespace ERP_ONEMASS_BACKEND.Data
                             "[SaldoPosterior] >= 0");
                     });
                 });
-        }
+            }
     }
 }
