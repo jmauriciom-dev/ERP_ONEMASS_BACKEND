@@ -97,13 +97,13 @@ namespace ERP_ONEMASS_BACKEND.Data
 
 
         // --- MÓDULO PO.03: INVENTARIO Y PRODUCTOS (Responsable: Deisler) ---
-        public DbSet<CategoriaProducto> CategoriaProductos { get; set; }
-        public DbSet<UnidadMedida> UnidadesMedida { get; set; }
-        public DbSet<Producto> Productos { get; set; }
-        public DbSet<Almacen> Almacenes { get; set; }
-        public DbSet<ZonaAlmacen> ZonasAlmacen { get; set; }
-        public DbSet<UbicacionAnaquel> UbicacionesAnaquel { get; set; }
-        public DbSet<Lote> Lotes { get; set; }
+        public DbSet<CategoriaProducto> CategoriaProducto { get; set; }
+        public DbSet<UnidadMedida> UnidadMedida { get; set; }
+        public DbSet<Producto> Producto { get; set; }
+        public DbSet<Almacen> Almacen { get; set; }
+        public DbSet<ZonaAlmacen> ZonaAlmacen { get; set; }
+        public DbSet<UbicacionAnaquel> UbicacionAnaquel { get; set; }
+        public DbSet<Lote> Lote { get; set; }
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
