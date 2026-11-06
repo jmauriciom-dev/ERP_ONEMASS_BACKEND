@@ -529,6 +529,214 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("ValidacionDocumentaria");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.Kardex", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AlmacenId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadEntrada")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadSalida")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CostoTotal")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("CostoUnitario")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaTransaccion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MovimientoInventarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SaldoFisico")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TipoOperacionSunat")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlmacenId");
+
+                    b.HasIndex("MovimientoInventarioId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.ToTable("Kardex");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.MovimientoInventario", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AlmacenId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DocumentoReferencia")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaMovimiento")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observacion")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("TipoMovimiento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlmacenId");
+
+                    b.HasIndex("LoteId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.ToTable("MovimientoInventario");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.StockUbicacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AlmacenId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadCuarentena")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadDisponible")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadFisica")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CantidadReservada")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("UbicacionAnaquelId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlmacenId");
+
+                    b.HasIndex("LoteId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("UbicacionAnaquelId");
+
+                    b.ToTable("StockUbicacion");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", b =>
                 {
                     b.Property<int>("Id")
@@ -1683,6 +1891,91 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("ComprobanteProveedor");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.Kardex", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.MovimientoInventario", "MovimientoInventario")
+                        .WithMany()
+                        .HasForeignKey("MovimientoInventarioId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Almacen");
+
+                    b.Navigation("MovimientoInventario");
+
+                    b.Navigation("Producto");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.MovimientoInventario", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Lote", "Lote")
+                        .WithMany()
+                        .HasForeignKey("LoteId");
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Almacen");
+
+                    b.Navigation("Lote");
+
+                    b.Navigation("Producto");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.StockUbicacion", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Lote", "Lote")
+                        .WithMany()
+                        .HasForeignKey("LoteId");
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.UbicacionAnaquel", "UbicacionAnaquel")
+                        .WithMany()
+                        .HasForeignKey("UbicacionAnaquelId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Almacen");
+
+                    b.Navigation("Lote");
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("UbicacionAnaquel");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", b =>

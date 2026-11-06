@@ -1,5 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.EntityFrameworkCore;
@@ -104,14 +105,44 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<ZonaAlmacen> ZonaAlmacen { get; set; }
         public DbSet<UbicacionAnaquel> UbicacionAnaquel { get; set; }
         public DbSet<Lote> Lote { get; set; }
+        public DbSet<StockUbicacion> StockUbicacion { get; set; }
+        public DbSet<MovimientoInventario> MovimientoInventario { get; set; }
+        public DbSet<Kardex> Kardex { get; set; }
 
-        protected override void OnModelCreating(
-            ModelBuilder modelBuilder)
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
             ConfigurarMaestros(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
+
+            ConfigurarInventario(modelBuilder);
+        }
+
+        private void ConfigurarInventario(ModelBuilder modelBuilder)
+        {
+            // --- PO.03: Evitar ciclos de cascada en StockUbicacion ---
+            modelBuilder.Entity<StockUbicacion>()
+                .HasOne(s => s.Almacen).WithMany().HasForeignKey(s => s.AlmacenId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<StockUbicacion>()
+                .HasOne(s => s.UbicacionAnaquel).WithMany().HasForeignKey(s => s.UbicacionAnaquelId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<StockUbicacion>()
+                .HasOne(s => s.Producto).WithMany().HasForeignKey(s => s.ProductoId).OnDelete(DeleteBehavior.NoAction);
+
+            // --- PO.03: Evitar ciclos de cascada en MovimientoInventario ---
+            modelBuilder.Entity<MovimientoInventario>()
+                .HasOne(m => m.Almacen).WithMany().HasForeignKey(m => m.AlmacenId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<MovimientoInventario>()
+                .HasOne(m => m.Producto).WithMany().HasForeignKey(m => m.ProductoId).OnDelete(DeleteBehavior.NoAction);
+
+            // --- PO.03: Evitar ciclos de cascada en Kardex ---
+            modelBuilder.Entity<Kardex>()
+                .HasOne(k => k.MovimientoInventario).WithMany().HasForeignKey(k => k.MovimientoInventarioId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Kardex>()
+                .HasOne(k => k.Almacen).WithMany().HasForeignKey(k => k.AlmacenId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Kardex>()
+                .HasOne(k => k.Producto).WithMany().HasForeignKey(k => k.ProductoId).OnDelete(DeleteBehavior.NoAction);
         }
 
         private static void ConfigurarMaestros(
