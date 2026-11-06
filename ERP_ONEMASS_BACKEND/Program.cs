@@ -8,6 +8,21 @@ var conneccionBaseDatos = builder.Configuration.GetConnectionString("DefaultConn
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conneccionBaseDatos));  
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+const string PoliticaCors = "FrontendOneMass";
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(PoliticaCors, policy =>
+    {
+        policy
+            .WithOrigins(
+                "https://erp-onemass-frontend.pages.dev",
+                "http://localhost:4200"
+            )
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
 
 var app = builder.Build();
 
@@ -21,15 +36,13 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
-
+app.UseCors(PoliticaCors);
 app.UseAuthorization();
-
 app.MapStaticAssets();
-
+app.MapControllers();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
-
 
 app.Run();

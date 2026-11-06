@@ -8,6 +8,11 @@ namespace ERP_ONEMASS_BACKEND.Data
 {
     public class ApplicationDbContext : DbContext
     {
+
+        public ApplicationDbContext()
+        {
+
+        }
         public ApplicationDbContext(
             DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -32,15 +37,11 @@ namespace ERP_ONEMASS_BACKEND.Data
         {get;set;} = null!;
 
         public DbSet<CondicionPago> CondicionPago
-        {
-            get;
-            set;
+        {get;set;
         } = null!;
 
         public DbSet<MotivoBloqueo> MotivoBloqueo
-        {
-            get;
-            set;
+        { get;set;
         } = null!;
 
         public DbSet<MotivoRechazoPago> MotivoRechazoPago
