@@ -42,5 +42,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
         public int PuntoReorden { get; set; }
 
         public bool Activo { get; set; } = true;
+
+        public ICollection<Lote> Lotes { get; set; } = new List<Lote>();
     }
 }
