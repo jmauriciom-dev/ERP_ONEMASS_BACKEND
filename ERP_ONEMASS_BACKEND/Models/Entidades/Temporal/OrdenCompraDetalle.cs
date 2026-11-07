@@ -1,4 +1,7 @@
-﻿namespace ERP_ONEMASS_BACKEND.Models.Entidades;
+﻿
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+
+namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
 public class OrdenCompraDetalle
 {
