@@ -1,12 +1,29 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
 {
-    public class TipoComprobanteBackController : Controller
+    [ApiController]
+    [Route("api/tipos-comprobante")]
+    public class TipoComprobanteBackController
+        : ControllerBase
     {
-        public IActionResult Index()
+        private readonly DATipoComprobante
+            _daTipoComprobante;
+
+        public TipoComprobanteBackController(
+            DATipoComprobante daTipoComprobante)
         {
-            return View();
+            _daTipoComprobante = daTipoComprobante;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Listar()
+        {
+            var tiposComprobante =
+                await _daTipoComprobante.ListarAsync();
+
+            return Ok(tiposComprobante);
         }
     }
 }
