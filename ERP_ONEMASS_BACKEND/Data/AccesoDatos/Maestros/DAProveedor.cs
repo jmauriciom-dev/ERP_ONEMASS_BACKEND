@@ -170,5 +170,32 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
                 ? null
                 : valor.Trim();
         }
+
+
+        public async Task<Proveedor?> ActualizarProveedorAsync(int id, ProveedorGuardarDto dto)
+        {
+            var proveedor = await _context.Proveedor.FindAsync(id);
+            if (proveedor is null) return null;
+
+            // Verificar si la moneda existe y está activa (misma validación que en el registro)
+            var moneda = await _context.Moneda.FindAsync(dto.MonedaCodigo);
+            if (moneda is null || !moneda.Habilitada)
+            {
+                throw new InvalidOperationException("La moneda no existe o está inhabilitada.");
+            }
+
+            // Actualizar propiedades
+            proveedor.Ruc = dto.Ruc;
+            proveedor.RazonSocial = dto.RazonSocial;
+            proveedor.NombreComercial = dto.NombreComercial;
+            proveedor.Direccion = dto.Direccion;
+            proveedor.Correo = dto.Correo;
+            proveedor.Telefono = dto.Telefono;
+            proveedor.MonedaCodigo = dto.MonedaCodigo;
+            proveedor.CondicionPagoDias = dto.CondicionPagoDias;
+
+            await _context.SaveChangesAsync();
+            return proveedor;
+        }
     }
 }
