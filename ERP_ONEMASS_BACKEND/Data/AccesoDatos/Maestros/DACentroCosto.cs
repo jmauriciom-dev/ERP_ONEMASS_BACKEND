@@ -16,17 +16,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
         public async Task<List<CentroCostoListaDto>>
             ListarAsync()
         {
-            return await _context.CentrosCosto
+            return await _context.CentroCosto
                 .AsNoTracking()
-                .Where(x => x.Habilitado)
                 .OrderBy(x => x.Codigo)
                 .Select(x => new CentroCostoListaDto(
                     x.CentroCostoId,
                     x.Codigo,
                     x.Nombre,
                     x.Descripcion,
-                    x.CentroCostoPadreId,
-                    x.Habilitado
+                    x.CentroCostoPadreId
                 ))
                 .ToListAsync();
         }
