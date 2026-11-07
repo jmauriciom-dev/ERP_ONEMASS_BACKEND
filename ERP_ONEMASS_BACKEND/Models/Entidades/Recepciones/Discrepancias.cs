@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
-
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
 public class Discrepancias
