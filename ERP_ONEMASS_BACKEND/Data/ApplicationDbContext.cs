@@ -1,4 +1,5 @@
-﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+﻿using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
@@ -8,11 +9,7 @@ namespace ERP_ONEMASS_BACKEND.Data
 {
     public class ApplicationDbContext : DbContext
     {
-
-        public ApplicationDbContext()
-        {
-
-        }
+        // Se eliminó el constructor vacío para que EF siempre use las opciones configuradas
         public ApplicationDbContext(
             DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -21,26 +18,29 @@ namespace ERP_ONEMASS_BACKEND.Data
 
         // Seguridad
 
+        public DbSet<Recepcion> Recepcion { get; set; } = null!;
+        public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
+        public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!; // NUEVO
         public DbSet<Usuario> Usuario { get; set; } = null!;
         // Primera etapa: entidades maestras
         public DbSet<Moneda> Moneda { get; set; } = null!;
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
-        public DbSet<EntidadBancaria> EntidadBancaria {get;set;} = null!;
-        public DbSet<CuentaBancaria> CuentaBancaria {get;set;} = null!;
-        public DbSet<TipoComprobante> TipoComprobante  {get;set;} = null!;
-        public DbSet<CondicionPago> CondicionPago {get;set;} = null!;
-        public DbSet<MotivoBloqueo> MotivoBloqueo{ get;set; } = null!;
-        public DbSet<MotivoRechazoPago> MotivoRechazoPago { get;set; } = null!;
-        public DbSet<CuentaContable> CuentaContable {get;set;} = null!;
+        public DbSet<EntidadBancaria> EntidadBancaria { get; set; } = null!;
+        public DbSet<CuentaBancaria> CuentaBancaria { get; set; } = null!;
+        public DbSet<TipoComprobante> TipoComprobante { get; set; } = null!;
+        public DbSet<CondicionPago> CondicionPago { get; set; } = null!;
+        public DbSet<MotivoBloqueo> MotivoBloqueo { get; set; } = null!;
+        public DbSet<MotivoRechazoPago> MotivoRechazoPago { get; set; } = null!;
+        public DbSet<CuentaContable> CuentaContable { get; set; } = null!;
         // Segunda etapa: cuentas por pagar
-        public DbSet<ComprobanteProveedor> ComprobanteProveedor {get;set; } = null!;
-        public DbSet<ComprobanteProveedorDetalle> ComprobanteProveedorDetalle {get;set;} = null!;
-        public DbSet<ValidacionDocumentaria> ValidacionDocumentaria {get;set;} = null!;
-        public DbSet<CuentaPorPagar> CuentaPorPagar {get;set; } = null!;
-        public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar {get;set;} = null!;
-        public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar {get;set; } = null!;
+        public DbSet<ComprobanteProveedor> ComprobanteProveedor { get; set; } = null!;
+        public DbSet<ComprobanteProveedorDetalle> ComprobanteProveedorDetalle { get; set; } = null!;
+        public DbSet<ValidacionDocumentaria> ValidacionDocumentaria { get; set; } = null!;
+        public DbSet<CuentaPorPagar> CuentaPorPagar { get; set; } = null!;
+        public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar { get; set; } = null!;
+        public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar { get; set; } = null!;
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -49,6 +49,33 @@ namespace ERP_ONEMASS_BACKEND.Data
 
             ConfigurarMaestros(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
+            ConfigurarRecepciones(modelBuilder); // NUEVO
+        }
+
+        // NUEVO
+        private static void ConfigurarRecepciones(
+            ModelBuilder modelBuilder)
+        {
+            // Recepcion 1 --- 0..1 OrdenIngreso (la FK vive en OrdenIngreso)
+            modelBuilder.Entity<OrdenIngreso>(entity =>
+            {
+                entity.HasOne(o => o.Recepcion)
+                    .WithOne(r => r.OrdenIngreso)
+                    .HasForeignKey<OrdenIngreso>(o => o.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(o => o.Numero)
+                    .IsUnique();
+            });
+
+            // Recepcion -> Detalles
+            modelBuilder.Entity<RecepcionDetalle>(entity =>
+            {
+                entity.HasOne(d => d.Recepcion)
+                    .WithMany(r => r.Detalles)
+                    .HasForeignKey(d => d.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
         }
 
         private static void ConfigurarMaestros(
