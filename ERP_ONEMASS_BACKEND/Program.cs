@@ -1,34 +1,63 @@
-using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-var conneccionBaseDatos = builder.Configuration.GetConnectionString("DefaultConnection")
-            ?? builder.Configuration["DefaultConnection"]
-            ?? throw new InvalidOperationException("ConexionInvalida string 'DefaultConnection' not found.");
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conneccionBaseDatos));  
-builder.Services.AddControllersWithViews();
+
+var conexionBaseDatos =
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "No se encontró ConnectionStrings:DefaultConnection."
+    );
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(conexionBaseDatos));
+
+// Add services to the container.
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(opciones =>
+    {
+        // Los enums (estados) viajan como texto en el JSON
+        opciones.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+
+const string PoliticaCors = "FrontendOneMass";
+
+builder.Services.AddScoped<DAProveedor>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(PoliticaCors, policy =>
+    {
+        policy
+            .WithOrigins(
+                "https://erp-onemass-frontend.pages.dev",
+                "http://localhost:4200"
+            )
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-
-https://aka.ms/aspnetcore-hsts.
+    // The default HSTS value is 30 days. See https://aka.ms/aspnetcore-hsts
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
 app.UseRouting();
-
+app.UseCors(PoliticaCors);
 app.UseAuthorization();
-
 app.MapStaticAssets();
-
+app.MapControllers();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
-
 
 app.Run();
