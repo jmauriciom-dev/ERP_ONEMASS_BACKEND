@@ -22,6 +22,47 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Comprobante", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("FechaEmision")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Importe")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("RefacturacionSolicitada")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Resultado")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RucProveedor")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<string>("SerieNumero")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecepcionId");
+
+                    b.ToTable("Comprobante");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", b =>
                 {
                     b.Property<int>("CuentaContableId")
@@ -527,6 +568,84 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("ComprobanteProveedorId");
 
                     b.ToTable("ValidacionDocumentaria");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Detalle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Etapa")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int?>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("RecepcionId");
+
+                    b.ToTable("Discrepancias");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.InspeccionLote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("EmpaqueIntegro")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Lote")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<long>("RecepcionDetalleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Resultado")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SinDanos")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("VidaUtilPct")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecepcionDetalleId");
+
+                    b.ToTable("InspeccionLote");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.Kardex", b =>
@@ -1725,6 +1844,32 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("OrdenCompra");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompraDetalle", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("CantidadOrdenada")
+                        .HasColumnType("int");
+
+                    b.Property<long>("OrdenCompraId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrdenCompraId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.ToTable("OrdenCompraDetalle");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", b =>
                 {
                     b.Property<long>("Id")
@@ -1913,6 +2058,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrdenCompraDetalleId");
+
                     b.HasIndex("ProductoId");
 
                     b.HasIndex("RecepcionId");
@@ -2041,6 +2188,35 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("OrdenIngreso");
                 });
 
+            modelBuilder.Entity("RecepcionEvidencia", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecepcionId");
+
+                    b.ToTable("RecepcionEvidencia");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Comprobante", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany()
+                        .HasForeignKey("RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Recepcion");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.ComprobanteProveedor", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Moneda", "Moneda")
@@ -2144,6 +2320,34 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("ComprobanteProveedor");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancias", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId");
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany()
+                        .HasForeignKey("RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("Recepcion");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.InspeccionLote", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany()
+                        .HasForeignKey("RecepcionDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RecepcionDetalle");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.Kardex", b =>
@@ -2342,6 +2546,25 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Almacen");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompraDetalle", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompra", "OrdenCompra")
+                        .WithMany()
+                        .HasForeignKey("OrdenCompraId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OrdenCompra");
+
+                    b.Navigation("Producto");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompra", "OrdenCompra")
@@ -2355,6 +2578,12 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", b =>
                 {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompraDetalle", "OrdenCompraDetalle")
+                        .WithMany()
+                        .HasForeignKey("OrdenCompraDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
                         .WithMany()
                         .HasForeignKey("ProductoId")
@@ -2367,6 +2596,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("OrdenCompraDetalle");
+
                     b.Navigation("Producto");
 
                     b.Navigation("Recepcion");
@@ -2377,6 +2608,17 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
                         .WithOne("OrdenIngreso")
                         .HasForeignKey("OrdenIngreso", "RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Recepcion");
+                });
+
+            modelBuilder.Entity("RecepcionEvidencia", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany()
+                        .HasForeignKey("RecepcionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
