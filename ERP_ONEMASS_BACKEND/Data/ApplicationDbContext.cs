@@ -22,79 +22,25 @@ namespace ERP_ONEMASS_BACKEND.Data
         // Seguridad
 
         public DbSet<Usuario> Usuario { get; set; } = null!;
-
         // Primera etapa: entidades maestras
-
         public DbSet<Moneda> Moneda { get; set; } = null!;
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
         public DbSet<EntidadBancaria> EntidadBancaria {get;set;} = null!;
-
         public DbSet<CuentaBancaria> CuentaBancaria {get;set;} = null!;
-
-        public DbSet<TipoComprobante> TipoComprobante
-        {get;set;} = null!;
-
-        public DbSet<CondicionPago> CondicionPago
-        {get;set;
-        } = null!;
-
-        public DbSet<MotivoBloqueo> MotivoBloqueo
-        { get;set;
-        } = null!;
-
-        public DbSet<MotivoRechazoPago> MotivoRechazoPago
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<CuentaContable> CuentaContable
-        {
-            get;
-            set;
-        } = null!;
-
+        public DbSet<TipoComprobante> TipoComprobante  {get;set;} = null!;
+        public DbSet<CondicionPago> CondicionPago {get;set;} = null!;
+        public DbSet<MotivoBloqueo> MotivoBloqueo{ get;set; } = null!;
+        public DbSet<MotivoRechazoPago> MotivoRechazoPago { get;set; } = null!;
+        public DbSet<CuentaContable> CuentaContable {get;set;} = null!;
         // Segunda etapa: cuentas por pagar
-
-        public DbSet<ComprobanteProveedor> ComprobanteProveedor
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<ComprobanteProveedorDetalle>
-            ComprobanteProveedorDetalle
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<ValidacionDocumentaria> ValidacionDocumentaria
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<CuentaPorPagar> CuentaPorPagar
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar
-        {
-            get;
-            set;
-        } = null!;
-
-        public DbSet<MovimientoCuentaPorPagar>
-            MovimientoCuentaPorPagar
-        {
-            get;
-            set;
-        } = null!;
+        public DbSet<ComprobanteProveedor> ComprobanteProveedor {get;set; } = null!;
+        public DbSet<ComprobanteProveedorDetalle> ComprobanteProveedorDetalle {get;set;} = null!;
+        public DbSet<ValidacionDocumentaria> ValidacionDocumentaria {get;set;} = null!;
+        public DbSet<CuentaPorPagar> CuentaPorPagar {get;set; } = null!;
+        public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar {get;set;} = null!;
+        public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar {get;set; } = null!;
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
