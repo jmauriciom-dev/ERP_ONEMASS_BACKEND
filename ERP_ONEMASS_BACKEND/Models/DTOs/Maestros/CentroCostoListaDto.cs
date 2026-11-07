@@ -5,7 +5,6 @@
         string Codigo,
         string Nombre,
         string? Descripcion,
-        int? CentroCostoPadreId,
-        bool Habilitado
+        int? CentroCostoPadreId
     );
 }
