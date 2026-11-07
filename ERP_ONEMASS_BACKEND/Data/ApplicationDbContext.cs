@@ -54,6 +54,17 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<MovimientoInventario> MovimientoInventario { get; set; }
         public DbSet<Kardex> Kardex { get; set; }
 
+
+        // MÓDULO PO.02: RECEPCIÓN DE COMPRAS
+        public DbSet<RecepcionEvidencia> RecepcionEvidencia { get; set; } = null!;
+        public DbSet<InspeccionLote> InspeccionLote { get; set; } = null!;
+        public DbSet<Discrepancias> Discrepancias { get; set; } = null!;
+        public DbSet<Comprobante> Comprobante { get; set; } = null!;
+
+        // ENTIDADES TEMPORALES DE COMPRA
+        public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
+        public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -65,9 +76,9 @@ namespace ERP_ONEMASS_BACKEND.Data
         }
 
         private static void ConfigurarRecepciones(
-            ModelBuilder modelBuilder)
+     ModelBuilder modelBuilder)
         {
-            // Recepcion 1 --- 0..1 OrdenIngreso (la FK vive en OrdenIngreso)
+            // Recepcion 1 --- 0..1 OrdenIngreso
             modelBuilder.Entity<OrdenIngreso>(entity =>
             {
                 entity.HasOne(o => o.Recepcion)
@@ -80,11 +91,68 @@ namespace ERP_ONEMASS_BACKEND.Data
             });
 
             // Recepcion -> Detalles
+            // OrdenCompraDetalle -> RecepcionDetalle
             modelBuilder.Entity<RecepcionDetalle>(entity =>
             {
                 entity.HasOne(d => d.Recepcion)
                     .WithMany(r => r.Detalles)
                     .HasForeignKey(d => d.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.OrdenCompraDetalle)
+                    .WithMany()
+                    .HasForeignKey(d => d.OrdenCompraDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Recepcion -> Comprobante
+            modelBuilder.Entity<Comprobante>(entity =>
+            {
+                entity.Property(x => x.Importe)
+                    .HasPrecision(18, 2);
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // RecepcionDetalle -> InspeccionLote
+            modelBuilder.Entity<InspeccionLote>(entity =>
+            {
+                entity.Property(x => x.VidaUtilPct)
+                    .HasPrecision(5, 2);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Recepcion -> Discrepancias
+            modelBuilder.Entity<Discrepancias>(entity =>
+            {
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // OrdenCompra -> OrdenCompraDetalle
+            modelBuilder.Entity<OrdenCompraDetalle>(entity =>
+            {
+                entity.HasOne(x => x.OrdenCompra)
+                    .WithMany()
+                    .HasForeignKey(x => x.OrdenCompraId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Recepcion -> Evidencias
+            modelBuilder.Entity<RecepcionEvidencia>(entity =>
+            {
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
         }

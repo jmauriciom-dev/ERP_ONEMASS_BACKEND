@@ -12,10 +12,12 @@ public class RecepcionDetalle
     public long RecepcionId { get; set; }
     public Recepcion Recepcion { get; set; } = null!;
 
-    public int NumeroLinea { get; set; } 
-    public long OrdenCompraDetalleId { get; set; } 
+    public int NumeroLinea { get; set; }
 
-    public int ProductoId { get; set; } 
+    public long OrdenCompraDetalleId { get; set; }
+    public OrdenCompraDetalle OrdenCompraDetalle { get; set; } = null!;
+
+    public int ProductoId { get; set; }
     public Producto Producto { get; set; } = null!;
 
     [Column(TypeName = "decimal(18,3)")]

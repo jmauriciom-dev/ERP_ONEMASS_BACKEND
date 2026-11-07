@@ -6,7 +6,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 public class InspeccionLote
 {
     public int Id { get; set; }
-    public int RecepcionDetalleId { get; set; }
+    public long RecepcionDetalleId { get; set; }
     public RecepcionDetalle RecepcionDetalle { get; set; } = null!;
 
     [MaxLength(30)] public string Lote { get; set; } = "";
