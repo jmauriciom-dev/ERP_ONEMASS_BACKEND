@@ -79,5 +79,38 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 });
             }
         }
+
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> Actualizar(int id, [FromBody] ProveedorGuardarDto dto)
+        {
+            try
+            {
+                var proveedorActualizado = await _daProveedor.ActualizarProveedorAsync(id, dto);
+
+                if (proveedorActualizado is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje = "Proveedor no encontrado para actualizar."
+                    });
+                }
+
+                return Ok(proveedorActualizado);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    mensaje = ex.Message
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    mensaje = "Error interno al actualizar el proveedor: " + ex.Message
+                });
+            }
+        }
     }
 }
