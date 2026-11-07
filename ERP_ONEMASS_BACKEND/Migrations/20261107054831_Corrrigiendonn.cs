@@ -5,7 +5,7 @@
 namespace ERP_ONEMASS_BACKEND.Migrations
 {
     /// <inheritdoc />
-    public partial class segundo : Migration
+    public partial class Corrrigiendonn : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
