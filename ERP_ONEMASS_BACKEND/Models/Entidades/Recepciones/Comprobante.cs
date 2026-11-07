@@ -6,7 +6,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 public class Comprobante
 {
     public int Id { get; set; }
-    public int RecepcionId { get; set; }
+    public long RecepcionId { get; set; }
     public Recepcion Recepcion { get; set; } = null!;
 
     [MaxLength(30)] public string SerieNumero { get; set; } = "";
