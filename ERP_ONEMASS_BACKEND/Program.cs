@@ -15,7 +15,18 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlSer
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
 
+//servicios de acceso a datos
+
 builder.Services.AddScoped<DAProveedor>();
+builder.Services.AddScoped<DAMoneda>();
+builder.Services.AddScoped<DATipoCambio>();
+builder.Services.AddScoped<DATipoComprobante>();
+builder.Services.AddScoped<DACondicionPago>();
+builder.Services.AddScoped<DACentroCosto>();
+builder.Services.AddScoped<DAEntidadBancaria>();
+builder.Services.AddScoped<DACuentaBancaria>();
+builder.Services.AddScoped<DACuentaContable>();
+
 
 builder.Services.AddCors(options =>
 {

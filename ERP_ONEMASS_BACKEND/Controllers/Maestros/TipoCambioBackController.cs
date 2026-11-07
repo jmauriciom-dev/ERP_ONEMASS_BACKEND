@@ -1,12 +1,27 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
 {
-    public class TipoCambioBackController : Controller
+    [ApiController]
+    [Route("api/tipos-cambio")]
+    public class TipoCambioBackController : ControllerBase
     {
-        public IActionResult Index()
+        private readonly DATipoCambio _daTipoCambio;
+
+        public TipoCambioBackController(
+            DATipoCambio daTipoCambio)
         {
-            return View();
+            _daTipoCambio = daTipoCambio;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Listar()
+        {
+            var tiposCambio =
+                await _daTipoCambio.ListarAsync();
+
+            return Ok(tiposCambio);
         }
     }
 }

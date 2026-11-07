@@ -1,12 +1,29 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
 {
-    public class CondicionPagoBackController : Controller
+    [ApiController]
+    [Route("api/condiciones-pago")]
+    public class CondicionPagoBackController
+        : ControllerBase
     {
-        public IActionResult Index()
+        private readonly DACondicionPago
+            _daCondicionPago;
+
+        public CondicionPagoBackController(
+            DACondicionPago daCondicionPago)
         {
-            return View();
+            _daCondicionPago = daCondicionPago;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Listar()
+        {
+            var condicionesPago =
+                await _daCondicionPago.ListarAsync();
+
+            return Ok(condicionesPago);
         }
     }
 }
