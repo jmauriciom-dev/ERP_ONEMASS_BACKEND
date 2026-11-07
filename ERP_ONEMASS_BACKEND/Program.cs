@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using Microsoft.EntityFrameworkCore;
@@ -11,17 +10,9 @@ var conexionBaseDatos =
         "No se encontró ConnectionStrings:DefaultConnection."
     );
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(conexionBaseDatos));
-
+builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
 // Add services to the container.
-builder.Services.AddControllersWithViews()
-    .AddJsonOptions(opciones =>
-    {
-        // Los enums (estados) viajan como texto en el JSON
-        opciones.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-    });
-
+builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
 
 builder.Services.AddScoped<DAProveedor>();
@@ -42,10 +33,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+////PRrrrrrrrrrrrrrrrr
+// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. See https://aka.ms/aspnetcore-hsts
+    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
