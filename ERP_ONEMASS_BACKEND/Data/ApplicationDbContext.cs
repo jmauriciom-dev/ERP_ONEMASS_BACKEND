@@ -4,6 +4,8 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -66,6 +68,22 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
 
 
+        // MÓDULO LOGÍSTICA 
+        public DbSet<Conductor> Conductor { get; set; } = null!;
+        public DbSet<Vehiculo> Vehiculo { get; set; } = null!;
+        public DbSet<Ruta> Ruta { get; set; } = null!;
+        public DbSet<CamaraFrio> CamaraFrio { get; set; } = null!;
+
+
+
+        // GESTIÓN DE TRANSPORTE
+        public DbSet<SolicitudTransporte> SolicitudTransporte { get; set; } = null!;
+        public DbSet<ProgramacionTransporte> ProgramacionTransporte { get; set; } = null!;
+        public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
+
+        // GESTIÓN DE CADENA DE FRÍO
+        public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
+        public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
 
 
 
@@ -77,6 +95,112 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCuentasPorPagar(modelBuilder);
             ConfigurarRecepciones(modelBuilder);
             ConfigurarInventario(modelBuilder);
+
+
+            // MÓDULO LOGÍSTICA 
+
+            // Evitar placas duplicadas
+            modelBuilder.Entity<Vehiculo>()
+                .HasIndex(x => x.Placa)
+                .IsUnique();
+
+            // Evitar códigos de rutas duplicados
+            modelBuilder.Entity<Ruta>()
+                .HasIndex(x => x.CodigoRuta)
+                .IsUnique();
+
+            // Evitar códigos de cámaras duplicados
+            modelBuilder.Entity<CamaraFrio>()
+                .HasIndex(x => x.CodigoCamara)
+                .IsUnique();
+
+            // Validar temperaturas de cámaras de frío
+            modelBuilder.Entity<CamaraFrio>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_CamaraFrio_Temperaturas",
+                    "[TemperaturaMinima] <= [TemperaturaMaxima]"));
+
+            // Evitar conductores con documentos duplicados
+            modelBuilder.Entity<Conductor>()
+                .HasIndex(x => new { x.TipoDocumento, x.NumeroDocumento })
+                .IsUnique();
+
+            // Evitar números de licencia duplicados
+            modelBuilder.Entity<Conductor>()
+                .HasIndex(x => x.NumeroLicencia)
+                .IsUnique();
+
+
+            // RELACIONES DEL MÓDULO LOGÍSTICA 
+
+            // Programación -> Solicitud
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.SolicitudTransporte)
+                .WithMany()
+                .HasForeignKey(x => x.IdSolicitudTransporte)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Vehículo
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Vehiculo)
+                .WithMany()
+                .HasForeignKey(x => x.IdVehiculo)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Conductor
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Conductor)
+                .WithMany()
+                .HasForeignKey(x => x.IdConductor)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Ruta
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Ruta)
+                .WithMany()
+                .HasForeignKey(x => x.IdRuta)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Incidencia -> Programación
+            modelBuilder.Entity<IncidenciaTransporte>()
+                .HasOne(x => x.ProgramacionTransporte)
+                .WithMany()
+                .HasForeignKey(x => x.IdProgramacionTransporte)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Registro de temperatura -> Cámara de frío
+            modelBuilder.Entity<RegistroTemperatura>()
+                .HasOne(x => x.CamaraFrio)
+                .WithMany()
+                .HasForeignKey(x => x.IdCamaraFrio)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Alerta -> Registro de temperatura
+            modelBuilder.Entity<AlertaTemperatura>()
+                .HasOne(x => x.RegistroTemperatura)
+                .WithMany()
+                .HasForeignKey(x => x.IdRegistroTemperatura)
+                .OnDelete(DeleteBehavior.Restrict);
+
+
+            // Evitar códigos de solicitud duplicados
+            modelBuilder.Entity<SolicitudTransporte>()
+                .HasIndex(x => x.CodigoSolicitud)
+                .IsUnique();
+
+            // Validar que el peso estimado sea positivo
+            modelBuilder.Entity<SolicitudTransporte>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_SolicitudTransporte_Peso",
+                    "[PesoEstimadoKg] IS NULL OR [PesoEstimadoKg] > 0"));
+
+            // La llegada estimada no puede ser anterior a la salida
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_ProgramacionTransporte_Fechas",
+                    "[FechaLlegadaEstimada] >= [FechaSalidaProgramada]"));
+
+
         }
 
         private static void ConfigurarRecepciones(
