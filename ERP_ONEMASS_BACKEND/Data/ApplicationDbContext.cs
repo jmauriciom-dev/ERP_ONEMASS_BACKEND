@@ -65,6 +65,10 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
         public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
 
+
+
+
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -138,14 +142,155 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            // OrdenCompra -> OrdenCompraDetalle
+            // OrdenCompra -> OrdenCompra
+
+
+            modelBuilder.Entity<OrdenCompra>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                modelBuilder.Entity<OrdenCompra>()
+    .Property(x => x.Habilitado)
+    .HasDefaultValue(true);
+                entity.Property(x => x.Estado)
+    .HasMaxLength(30)
+    .HasDefaultValue("BORRADOR")
+    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6)
+                    .HasDefaultValue(1m);
+                entity.HasIndex(x => x.Numero)
+                    .IsUnique();
+
+                entity.Property(x => x.Numero)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.DescuentoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImpuestoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(500);
+
+                entity.Property(x => x.MotivoAnulacion)
+                    .HasMaxLength(500);
+
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CondicionPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.CondicionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Detalles)
+                    .WithOne(x => x.OrdenCompra)
+                    .HasForeignKey(x => x.OrdenCompraId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // OrdenCompraDetalle 
+
             modelBuilder.Entity<OrdenCompraDetalle>(entity =>
             {
-                entity.HasOne(x => x.OrdenCompra)
+                entity.Property(x => x.Estado)
+       .HasMaxLength(30)
+       .HasDefaultValue("PENDIENTE")
+       .IsRequired();
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4)
+                    .HasDefaultValue(18m);
+
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.NumeroLinea
+                })
+                .IsUnique();
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.ProductoId
+                });
+
+                entity.Property(x => x.CantidadOrdenada)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.CantidadRecibida)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.PrecioUnitario)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.PorcentajeDescuento)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteDescuento)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteImpuesto)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(300);
+
+                entity.HasOne(x => x.Producto)
                     .WithMany()
-                    .HasForeignKey(x => x.OrdenCompraId)
+                    .HasForeignKey(x => x.ProductoId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
+
+
+
 
             // Recepcion -> Evidencias
             modelBuilder.Entity<RecepcionEvidencia>(entity =>
