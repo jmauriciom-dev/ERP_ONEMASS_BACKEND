@@ -1,4 +1,5 @@
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,11 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlSer
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
 
+
+
+
+
+
 //servicios de acceso a datos
 
 builder.Services.AddScoped<DAProveedor>();
@@ -26,6 +32,9 @@ builder.Services.AddScoped<DACentroCosto>();
 builder.Services.AddScoped<DAEntidadBancaria>();
 builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
+builder.Services.AddScoped<DAComprobanteProveedor>();
+
+
 
 
 builder.Services.AddCors(options =>
