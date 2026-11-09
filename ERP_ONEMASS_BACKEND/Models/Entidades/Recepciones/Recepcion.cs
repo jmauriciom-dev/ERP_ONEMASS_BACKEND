@@ -69,6 +69,6 @@ public class Recepcion
     // RELACIONES
     public List<RecepcionDetalle> Detalles { get; set; } = new();
     // public List<RecepcionEvidencia> Evidencias { get; set; } = new(); // Tabla aparte para fotos
-    //public List<Discrepancias> Discrepancias { get; set; } = new();
+    public List<Discrepancia> Discrepancias { get; set; } = new();
     public OrdenIngreso? OrdenIngreso { get; set; }
 }

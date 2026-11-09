@@ -58,7 +58,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         // MÓDULO PO.02: RECEPCIÓN DE COMPRAS
         public DbSet<RecepcionEvidencia> RecepcionEvidencia { get; set; } = null!;
         public DbSet<InspeccionLote> InspeccionLote { get; set; } = null!;
-        public DbSet<Discrepancias> Discrepancias { get; set; } = null!;
+        public DbSet<Discrepancia> Discrepancia { get; set; } = null!;
         public DbSet<Comprobante> Comprobante { get; set; } = null!;
 
         // ENTIDADES TEMPORALES DE COMPRA
@@ -117,25 +117,95 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            // RecepcionDetalle -> InspeccionLote
+            // RecepcionDetalle -> InspeccionLote (1 a muchos)
             modelBuilder.Entity<InspeccionLote>(entity =>
             {
-                entity.Property(x => x.VidaUtilPct)
-                    .HasPrecision(5, 2);
+                entity.Property(x => x.Resultado)
+                    .HasConversion<string>()
+                    .HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionDetalleId, x.CodigoLote })
+                    .IsUnique();
+
+                entity.HasIndex(x => x.FechaVencimiento);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany(d => d.Inspecciones)
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Lote)
+                    .WithMany()
+                    .HasForeignKey(x => x.LoteId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.InspeccionadoPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.InspeccionadoPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_Cantidades",
+                        "[CantidadLote] > 0 AND [CantidadDanada] >= 0 AND " +
+                        "[CantidadDanada] <= [CantidadLote]");
+
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_Fechas",
+                        "[FechaFabricacion] IS NULL OR " +
+                        "[FechaVencimiento] >= [FechaFabricacion]");
+
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_VidaUtil",
+                        "[VidaUtilPct] IS NULL OR " +
+                        "([VidaUtilPct] >= 0 AND [VidaUtilPct] <= 100)");
+                });
+            });
+
+            // Recepcion -> Discrepancia
+            modelBuilder.Entity<Discrepancia>(entity =>
+            {
+                entity.Property(x => x.Tipo).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Origen).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Accion).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.Estado });
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany(r => r.Discrepancias)
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasOne(x => x.RecepcionDetalle)
                     .WithMany()
                     .HasForeignKey(x => x.RecepcionDetalleId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
 
-            // Recepcion -> Discrepancias
-            modelBuilder.Entity<Discrepancias>(entity =>
-            {
-                entity.HasOne(x => x.Recepcion)
+                entity.HasOne(x => x.InspeccionLote)
                     .WithMany()
-                    .HasForeignKey(x => x.RecepcionId)
+                    .HasForeignKey(x => x.InspeccionLoteId)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Producto)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.ResueltaPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ResueltaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_Discrepancia_Cantidad", "[Cantidad] >= 0");
+
+                    t.HasCheckConstraint(
+                        "CK_Discrepancia_Resolucion",
+                        "[Estado] NOT IN ('Resuelta', 'Cerrada') OR [FechaResolucion] IS NOT NULL");
+                });
             });
 
             // OrdenCompra -> OrdenCompraDetalle
