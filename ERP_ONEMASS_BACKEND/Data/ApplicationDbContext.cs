@@ -4,6 +4,8 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -65,6 +67,26 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
         public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
 
+
+        // MÓDULO LOGÍSTICA 
+        public DbSet<Conductor> Conductor { get; set; } = null!;
+        public DbSet<Vehiculo> Vehiculo { get; set; } = null!;
+        public DbSet<Ruta> Ruta { get; set; } = null!;
+        public DbSet<CamaraFrio> CamaraFrio { get; set; } = null!;
+
+
+
+        // GESTIÓN DE TRANSPORTE
+        public DbSet<SolicitudTransporte> SolicitudTransporte { get; set; } = null!;
+        public DbSet<ProgramacionTransporte> ProgramacionTransporte { get; set; } = null!;
+        public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
+
+        // GESTIÓN DE CADENA DE FRÍO
+        public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
+        public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
+
+
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -73,6 +95,112 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCuentasPorPagar(modelBuilder);
             ConfigurarRecepciones(modelBuilder);
             ConfigurarInventario(modelBuilder);
+
+
+            // MÓDULO LOGÍSTICA 
+
+            // Evitar placas duplicadas
+            modelBuilder.Entity<Vehiculo>()
+                .HasIndex(x => x.Placa)
+                .IsUnique();
+
+            // Evitar códigos de rutas duplicados
+            modelBuilder.Entity<Ruta>()
+                .HasIndex(x => x.CodigoRuta)
+                .IsUnique();
+
+            // Evitar códigos de cámaras duplicados
+            modelBuilder.Entity<CamaraFrio>()
+                .HasIndex(x => x.CodigoCamara)
+                .IsUnique();
+
+            // Validar temperaturas de cámaras de frío
+            modelBuilder.Entity<CamaraFrio>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_CamaraFrio_Temperaturas",
+                    "[TemperaturaMinima] <= [TemperaturaMaxima]"));
+
+            // Evitar conductores con documentos duplicados
+            modelBuilder.Entity<Conductor>()
+                .HasIndex(x => new { x.TipoDocumento, x.NumeroDocumento })
+                .IsUnique();
+
+            // Evitar números de licencia duplicados
+            modelBuilder.Entity<Conductor>()
+                .HasIndex(x => x.NumeroLicencia)
+                .IsUnique();
+
+
+            // RELACIONES DEL MÓDULO LOGÍSTICA 
+
+            // Programación -> Solicitud
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.SolicitudTransporte)
+                .WithMany()
+                .HasForeignKey(x => x.IdSolicitudTransporte)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Vehículo
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Vehiculo)
+                .WithMany()
+                .HasForeignKey(x => x.IdVehiculo)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Conductor
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Conductor)
+                .WithMany()
+                .HasForeignKey(x => x.IdConductor)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Programación -> Ruta
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .HasOne(x => x.Ruta)
+                .WithMany()
+                .HasForeignKey(x => x.IdRuta)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Incidencia -> Programación
+            modelBuilder.Entity<IncidenciaTransporte>()
+                .HasOne(x => x.ProgramacionTransporte)
+                .WithMany()
+                .HasForeignKey(x => x.IdProgramacionTransporte)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Registro de temperatura -> Cámara de frío
+            modelBuilder.Entity<RegistroTemperatura>()
+                .HasOne(x => x.CamaraFrio)
+                .WithMany()
+                .HasForeignKey(x => x.IdCamaraFrio)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Alerta -> Registro de temperatura
+            modelBuilder.Entity<AlertaTemperatura>()
+                .HasOne(x => x.RegistroTemperatura)
+                .WithMany()
+                .HasForeignKey(x => x.IdRegistroTemperatura)
+                .OnDelete(DeleteBehavior.Restrict);
+
+
+            // Evitar códigos de solicitud duplicados
+            modelBuilder.Entity<SolicitudTransporte>()
+                .HasIndex(x => x.CodigoSolicitud)
+                .IsUnique();
+
+            // Validar que el peso estimado sea positivo
+            modelBuilder.Entity<SolicitudTransporte>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_SolicitudTransporte_Peso",
+                    "[PesoEstimadoKg] IS NULL OR [PesoEstimadoKg] > 0"));
+
+            // La llegada estimada no puede ser anterior a la salida
+            modelBuilder.Entity<ProgramacionTransporte>()
+                .ToTable(t => t.HasCheckConstraint(
+                    "CK_ProgramacionTransporte_Fechas",
+                    "[FechaLlegadaEstimada] >= [FechaSalidaProgramada]"));
+
+
         }
 
         private static void ConfigurarRecepciones(
@@ -208,14 +336,155 @@ namespace ERP_ONEMASS_BACKEND.Data
                 });
             });
 
-            // OrdenCompra -> OrdenCompraDetalle
+            // OrdenCompra -> OrdenCompra
+
+
+            modelBuilder.Entity<OrdenCompra>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                modelBuilder.Entity<OrdenCompra>()
+    .Property(x => x.Habilitado)
+    .HasDefaultValue(true);
+                entity.Property(x => x.Estado)
+    .HasMaxLength(30)
+    .HasDefaultValue("BORRADOR")
+    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6)
+                    .HasDefaultValue(1m);
+                entity.HasIndex(x => x.Numero)
+                    .IsUnique();
+
+                entity.Property(x => x.Numero)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.DescuentoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImpuestoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(500);
+
+                entity.Property(x => x.MotivoAnulacion)
+                    .HasMaxLength(500);
+
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CondicionPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.CondicionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Detalles)
+                    .WithOne(x => x.OrdenCompra)
+                    .HasForeignKey(x => x.OrdenCompraId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // OrdenCompraDetalle 
+
             modelBuilder.Entity<OrdenCompraDetalle>(entity =>
             {
-                entity.HasOne(x => x.OrdenCompra)
+                entity.Property(x => x.Estado)
+       .HasMaxLength(30)
+       .HasDefaultValue("PENDIENTE")
+       .IsRequired();
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4)
+                    .HasDefaultValue(18m);
+
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.NumeroLinea
+                })
+                .IsUnique();
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.ProductoId
+                });
+
+                entity.Property(x => x.CantidadOrdenada)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.CantidadRecibida)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.PrecioUnitario)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.PorcentajeDescuento)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteDescuento)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteImpuesto)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(300);
+
+                entity.HasOne(x => x.Producto)
                     .WithMany()
-                    .HasForeignKey(x => x.OrdenCompraId)
+                    .HasForeignKey(x => x.ProductoId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
+
+
+
 
             // Recepcion -> Evidencias
             modelBuilder.Entity<RecepcionEvidencia>(entity =>
