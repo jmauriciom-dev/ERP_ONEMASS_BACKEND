@@ -50,4 +50,6 @@ public class RecepcionDetalle
 
     [Timestamp]
     public byte[] RowVersion { get; set; } = null!; // Evita colisiones si dos operarios cuentan la misma línea
+
+    public List<InspeccionLote> Inspecciones { get; set; } = new();
 }
