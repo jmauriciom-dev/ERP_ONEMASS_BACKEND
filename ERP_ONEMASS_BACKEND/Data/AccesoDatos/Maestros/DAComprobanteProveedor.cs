@@ -14,13 +14,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         }
 
         public async Task<List<ComprobanteProveedorListaDto>>
-            ListarAsync()
+    ListarAsync()
         {
             return await _context.ComprobanteProveedor
                 .AsNoTracking()
-                .OrderByDescending(x => x.FechaRecepcion)
-                .ThenByDescending(x =>
-                    x.ComprobanteProveedorId
+                .OrderByDescending(
+                    x => x.FechaRecepcionDocumento
+                )
+                .ThenByDescending(
+                    x => x.ComprobanteProveedorId
                 )
                 .Select(x =>
                     new ComprobanteProveedorListaDto(
@@ -33,7 +35,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                         x.Serie,
                         x.Numero,
                         x.FechaEmision,
-                        x.FechaRecepcion,
+                        x.FechaRecepcionDocumento,
                         x.MonedaCodigo,
                         x.Subtotal,
                         x.Impuesto,
@@ -47,7 +49,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         }
 
         public async Task<ComprobanteProveedorListaDto?>
-            ObtenerPorIdAsync(long id)
+     ObtenerPorIdAsync(long id)
         {
             return await _context.ComprobanteProveedor
                 .AsNoTracking()
@@ -65,7 +67,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                         x.Serie,
                         x.Numero,
                         x.FechaEmision,
-                        x.FechaRecepcion,
+                        x.FechaRecepcionDocumento,
                         x.MonedaCodigo,
                         x.Subtotal,
                         x.Impuesto,
@@ -77,5 +79,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                 )
                 .FirstOrDefaultAsync();
         }
+
     }
 }
