@@ -13,18 +13,20 @@ var conexionBaseDatos =
         "No se encontró ConnectionStrings:DefaultConnection."
     );
 
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
-// Add services to the container.
+// 1. Conexión a SQL Server con reintento automático para evitar microcortes en Azure
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(
+        conexionBaseDatos,
+        sqlOptions => sqlOptions.EnableRetryOnFailure(
+            maxRetryCount: 5,
+            maxRetryDelay: TimeSpan.FromSeconds(10),
+            errorNumbersToAdd: null
+        )
+    ));
+
 builder.Services.AddControllersWithViews();
-const string PoliticaCors = "FrontendOneMass";
 
-
-
-
-
-
-//servicios de acceso a datos
-
+// Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
 builder.Services.AddScoped<DAMoneda>();
 builder.Services.AddScoped<DATipoCambio>();
@@ -38,8 +40,8 @@ builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
 
-
-
+// 2. Política CORS unificada
+const string PoliticaCors = "FrontendOneMass";
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(PoliticaCors, policy =>
@@ -56,21 +58,22 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-////PRrrrrrrrrrrrrrrrr
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// app.UseHttpsRedirection();
 app.UseRouting();
+
 app.UseCors(PoliticaCors);
+
 app.UseAuthorization();
+
 app.MapStaticAssets();
 app.MapControllers();
+
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
