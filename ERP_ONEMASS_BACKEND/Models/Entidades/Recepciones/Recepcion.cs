@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema; 
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using System.ComponentModel.DataAnnotations.Schema;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
 public class Recepcion

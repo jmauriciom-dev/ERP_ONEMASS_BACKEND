@@ -138,8 +138,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<DateTime?>("FechaModificacion")
                         .HasColumnType("datetime2");
 
-                    b.Property<DateOnly>("FechaRecepcion")
-                        .HasColumnType("date");
+                    b.Property<DateTime>("FechaRecepcionDocumento")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("Habilitado")
                         .HasColumnType("bit");
@@ -201,14 +201,18 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasIndex("MonedaCodigo");
 
+                    b.HasIndex("OrdenCompraId");
+
+                    b.HasIndex("RecepcionId");
+
                     b.HasIndex("TipoComprobanteCodigo");
 
                     b.HasIndex("ProveedorId", "TipoComprobanteCodigo", "Serie", "Numero")
                         .IsUnique();
 
-                    b.ToTable("ComprobantesProveedor", t =>
+                    b.ToTable("ComprobantesProveedor", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Comprobante_Fechas", "[FechaRecepcion] >= [FechaEmision]");
+                            t.HasCheckConstraint("CK_Comprobante_Fechas", "CONVERT(date, [FechaRecepcionDocumento]) >= [FechaEmision]");
 
                             t.HasCheckConstraint("CK_Comprobante_ImporteTotal", "[ImporteTotal] > 0");
 
@@ -2568,7 +2572,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<string>("MonedaCodigo")
                         .IsRequired()
                         .HasMaxLength(3)
-                        .HasColumnType("char(3)");
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
 
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(500)
@@ -2814,6 +2820,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Numero")
+                        .IsUnique();
+
                     b.HasIndex("OrdenCompraId");
 
                     b.ToTable("Recepcion");
@@ -3051,11 +3060,21 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompra", "OrdenCompra")
+                        .WithMany()
+                        .HasForeignKey("OrdenCompraId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Proveedor", "Proveedor")
                         .WithMany("Comprobantes")
                         .HasForeignKey("ProveedorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany()
+                        .HasForeignKey("RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.TipoComprobante", "TipoComprobante")
                         .WithMany()
@@ -3065,7 +3084,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.Navigation("Moneda");
 
+                    b.Navigation("OrdenCompra");
+
                     b.Navigation("Proveedor");
+
+                    b.Navigation("Recepcion");
 
                     b.Navigation("TipoComprobante");
                 });
@@ -3075,7 +3098,7 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.ComprobanteProveedor", "ComprobanteProveedor")
                         .WithMany("Detalles")
                         .HasForeignKey("ComprobanteProveedorId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("ComprobanteProveedor");
@@ -3498,7 +3521,7 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompra", "OrdenCompra")
                         .WithMany()
                         .HasForeignKey("OrdenCompraId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("OrdenCompra");
