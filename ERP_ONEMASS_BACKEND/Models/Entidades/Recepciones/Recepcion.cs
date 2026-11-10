@@ -1,22 +1,30 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema; 
+using System.ComponentModel.DataAnnotations.Schema;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+
 namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
-public class Recepcion
+public class Recepcion : EntidadAuditable
 {
-
     public long Id { get; set; }
 
+    /// <summary>Correlativo legible: REC-2026-000001.</summary>
     [Required, MaxLength(20)]
     public string Numero { get; set; } = string.Empty;
 
+    // Origen
     public long OrdenCompraId { get; set; }
     public OrdenCompra OrdenCompra { get; set; } = null!;
 
     public int ProveedorId { get; set; }
+    public Proveedor Proveedor { get; set; } = null!;
 
     public int? AlmacenId { get; set; }
+    public Almacen? Almacen { get; set; }
+
+    // PO.02.01.01 Recibir transporte
     public DateTime FechaLlegada { get; set; }
 
     [Required, MaxLength(15)]
@@ -26,7 +34,7 @@ public class Recepcion
     public string Transportista { get; set; } = string.Empty;
 
     [Required, MaxLength(11)]
-    public string RucTransportista { get; set; } = string.Empty; // Validar 11 dígitos en Perú
+    public string RucTransportista { get; set; } = string.Empty;
 
     [Required, MaxLength(150)]
     public string ConductorNombre { get; set; } = string.Empty;
@@ -34,6 +42,7 @@ public class Recepcion
     [Required, MaxLength(15)]
     public string ConductorDocumento { get; set; } = string.Empty;
 
+    // PO.02.01.02 Verificar guía
     [Required, MaxLength(4)]
     public string SerieGuia { get; set; } = string.Empty;
 
@@ -44,31 +53,28 @@ public class Recepcion
     public EstadoGuia EstadoGuia { get; set; } = EstadoGuia.Pendiente;
     public DateTime? FechaVerificacionGuia { get; set; }
 
+    // PO.02.02.01 Descargar mercadería
     [MaxLength(20)]
     public string? Muelle { get; set; }
     public DateTime? InicioDescarga { get; set; }
     public DateTime? FinDescarga { get; set; }
     public int? Bultos { get; set; }
 
-    [Column(TypeName = "decimal(5,2)")] // NUEVO
+    // PO.02.03.01 Condiciones de recepción
+    [Column(TypeName = "decimal(5,2)")]
     public decimal? Temperatura { get; set; }
-    public EstadoRecepcion Estado { get; set; } = EstadoRecepcion.EnProceso; // EnProceso, Conforme, Observada, Rechazada, Anulada
+
+    // PO.02.05 Cierre
+    public EstadoRecepcion Estado { get; set; } = EstadoRecepcion.EnProceso;
 
     [MaxLength(500)]
     public string? Observaciones { get; set; }
     public DateTime? FechaCierre { get; set; }
     public int? CerradaPorUsuarioId { get; set; }
-    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow; // Estándar UTC para servidores cloud
-    public int CreadoPorUsuarioId { get; set; }
-    public DateTime? FechaModificacion { get; set; }
-    public int? ModificadoPorUsuarioId { get; set; }
 
-    [Timestamp]
-    public byte[] RowVersion { get; set; } = null!; // Control de concurrencia optimista nativo de EF Core
-
-    // RELACIONES
+    // Relaciones
     public List<RecepcionDetalle> Detalles { get; set; } = new();
-    // public List<RecepcionEvidencia> Evidencias { get; set; } = new(); // Tabla aparte para fotos
+    public List<RecepcionEvidencia> Evidencias { get; set; } = new();
     public List<Discrepancia> Discrepancias { get; set; } = new();
     public OrdenIngreso? OrdenIngreso { get; set; }
 }
