@@ -77,4 +77,5 @@ public class Recepcion : EntidadAuditable
     public List<RecepcionEvidencia> Evidencias { get; set; } = new();
     public List<Discrepancia> Discrepancias { get; set; } = new();
     public OrdenIngreso? OrdenIngreso { get; set; }
+    public List<ControlComprobante> ControlesComprobante { get; set; } = new();
 }
