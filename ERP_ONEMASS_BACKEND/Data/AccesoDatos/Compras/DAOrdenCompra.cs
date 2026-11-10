@@ -1,0 +1,383 @@
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
+{
+    /// <summary>
+    /// Acceso a datos de la orden de compra (PO.01 - Etapa 2).
+    /// Flujo de estados: BORRADOR -> EMITIDA -> ENVIADA (y ANULADA desde cualquiera
+    /// mientras no tenga recepciones). Los totales se calculan siempre en el servidor.
+    /// </summary>
+    public class DAOrdenCompra
+    {
+        private readonly ApplicationDbContext _context;
+
+        public DAOrdenCompra(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        // ---------- Consultas ----------
+
+        public async Task<List<OrdenCompraListaDto>> ListarAsync(string? estado)
+        {
+            var consulta = _context.OrdenCompra
+                .AsNoTracking()
+                .Where(o => o.Habilitado);
+
+            if (!string.IsNullOrWhiteSpace(estado))
+            {
+                var e = estado.Trim().ToUpperInvariant();
+                consulta = consulta.Where(o => o.Estado == e);
+            }
+
+            return await consulta
+                .OrderByDescending(o => o.Id)
+                .Select(o => new OrdenCompraListaDto(
+                    o.Id,
+                    o.Numero,
+                    o.ProveedorId,
+                    o.Proveedor.RazonSocial,
+                    o.MonedaCodigo,
+                    o.FechaEmision,
+                    o.FechaEntregaEsperada,
+                    o.ImporteTotal,
+                    o.Estado,
+                    o.Detalles.Count()))
+                .ToListAsync();
+        }
+
+        public async Task<OrdenCompraDto?> ObtenerAsync(long id)
+        {
+            return await _context.OrdenCompra
+                .AsNoTracking()
+                .Where(o => o.Id == id && o.Habilitado)
+                .Select(o => new OrdenCompraDto(
+                    o.Id,
+                    o.Numero,
+                    o.ProveedorId,
+                    o.Proveedor.RazonSocial,
+                    o.Proveedor.Ruc,
+                    o.CondicionPagoId,
+                    o.MonedaCodigo,
+                    o.TipoCambio,
+                    o.FechaEmision,
+                    o.FechaEntregaEsperada,
+                    o.CentroCostoId,
+                    o.Observacion,
+                    o.Subtotal,
+                    o.DescuentoTotal,
+                    o.ImpuestoTotal,
+                    o.ImporteTotal,
+                    o.Estado,
+                    o.FechaEnvioProveedor,
+                    o.FechaCierre,
+                    o.MotivoAnulacion,
+                    o.Detalles
+                        .OrderBy(d => d.NumeroLinea)
+                        .Select(d => new OrdenCompraDetalleDto(
+                            d.Id,
+                            d.NumeroLinea,
+                            d.ProductoId,
+                            d.Producto.SKU,
+                            d.Producto.Nombre,
+                            d.CantidadOrdenada,
+                            d.CantidadRecibida,
+                            d.PrecioUnitario,
+                            d.PorcentajeDescuento,
+                            d.PorcentajeImpuesto,
+                            d.Subtotal,
+                            d.ImporteImpuesto,
+                            d.ImporteTotal,
+                            d.Estado))
+                        .ToList()))
+                .FirstOrDefaultAsync();
+        }
+
+        // ---------- Crear / Actualizar ----------
+
+        public async Task<OrdenCompraDto> CrearAsync(OrdenCompraGuardarDto dto)
+        {
+            await ValidarAsync(dto);
+
+            var oc = new OrdenCompra
+            {
+                Numero = await GenerarNumeroAsync(dto.FechaEmision.Year),
+                Estado = EstadoOC.Borrador,
+                Habilitado = true,
+                FechaCreacion = DateTime.UtcNow
+            };
+
+            Aplicar(oc, dto);
+            _context.OrdenCompra.Add(oc);
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                throw new InvalidOperationException(
+                    "No se pudo guardar la orden de compra. Revisa los datos e inténtalo de nuevo.");
+            }
+
+            return (await ObtenerAsync(oc.Id))!;
+        }
+
+        public async Task<OrdenCompraDto?> ActualizarAsync(long id, OrdenCompraGuardarDto dto)
+        {
+            // Sin Include: el detalle se reemplaza completo.
+            var oc = await _context.OrdenCompra
+                .FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
+
+            if (oc is null) return null;
+
+            if (oc.Estado != EstadoOC.Borrador)
+            {
+                throw new InvalidOperationException(
+                    "Solo se pueden modificar órdenes en estado BORRADOR.");
+            }
+
+            await ValidarAsync(dto);
+
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.OrdenCompraDetalle
+                    .Where(d => d.OrdenCompraId == id)
+                    .ExecuteDeleteAsync();
+
+                Aplicar(oc, dto);
+                oc.FechaModificacion = DateTime.UtcNow;
+
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await transaccion.RollbackAsync();
+                throw new InvalidOperationException(
+                    "No se pudo actualizar la orden de compra. Revisa los datos e inténtalo de nuevo.");
+            }
+
+            return await ObtenerAsync(id);
+        }
+
+        // ---------- Cambios de estado ----------
+
+        public async Task<OrdenCompraDto?> EmitirAsync(long id)
+        {
+            var oc = await _context.OrdenCompra
+                .Include(o => o.Detalles)
+                .FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
+
+            if (oc is null) return null;
+
+            if (oc.Estado != EstadoOC.Borrador)
+            {
+                throw new InvalidOperationException("Solo se puede emitir una orden en estado BORRADOR.");
+            }
+
+            if (oc.Detalles.Count == 0 || oc.ImporteTotal <= 0)
+            {
+                throw new InvalidOperationException("La orden debe tener ítems y un importe mayor que cero.");
+            }
+
+            oc.Estado = EstadoOC.Emitida;
+            oc.FechaModificacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        public async Task<OrdenCompraDto?> EnviarAsync(long id)
+        {
+            var oc = await _context.OrdenCompra
+                .FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
+
+            if (oc is null) return null;
+
+            if (oc.Estado != EstadoOC.Emitida)
+            {
+                throw new InvalidOperationException("Solo se puede enviar una orden en estado EMITIDA.");
+            }
+
+            oc.Estado = EstadoOC.Enviada;
+            oc.FechaEnvioProveedor = DateTime.UtcNow;
+            oc.FechaModificacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        public async Task<OrdenCompraDto?> AnularAsync(long id, string motivo)
+        {
+            var oc = await _context.OrdenCompra
+                .Include(o => o.Detalles)
+                .FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
+
+            if (oc is null) return null;
+
+            if (oc.Estado == EstadoOC.Anulada)
+            {
+                throw new InvalidOperationException("La orden ya está anulada.");
+            }
+
+            // Una orden con recepciones registradas no se puede anular (la usa PO.02).
+            var tieneRecepciones = await _context.Recepcion
+                .AsNoTracking()
+                .AnyAsync(r => r.OrdenCompraId == id);
+
+            if (tieneRecepciones)
+            {
+                throw new InvalidOperationException(
+                    "La orden ya tiene recepciones registradas y no se puede anular.");
+            }
+
+            oc.Estado = EstadoOC.Anulada;
+            oc.MotivoAnulacion = motivo.Trim();
+            oc.FechaCierre = DateTime.UtcNow;
+            oc.FechaModificacion = DateTime.UtcNow;
+
+            foreach (var d in oc.Detalles)
+            {
+                d.Estado = EstadoOC.DetalleAnulado;
+            }
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        // ---------- Auxiliares ----------
+
+        private async Task ValidarAsync(OrdenCompraGuardarDto dto)
+        {
+            if (dto.FechaEmision == default)
+            {
+                throw new InvalidOperationException("La fecha de emisión es obligatoria.");
+            }
+
+            if (dto.FechaEntregaEsperada is not null && dto.FechaEntregaEsperada < dto.FechaEmision)
+            {
+                throw new InvalidOperationException(
+                    "La fecha de entrega no puede ser anterior a la fecha de emisión.");
+            }
+
+            if (dto.Detalles is null || dto.Detalles.Count == 0)
+            {
+                throw new InvalidOperationException("La orden debe tener al menos un ítem.");
+            }
+
+            var ids = dto.Detalles.Select(d => d.ProductoId).ToList();
+            if (ids.Distinct().Count() != ids.Count)
+            {
+                throw new InvalidOperationException("No repitas el mismo producto en la orden.");
+            }
+
+            var moneda = dto.MonedaCodigo.Trim().ToUpperInvariant();
+
+            var proveedorOk = await _context.Proveedor.AsNoTracking()
+                .AnyAsync(p => p.ProveedorId == dto.ProveedorId && p.Habilitado);
+            if (!proveedorOk)
+            {
+                throw new InvalidOperationException("El proveedor no existe o está inhabilitado.");
+            }
+
+            var monedaOk = await _context.Moneda.AsNoTracking()
+                .AnyAsync(m => m.MonedaCodigo == moneda && m.Habilitada);
+            if (!monedaOk)
+            {
+                throw new InvalidOperationException("La moneda no existe o está inhabilitada.");
+            }
+
+            var condicionOk = await _context.CondicionPago.AsNoTracking()
+                .AnyAsync(c => c.CondicionPagoId == dto.CondicionPagoId);
+            if (!condicionOk)
+            {
+                throw new InvalidOperationException("La condición de pago no existe.");
+            }
+
+            if (dto.CentroCostoId is not null)
+            {
+                var centroOk = await _context.CentroCosto.AsNoTracking()
+                    .AnyAsync(c => c.CentroCostoId == dto.CentroCostoId);
+                if (!centroOk)
+                {
+                    throw new InvalidOperationException("El centro de costo no existe.");
+                }
+            }
+
+            var productosValidos = await _context.Producto.AsNoTracking()
+                .CountAsync(p => ids.Contains(p.Id) && p.Activo);
+            if (productosValidos != ids.Count)
+            {
+                throw new InvalidOperationException("Uno o más productos no existen o están inactivos.");
+            }
+        }
+
+        // Copia la cabecera, reconstruye el detalle y recalcula los totales.
+        private static void Aplicar(OrdenCompra oc, OrdenCompraGuardarDto dto)
+        {
+            oc.ProveedorId = dto.ProveedorId;
+            oc.CondicionPagoId = dto.CondicionPagoId;
+            oc.MonedaCodigo = dto.MonedaCodigo.Trim().ToUpperInvariant();
+            oc.TipoCambio = dto.TipoCambio;
+            oc.FechaEmision = dto.FechaEmision;
+            oc.FechaEntregaEsperada = dto.FechaEntregaEsperada;
+            oc.CentroCostoId = dto.CentroCostoId;
+            oc.Observacion = string.IsNullOrWhiteSpace(dto.Observacion) ? null : dto.Observacion.Trim();
+
+            var numeroLinea = 1;
+            foreach (var d in dto.Detalles)
+            {
+                var detalle = new OrdenCompraDetalle
+                {
+                    ProductoId = d.ProductoId,
+                    NumeroLinea = numeroLinea++,
+                    CantidadOrdenada = d.CantidadOrdenada,
+                    PrecioUnitario = d.PrecioUnitario,
+                    PorcentajeDescuento = d.PorcentajeDescuento,
+                    PorcentajeImpuesto = d.PorcentajeImpuesto,
+                    Estado = EstadoOC.DetallePendiente,
+                    Observacion = string.IsNullOrWhiteSpace(d.Observacion) ? null : d.Observacion.Trim()
+                };
+
+                var bruto = detalle.CantidadOrdenada * detalle.PrecioUnitario;
+                detalle.ImporteDescuento = Math.Round(bruto * detalle.PorcentajeDescuento / 100m, 2);
+                detalle.Subtotal = Math.Round(bruto - detalle.ImporteDescuento, 2);
+                detalle.ImporteImpuesto = Math.Round(detalle.Subtotal * detalle.PorcentajeImpuesto / 100m, 2);
+                detalle.ImporteTotal = detalle.Subtotal + detalle.ImporteImpuesto;
+
+                oc.Detalles.Add(detalle);
+            }
+
+            oc.Subtotal = oc.Detalles.Sum(x => x.Subtotal);
+            oc.DescuentoTotal = oc.Detalles.Sum(x => x.ImporteDescuento);
+            oc.ImpuestoTotal = oc.Detalles.Sum(x => x.ImporteImpuesto);
+            oc.ImporteTotal = oc.Subtotal + oc.ImpuestoTotal;
+        }
+
+        // OC-2026-0001, OC-2026-0002... (el índice único de Numero evita duplicados).
+        private async Task<string> GenerarNumeroAsync(int anio)
+        {
+            var prefijo = $"OC-{anio}-";
+
+            var ultimo = await _context.OrdenCompra
+                .AsNoTracking()
+                .Where(o => o.Numero.StartsWith(prefijo))
+                .OrderByDescending(o => o.Numero)
+                .Select(o => o.Numero)
+                .FirstOrDefaultAsync();
+
+            var siguiente = 1;
+            if (ultimo is not null && int.TryParse(ultimo[prefijo.Length..], out var n))
+            {
+                siguiente = n + 1;
+            }
+
+            return $"{prefijo}{siguiente:0000}";
+        }
+    }
+}
