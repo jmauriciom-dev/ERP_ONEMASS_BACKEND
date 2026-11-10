@@ -482,3 +482,5 @@ $RECYCLE.BIN/
 *.swp
 # ASP.NET Core User Secrets & Local AppSettings
 appsettings*.json
+
+*.zip
