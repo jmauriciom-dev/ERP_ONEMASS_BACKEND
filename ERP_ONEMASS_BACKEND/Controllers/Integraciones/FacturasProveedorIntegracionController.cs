@@ -795,5 +795,458 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                 "Factura recibida, interpretada e identificada " +
                 "correctamente.";
         }
+
+        [HttpPost("{id:long}/confirmar")]
+        public async Task<IActionResult> Confirmar(
+    long id,
+    CancellationToken cancellationToken)
+        {
+            var documento =
+                await _context.DocumentoProveedorRecibido
+                    .FirstOrDefaultAsync(
+                        x =>
+                            x.DocumentoProveedorRecibidoId == id,
+                        cancellationToken
+                    );
+
+            if (documento is null)
+            {
+                return NotFound(new
+                {
+                    mensaje = "El documento recibido no existe."
+                });
+            }
+
+            if (documento.ComprobanteProveedorId.HasValue)
+            {
+                return Conflict(new
+                {
+                    mensaje =
+                        "La factura ya fue confirmada anteriormente.",
+                    comprobanteProveedorId =
+                        documento.ComprobanteProveedorId
+                });
+            }
+
+            if (documento.EstadoProcesamiento !=
+                EstadoProcesamientoDocumento.PendienteAsociacion)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "La factura no está pendiente de asociación."
+                });
+            }
+
+            FacturaXmlExtraida factura;
+
+            try
+            {
+                await using var streamXml =
+                    new MemoryStream(
+                        Encoding.UTF8.GetBytes(
+                            documento.ContenidoXml
+                        )
+                    );
+
+                factura = await _lectorXml.LeerAsync(
+                    streamXml,
+                    cancellationToken
+                );
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    mensaje = ex.Message
+                });
+            }
+
+            var proveedor =
+                await _context.Proveedor
+                    .FirstOrDefaultAsync(
+                        x =>
+                            x.Ruc == factura.RucEmisor &&
+                            x.Habilitado,
+                        cancellationToken
+                    );
+
+            if (proveedor is null)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        $"No existe un proveedor habilitado " +
+                        $"con RUC {factura.RucEmisor}."
+                });
+            }
+
+            var ordenCompra =
+                await _context.OrdenCompra
+                    .FirstOrDefaultAsync(
+                        x =>
+                            x.Numero ==
+                            factura.NumeroOrdenCompra &&
+                            x.ProveedorId ==
+                            proveedor.ProveedorId,
+                        cancellationToken
+                    );
+
+            if (ordenCompra is null)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "La orden de compra indicada en el XML " +
+                        "no existe o no pertenece al proveedor."
+                });
+            }
+
+            var recepcion =
+                await _context.Recepcion
+                    .FirstOrDefaultAsync(
+                        x =>
+                            x.Numero ==
+                            factura.NumeroRecepcion &&
+                            x.OrdenCompraId ==
+                            ordenCompra.Id &&
+                            x.ProveedorId ==
+                            proveedor.ProveedorId,
+                        cancellationToken
+                    );
+
+            if (recepcion is null)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "La recepción indicada no corresponde " +
+                        "a la orden y al proveedor."
+                });
+            }
+
+            var tipoComprobanteExiste =
+                await _context.TipoComprobante
+                    .AnyAsync(
+                        x =>
+                            x.TipoComprobanteCodigo ==
+                            factura.TipoComprobanteCodigo &&
+                            x.Habilitado,
+                        cancellationToken
+                    );
+
+            if (!tipoComprobanteExiste)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "El tipo de comprobante no está habilitado."
+                });
+            }
+
+            var monedaExiste =
+                await _context.Moneda
+                    .AnyAsync(
+                        x =>
+                            x.MonedaCodigo ==
+                            factura.MonedaCodigo,
+                        cancellationToken
+                    );
+
+            if (!monedaExiste)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "La moneda del XML no está registrada."
+                });
+            }
+
+            var comprobanteDuplicado =
+                await _context.ComprobanteProveedor
+                    .AnyAsync(
+                        x =>
+                            x.ProveedorId ==
+                            proveedor.ProveedorId &&
+                            x.TipoComprobanteCodigo ==
+                            factura.TipoComprobanteCodigo &&
+                            x.Serie ==
+                            factura.Serie &&
+                            x.Numero ==
+                            factura.Numero,
+                        cancellationToken
+                    );
+
+            if (comprobanteDuplicado)
+            {
+                return Conflict(new
+                {
+                    mensaje =
+                        "El comprobante ya está registrado."
+                });
+            }
+
+            var detallesNuevos =
+                new List<ComprobanteProveedorDetalle>();
+
+            var numeroLinea = 1;
+
+            foreach (var detalleXml in factura.Detalles)
+            {
+                var producto =
+                    await _context.Producto
+                        .FirstOrDefaultAsync(
+                            x =>
+                                x.SKU ==
+                                detalleXml.CodigoProducto &&
+                                x.Habilitado,
+                            cancellationToken
+                        );
+
+                if (producto is null)
+                {
+                    return BadRequest(new
+                    {
+                        mensaje =
+                            $"No existe el producto " +
+                            $"{detalleXml.CodigoProducto}."
+                    });
+                }
+
+                var ordenDetalle =
+                    await _context.OrdenCompraDetalle
+                        .FirstOrDefaultAsync(
+                            x =>
+                                x.OrdenCompraId ==
+                                ordenCompra.Id &&
+                                x.ProductoId ==
+                                producto.Id,
+                            cancellationToken
+                        );
+
+                if (ordenDetalle is null)
+                {
+                    return BadRequest(new
+                    {
+                        mensaje =
+                            $"El producto {producto.SKU} " +
+                            "no pertenece a la orden."
+                    });
+                }
+
+                var recepcionDetalle =
+                    await _context.RecepcionDetalle
+                        .FirstOrDefaultAsync(
+                            x =>
+                                x.RecepcionId ==
+                                recepcion.Id &&
+                                x.OrdenCompraDetalleId ==
+                                ordenDetalle.Id,
+                            cancellationToken
+                        );
+
+                if (recepcionDetalle is null)
+                {
+                    return BadRequest(new
+                    {
+                        mensaje =
+                            $"El producto {producto.SKU} " +
+                            "no figura en la recepción."
+                    });
+                }
+
+                var subtotalLinea =
+                    Math.Round(
+                        detalleXml.ImporteTotal,
+                        2
+                    );
+
+                var porcentajeImpuesto =
+                    factura.Subtotal > 0
+                        ? Math.Round(
+                            factura.Impuesto /
+                            factura.Subtotal * 100m,
+                            4
+                        )
+                        : 0m;
+
+                var impuestoLinea =
+                    Math.Round(
+                        subtotalLinea *
+                        porcentajeImpuesto / 100m,
+                        2
+                    );
+
+                detallesNuevos.Add(
+                    new ComprobanteProveedorDetalle
+                    {
+                        NumeroLinea = numeroLinea,
+                        ProductoId = producto.Id,
+                        OrdenCompraDetalleId =
+                            ordenDetalle.Id,
+                        RecepcionDetalleId =
+                            recepcionDetalle.Id,
+                        CodigoProductoProveedor =
+                            detalleXml.CodigoProducto,
+                        Descripcion =
+                            detalleXml.Descripcion,
+                        Cantidad =
+                            detalleXml.Cantidad,
+                        PrecioUnitario =
+                            detalleXml.PrecioUnitario,
+                        Subtotal =
+                            subtotalLinea,
+                        PorcentajeImpuesto =
+                            porcentajeImpuesto,
+                        ImporteImpuesto =
+                            impuestoLinea,
+                        ImporteTotal =
+                            subtotalLinea + impuestoLinea
+                    }
+                );
+
+                numeroLinea++;
+            }
+
+            await using var transaccion =
+                await _context.Database
+                    .BeginTransactionAsync(
+                        cancellationToken
+                    );
+
+            try
+            {
+                var ahoraUtc = DateTime.UtcNow;
+
+                var comprobante =
+                    new ComprobanteProveedor
+                    {
+                        ProveedorId =
+                            proveedor.ProveedorId,
+                        TipoComprobanteCodigo =
+                            factura.TipoComprobanteCodigo,
+                        Serie =
+                            factura.Serie,
+                        Numero =
+                            factura.Numero,
+                        FechaEmision =
+                            factura.FechaEmision,
+                        FechaRecepcionDocumento =
+                            documento.FechaRecepcionUtc,
+                        MonedaCodigo =
+                            factura.MonedaCodigo,
+                        Subtotal =
+                            factura.Subtotal,
+                        Impuesto =
+                            factura.Impuesto,
+                        ImporteTotal =
+                            factura.ImporteTotal,
+                        OrdenCompraId =
+                            ordenCompra.Id,
+                        RecepcionId =
+                            recepcion.Id,
+                        FechaCreacion =
+                            ahoraUtc,
+                        Habilitado =
+                            true,
+                        Detalles =
+                            detallesNuevos
+                    };
+
+                _context.ComprobanteProveedor.Add(
+                    comprobante
+                );
+
+                await _context.SaveChangesAsync(
+                    cancellationToken
+                );
+
+                var validacion =
+                    new ValidacionDocumentaria
+                    {
+                        ComprobanteProveedorId =
+                            comprobante.ComprobanteProveedorId,
+                        FechaValidacion =
+                            DateTimeOffset.UtcNow,
+                        ExpedienteCompleto =
+                            true,
+                        ProveedorValido =
+                            true,
+                        ComprobanteValido =
+                            true,
+                        ComprobanteDuplicado =
+                            false,
+                        DocumentosCoincidentes =
+                            false,
+                        ResultadoCodigo =
+                            "PENDIENTE",
+                        ObservacionGeneral =
+                            "Comprobante asociado. Pendiente " +
+                            "de validación de tres vías.",
+                        FechaCreacion =
+                            ahoraUtc,
+                        Habilitado =
+                            true
+                    };
+
+                _context.ValidacionDocumentaria.Add(
+                    validacion
+                );
+
+                documento.ProveedorId =
+                    proveedor.ProveedorId;
+                documento.ComprobanteProveedorId =
+                    comprobante.ComprobanteProveedorId;
+                documento.EstadoProcesamiento =
+                    EstadoProcesamientoDocumento.Procesado;
+                documento.FechaModificacion =
+                    ahoraUtc;
+                documento.MensajeError =
+                    null;
+
+                await _context.SaveChangesAsync(
+                    cancellationToken
+                );
+
+                await transaccion.CommitAsync(
+                    cancellationToken
+                );
+
+                return Ok(new
+                {
+                    mensaje =
+                        "Factura asociada y enviada " +
+                        "a validación correctamente.",
+                    documentoProveedorRecibidoId =
+                        documento.DocumentoProveedorRecibidoId,
+                    comprobanteProveedorId =
+                        comprobante.ComprobanteProveedorId,
+                    validacionDocumentariaId =
+                        validacion.ValidacionDocumentariaId,
+                    estadoDocumento =
+                        documento.EstadoProcesamiento.ToString(),
+                    resultadoValidacion =
+                        validacion.ResultadoCodigo
+                });
+            }
+            catch (Exception ex)
+            {
+                await transaccion.RollbackAsync(
+                    cancellationToken
+                );
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new
+                    {
+                        mensaje =
+                            "No fue posible confirmar la factura.",
+                        detalle =
+                            ex.InnerException?.Message ??
+                            ex.Message
+                    }
+                );
+            }
+        }
     }
 }
