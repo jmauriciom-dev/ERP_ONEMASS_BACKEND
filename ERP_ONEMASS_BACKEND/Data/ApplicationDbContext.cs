@@ -19,11 +19,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         }
 
         // Seguridad
-
-        public DbSet<Recepcion> Recepcion { get; set; } = null!;
-        public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
-        public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!;
         public DbSet<Usuario> Usuario { get; set; } = null!;
+
         // Primera etapa: entidades maestras
         public DbSet<Moneda> Moneda { get; set; } = null!;
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
@@ -43,6 +40,10 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CuentaPorPagar> CuentaPorPagar { get; set; } = null!;
         public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar { get; set; } = null!;
         public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar { get; set; } = null!;
+        public DbSet<OrdenIngresoDetalle> OrdenIngresoDetalle { get; set; } = null!;
+        public DbSet<Recepcion> Recepcion { get; set; } = null!;
+        public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
+        public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!;
 
         // --- MÓDULO PO.03: INVENTARIO Y PRODUCTOS (Responsable: Deisler) ---
         public DbSet<CategoriaProducto> CategoriaProducto { get; set; }
@@ -209,19 +210,129 @@ namespace ERP_ONEMASS_BACKEND.Data
             // Recepcion 1 --- 0..1 OrdenIngreso
             modelBuilder.Entity<OrdenIngreso>(entity =>
             {
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(o => o.Numero).IsUnique();
+                entity.HasIndex(o => new { o.AlmacenId, o.Estado });
+
                 entity.HasOne(o => o.Recepcion)
                     .WithOne(r => r.OrdenIngreso)
                     .HasForeignKey<OrdenIngreso>(o => o.RecepcionId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasIndex(o => o.Numero)
-                    .IsUnique();
+                entity.HasOne(o => o.Almacen)
+                    .WithMany()
+                    .HasForeignKey(o => o.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.AutorizadaPor)
+                    .WithMany()
+                    .HasForeignKey(o => o.AutorizadaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint("CK_OrdenIngreso_Total", "[TotalAceptado] >= 0"));
             });
 
-            // Recepcion -> Detalles
+            // OrdenIngreso -> OrdenIngresoDetalle
+            modelBuilder.Entity<OrdenIngresoDetalle>(entity =>
+            {
+                entity.HasIndex(x => new { x.OrdenIngresoId, x.NumeroLinea }).IsUnique();
+
+                entity.HasOne(x => x.OrdenIngreso)
+                    .WithMany(o => o.Detalles)
+                    .HasForeignKey(x => x.OrdenIngresoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Producto)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Lote)
+                    .WithMany()
+                    .HasForeignKey(x => x.LoteId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Linea", "[NumeroLinea] > 0");
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Cantidad", "[CantidadAceptada] > 0");
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Costo", "[CostoUnitario] >= 0");
+                });
+            });
+
+            // Recepcion (cabecera)
+            modelBuilder.Entity<Recepcion>(entity =>
+            {
+                entity.Property(x => x.EstadoGuia).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => x.Numero).IsUnique();
+                entity.HasIndex(x => x.OrdenCompraId);
+                entity.HasIndex(x => new { x.Estado, x.FechaLlegada });
+
+                // Una guía válida solo puede usarse en una recepción
+                entity.HasIndex(x => new { x.ProveedorId, x.SerieGuia, x.NumeroGuia })
+                    .IsUnique()
+                    .HasFilter("[EstadoGuia] = 'Valida'");
+
+                entity.HasOne(x => x.OrdenCompra)
+                    .WithMany()
+                    .HasForeignKey(x => x.OrdenCompraId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Almacen)
+                    .WithMany()
+                    .HasForeignKey(x => x.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<Usuario>()
+                    .WithMany()
+                    .HasForeignKey(x => x.CerradaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Bultos",
+                        "[Bultos] IS NULL OR [Bultos] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Descarga",
+                        "[InicioDescarga] IS NULL OR [FinDescarga] IS NULL OR " +
+                        "[FinDescarga] > [InicioDescarga]");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Temperatura",
+                        "[Temperatura] IS NULL OR " +
+                        "([Temperatura] >= -40 AND [Temperatura] <= 60)");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Cierre",
+                        "[Estado] IN ('EnProceso', 'Anulada') OR [FechaCierre] IS NOT NULL");
+                });
+            });
+
+            // Recepcion -> RecepcionDetalle
             // OrdenCompraDetalle -> RecepcionDetalle
             modelBuilder.Entity<RecepcionDetalle>(entity =>
             {
+                entity.Property(x => x.EstadoConteo).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.NumeroLinea }).IsUnique();
+                entity.HasIndex(x => x.OrdenCompraDetalleId);
+
                 entity.HasOne(d => d.Recepcion)
                     .WithMany(r => r.Detalles)
                     .HasForeignKey(d => d.RecepcionId)
@@ -231,6 +342,24 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .WithMany()
                     .HasForeignKey(d => d.OrdenCompraDetalleId)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.Producto)
+                    .WithMany()
+                    .HasForeignKey(d => d.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_RecepcionDetalle_Linea", "[NumeroLinea] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_RecepcionDetalle_Cantidades",
+                        "[CantidadOC] >= 0 AND [CantidadGuia] >= 0 AND " +
+                        "([CantidadContada] IS NULL OR [CantidadContada] >= 0) AND " +
+                        "([CantidadAceptada] IS NULL OR [CantidadAceptada] >= 0) AND " +
+                        "([CantidadRechazada] IS NULL OR [CantidadRechazada] >= 0) AND " +
+                        "[PrecioUnitarioOC] >= 0");
+                });
             });
 
             // Recepcion -> Comprobante
@@ -335,7 +464,36 @@ namespace ERP_ONEMASS_BACKEND.Data
                         "[Estado] NOT IN ('Resuelta', 'Cerrada') OR [FechaResolucion] IS NOT NULL");
                 });
             });
+            // Recepcion -> RecepcionEvidencia
+            modelBuilder.Entity<RecepcionEvidencia>(entity =>
+            {
+                entity.Property(x => x.Tipo).HasConversion<string>().HasMaxLength(20);
 
+                entity.HasIndex(x => new { x.RecepcionId, x.CodigoActividad });
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany(r => r.Evidencias)
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Discrepancia)
+                    .WithMany()
+                    .HasForeignKey(x => x.DiscrepanciaId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CapturadaPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.CapturadaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint("CK_RecepcionEvidencia_Tamano", "[TamanoBytes] >= 0"));
+            });
             // OrdenCompra -> OrdenCompra
 
 
@@ -343,12 +501,12 @@ namespace ERP_ONEMASS_BACKEND.Data
             {
                 entity.HasKey(x => x.Id);
                 modelBuilder.Entity<OrdenCompra>()
-    .Property(x => x.Habilitado)
-    .HasDefaultValue(true);
+                    .Property(x => x.Habilitado)
+                    .HasDefaultValue(true);
                 entity.Property(x => x.Estado)
-    .HasMaxLength(30)
-    .HasDefaultValue("BORRADOR")
-    .IsRequired();
+                    .HasMaxLength(30)
+                    .HasDefaultValue("BORRADOR")
+                    .IsRequired();
 
                 entity.Property(x => x.TipoCambio)
                     .HasPrecision(18, 6)
@@ -480,18 +638,6 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.HasOne(x => x.Producto)
                     .WithMany()
                     .HasForeignKey(x => x.ProductoId)
-                    .OnDelete(DeleteBehavior.Restrict);
-            });
-
-
-
-
-            // Recepcion -> Evidencias
-            modelBuilder.Entity<RecepcionEvidencia>(entity =>
-            {
-                entity.HasOne(x => x.Recepcion)
-                    .WithMany()
-                    .HasForeignKey(x => x.RecepcionId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
         }

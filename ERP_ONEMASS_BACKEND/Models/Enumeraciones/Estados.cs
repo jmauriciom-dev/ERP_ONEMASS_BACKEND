@@ -11,3 +11,5 @@ public enum EstadoOrdenCompra { Emitida, RecibidaParcial, Recibida, SinIngreso }
 public enum OrigenDiscrepancia { Sistema, Manual }
 public enum EstadoDiscrepancia { Abierta, EnReclamo, Resuelta, Cerrada }
 public enum AccionDiscrepancia { Pendiente, AceptarConAjuste, Devolver, NotaCredito, Refacturar, SinAccion }
+public enum EstadoOrdenIngreso { Emitida, Atendida, Anulada }
+public enum TipoEvidencia { Foto, Documento, Video, Otro }
