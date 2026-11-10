@@ -6,6 +6,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -46,6 +47,16 @@ namespace ERP_ONEMASS_BACKEND.Data
 
         public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
         public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
+
+        // Compras (PO.01)
+        public DbSet<SolicitudPedido> SolicitudPedido { get; set; } = null!;
+        public DbSet<SolicitudPedidoDetalle> SolicitudPedidoDetalle { get; set; } = null!;
+        public DbSet<SolicitudCotizacion> SolicitudCotizacion { get; set; } = null!;
+        public DbSet<SolicitudCotizacionItem> SolicitudCotizacionItem { get; set; } = null!;
+        public DbSet<SolicitudCotizacionSolicitud> SolicitudCotizacionSolicitud { get; set; } = null!;
+        public DbSet<SolicitudCotizacionProveedor> SolicitudCotizacionProveedor { get; set; } = null!;
+        public DbSet<Cotizacion> Cotizacion { get; set; } = null!;
+        public DbSet<CotizacionDetalle> CotizacionDetalle { get; set; } = null!;
 
         // =====================================================
         // CUENTAS POR PAGAR
@@ -368,6 +379,78 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             ConfigurarOrdenCompra(modelBuilder);
             ConfigurarOrdenCompraDetalle(modelBuilder);
+
+            // Agregamos la llamada a las nuevas tablas de PO.01
+            ConfigurarSolicitudesCotizaciones(modelBuilder);
+        }
+
+        // Renombramos el método que te pasaron y le agregamos "static"
+        private static void ConfigurarSolicitudesCotizaciones(ModelBuilder modelBuilder)
+        {
+            // Solicitud de pedido
+            modelBuilder.Entity<SolicitudPedido>(e =>
+            {
+                e.HasOne(x => x.CentroCosto).WithMany()
+                    .HasForeignKey(x => x.CentroCostoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Detalles).WithOne(d => d.SolicitudPedido)
+                    .HasForeignKey(d => d.SolicitudPedidoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudPedidoDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Solicitud de cotización (consolidación)
+            modelBuilder.Entity<SolicitudCotizacion>(e =>
+            {
+                e.HasOne(x => x.OrdenCompra).WithMany()
+                    .HasForeignKey(x => x.OrdenCompraId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Items).WithOne(i => i.SolicitudCotizacion)
+                    .HasForeignKey(i => i.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Solicitudes).WithOne(s => s.SolicitudCotizacion)
+                    .HasForeignKey(s => s.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Proveedores).WithOne(p => p.SolicitudCotizacion)
+                    .HasForeignKey(p => p.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Cotizaciones).WithOne(c => c.SolicitudCotizacion)
+                    .HasForeignKey(c => c.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionItem>(e =>
+            {
+                e.HasOne(i => i.Producto).WithMany()
+                    .HasForeignKey(i => i.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionSolicitud>(e =>
+            {
+                e.HasOne(s => s.SolicitudPedido).WithMany()
+                    .HasForeignKey(s => s.SolicitudPedidoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionProveedor>(e =>
+            {
+                e.HasOne(p => p.Proveedor).WithMany()
+                    .HasForeignKey(p => p.ProveedorId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Cotizaciones
+            modelBuilder.Entity<Cotizacion>(e =>
+            {
+                e.HasOne(c => c.Proveedor).WithMany()
+                    .HasForeignKey(c => c.ProveedorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(c => c.Moneda).WithMany()
+                    .HasForeignKey(c => c.MonedaCodigo).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(c => c.Detalles).WithOne(d => d.Cotizacion)
+                    .HasForeignKey(d => d.CotizacionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CotizacionDetalle>(e =>
+            {
+                e.HasOne(d => d.SolicitudCotizacionItem).WithMany()
+                    .HasForeignKey(d => d.SolicitudCotizacionItemId).OnDelete(DeleteBehavior.Restrict);
+            });
         }
 
         private static void ConfigurarOrdenCompra(
