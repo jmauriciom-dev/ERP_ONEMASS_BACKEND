@@ -937,20 +937,82 @@ namespace ERP_ONEMASS_BACKEND.Data
         }
 
         private static void ConfigurarComprobanteProveedorDetalle(
-            ModelBuilder modelBuilder)
+    ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<ComprobanteProveedorDetalle>(
                 entity =>
                 {
-                    entity.HasOne(
-                            x => x.ComprobanteProveedor)
+                    entity.HasKey(
+                        x => x.ComprobanteProveedorDetalleId
+                    );
+
+                    entity.Property(x => x.NumeroLinea)
+                        .IsRequired();
+
+                    entity.Property(x => x.CodigoProductoProveedor)
+                        .HasMaxLength(50)
+                        .IsRequired(false);
+
+                    entity.Property(x => x.Descripcion)
+                        .HasMaxLength(300)
+                        .IsRequired();
+
+                    entity.Property(x => x.Cantidad)
+                        .HasPrecision(18, 4);
+
+                    entity.Property(x => x.PrecioUnitario)
+                        .HasPrecision(18, 6);
+
+                    entity.Property(x => x.Subtotal)
+                        .HasPrecision(18, 2);
+
+                    entity.Property(x => x.PorcentajeImpuesto)
+                        .HasPrecision(9, 4)
+                        .HasDefaultValue(18m);
+
+                    entity.Property(x => x.ImporteImpuesto)
+                        .HasPrecision(18, 2);
+
+                    entity.Property(x => x.ImporteTotal)
+                        .HasPrecision(18, 2);
+
+                    entity.HasIndex(x => new
+                    {
+                        x.ComprobanteProveedorId,
+                        x.NumeroLinea
+                    })
+                    .IsUnique();
+
+                    entity.HasOne(x => x.ComprobanteProveedor)
                         .WithMany(x => x.Detalles)
                         .HasForeignKey(
                             x => x.ComprobanteProveedorId)
                         .OnDelete(DeleteBehavior.Cascade);
 
+                    entity.HasOne(x => x.Producto)
+                        .WithMany()
+                        .HasForeignKey(x => x.ProductoId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    entity.HasOne(x => x.OrdenCompraDetalle)
+                        .WithMany()
+                        .HasForeignKey(
+                            x => x.OrdenCompraDetalleId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    entity.HasOne(x => x.RecepcionDetalle)
+                        .WithMany()
+                        .HasForeignKey(
+                            x => x.RecepcionDetalleId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     entity.ToTable(table =>
                     {
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_NumeroLinea",
+                            "[NumeroLinea] > 0"
+                        );
+
                         table.HasCheckConstraint(
                             "CK_ComprobanteDetalle_Cantidad",
                             "[Cantidad] > 0"
@@ -959,6 +1021,16 @@ namespace ERP_ONEMASS_BACKEND.Data
                         table.HasCheckConstraint(
                             "CK_ComprobanteDetalle_Precio",
                             "[PrecioUnitario] >= 0"
+                        );
+
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_Subtotal",
+                            "[Subtotal] >= 0"
+                        );
+
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_Impuesto",
+                            "[ImporteImpuesto] >= 0"
                         );
 
                         table.HasCheckConstraint(
