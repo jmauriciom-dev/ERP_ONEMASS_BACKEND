@@ -1,0 +1,91 @@
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ERP_ONEMASS_BACKEND.Controllers
+{
+    [ApiController]
+    [Route("api/ordenes-compra")]
+    public class OrdenCompraBackController : ControllerBase
+    {
+        private readonly DAOrdenCompra _daOrdenCompra;
+
+        public OrdenCompraBackController(DAOrdenCompra daOrdenCompra)
+        {
+            _daOrdenCompra = daOrdenCompra;
+        }
+
+        // GET api/ordenes-compra?estado=EMITIDA
+        [HttpGet]
+        public async Task<IActionResult> Listar([FromQuery] string? estado)
+        {
+            return Ok(await _daOrdenCompra.ListarAsync(estado));
+        }
+
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Obtener(long id)
+        {
+            var orden = await _daOrdenCompra.ObtenerAsync(id);
+
+            if (orden is null)
+            {
+                return NotFound(new { mensaje = "Orden de compra no encontrada." });
+            }
+
+            return Ok(orden);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Crear([FromBody] OrdenCompraGuardarDto dto)
+        {
+            try
+            {
+                var orden = await _daOrdenCompra.CrearAsync(dto);
+
+                return CreatedAtAction(
+                    nameof(Obtener),
+                    new { id = orden.OrdenCompraId },
+                    orden);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { mensaje = ex.Message });
+            }
+        }
+
+        [HttpPut("{id:long}")]
+        public Task<IActionResult> Actualizar(long id, [FromBody] OrdenCompraGuardarDto dto)
+            => Ejecutar(() => _daOrdenCompra.ActualizarAsync(id, dto));
+
+        [HttpPost("{id:long}/emitir")]
+        public Task<IActionResult> Emitir(long id)
+            => Ejecutar(() => _daOrdenCompra.EmitirAsync(id));
+
+        [HttpPost("{id:long}/enviar")]
+        public Task<IActionResult> Enviar(long id)
+            => Ejecutar(() => _daOrdenCompra.EnviarAsync(id));
+
+        [HttpPost("{id:long}/anular")]
+        public Task<IActionResult> Anular(long id, [FromBody] AnularOrdenCompraDto dto)
+            => Ejecutar(() => _daOrdenCompra.AnularAsync(id, dto.Motivo));
+
+        private async Task<IActionResult> Ejecutar(Func<Task<OrdenCompraDto?>> accion)
+        {
+            try
+            {
+                var orden = await accion();
+
+                if (orden is null)
+                {
+                    return NotFound(new { mensaje = "Orden de compra no encontrada." });
+                }
+
+                return Ok(orden);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { mensaje = ex.Message });
+            }
+        }
+    }
+}

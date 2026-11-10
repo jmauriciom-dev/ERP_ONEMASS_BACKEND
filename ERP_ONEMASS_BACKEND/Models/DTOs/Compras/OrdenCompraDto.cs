@@ -1,0 +1,56 @@
+﻿namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
+{
+    public record OrdenCompraListaDto(
+        long OrdenCompraId,
+        string Numero,
+        int ProveedorId,
+        string ProveedorRazonSocial,
+        string MonedaCodigo,
+        DateOnly FechaEmision,
+        DateOnly? FechaEntregaEsperada,
+        decimal ImporteTotal,
+        string Estado,
+        int CantidadItems
+    );
+
+    public record OrdenCompraDetalleDto(
+        long OrdenCompraDetalleId,
+        int NumeroLinea,
+        int ProductoId,
+        string ProductoSku,
+        string ProductoNombre,
+        decimal CantidadOrdenada,
+        decimal CantidadRecibida,
+        decimal PrecioUnitario,
+        decimal PorcentajeDescuento,
+        decimal PorcentajeImpuesto,
+        decimal Subtotal,
+        decimal ImporteImpuesto,
+        decimal ImporteTotal,
+        string Estado
+    );
+
+    public record OrdenCompraDto(
+        long OrdenCompraId,
+        string Numero,
+        int ProveedorId,
+        string ProveedorRazonSocial,
+        string ProveedorRuc,
+        int CondicionPagoId,
+        string MonedaCodigo,
+        decimal TipoCambio,
+        DateOnly FechaEmision,
+        DateOnly? FechaEntregaEsperada,
+        int? CentroCostoId,
+        string? Observacion,
+        decimal Subtotal,
+        decimal DescuentoTotal,
+        decimal ImpuestoTotal,
+        decimal ImporteTotal,
+        string Estado,
+        DateTime? FechaEnvioProveedor,
+        DateTime? FechaCierre,
+        string? MotivoAnulacion,
+        List<OrdenCompraDetalleDto> Detalles
+    );
+}

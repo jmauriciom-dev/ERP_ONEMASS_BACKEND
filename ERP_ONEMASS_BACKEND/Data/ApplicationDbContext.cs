@@ -74,8 +74,6 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Ruta> Ruta { get; set; } = null!;
         public DbSet<CamaraFrio> CamaraFrio { get; set; } = null!;
 
-
-
         // GESTIÓN DE TRANSPORTE
         public DbSet<SolicitudTransporte> SolicitudTransporte { get; set; } = null!;
         public DbSet<ProgramacionTransporte> ProgramacionTransporte { get; set; } = null!;
@@ -98,6 +96,10 @@ namespace ERP_ONEMASS_BACKEND.Data
 
 
             // MÓDULO LOGÍSTICA 
+
+            // OrdenCompras
+           
+
 
             // Evitar placas duplicadas
             modelBuilder.Entity<Vehiculo>()
