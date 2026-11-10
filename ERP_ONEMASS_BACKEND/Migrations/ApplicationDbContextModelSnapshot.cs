@@ -452,6 +452,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<long?>("ComprobanteProveedorId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ContenidoXml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<short>("EstadoProcesamiento")
                         .HasColumnType("smallint");
 
@@ -490,7 +494,6 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("nvarchar(2000)");
 
                     b.Property<string>("NombreArchivoAlmacenado")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
@@ -523,7 +526,6 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("RutaAlmacenamientoXml")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
