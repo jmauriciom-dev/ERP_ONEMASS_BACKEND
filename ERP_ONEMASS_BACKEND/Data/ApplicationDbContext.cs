@@ -44,6 +44,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Recepcion> Recepcion { get; set; } = null!;
         public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
         public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!;
+        public DbSet<ControlComprobante> ControlComprobante { get; set; } = null!;
 
         // --- MÓDULO PO.03: INVENTARIO Y PRODUCTOS (Responsable: Deisler) ---
         public DbSet<CategoriaProducto> CategoriaProducto { get; set; }
@@ -62,7 +63,6 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<RecepcionEvidencia> RecepcionEvidencia { get; set; } = null!;
         public DbSet<InspeccionLote> InspeccionLote { get; set; } = null!;
         public DbSet<Discrepancia> Discrepancia { get; set; } = null!;
-        public DbSet<Comprobante> Comprobante { get; set; } = null!;
 
         // ENTIDADES TEMPORALES DE COMPRA
         public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
@@ -364,18 +364,46 @@ namespace ERP_ONEMASS_BACKEND.Data
                 });
             });
 
-            // Recepcion -> Comprobante
-            modelBuilder.Entity<Comprobante>(entity =>
+            // Recepcion -> ControlComprobante -> ComprobanteProveedor
+            modelBuilder.Entity<ControlComprobante>(entity =>
             {
-                entity.Property(x => x.Importe)
-                    .HasPrecision(18, 2);
+                entity.Property(x => x.Resultado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.Secuencia }).IsUnique();
+                entity.HasIndex(x => x.ComprobanteProveedorId);
 
                 entity.HasOne(x => x.Recepcion)
-                    .WithMany()
+                    .WithMany(r => r.ControlesComprobante)
                     .HasForeignKey(x => x.RecepcionId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
 
+                entity.HasOne(x => x.ComprobanteProveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ComprobanteProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.ValidadoPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ValidadoPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_ControlComprobante_Secuencia", "[Secuencia] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Importes",
+                        "[ImporteFacturado] >= 0 AND [ImporteEsperado] >= 0");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Observacion",
+                        "[Resultado] IN ('Pendiente', 'Conforme') OR [Observacion] IS NOT NULL");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Refacturacion",
+                        "[RefacturacionSolicitada] = 0 OR [FechaSolicitudRefacturacion] IS NOT NULL");
+                });
+            });
             // RecepcionDetalle -> InspeccionLote (1 a muchos)
             modelBuilder.Entity<InspeccionLote>(entity =>
             {
