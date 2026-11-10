@@ -746,13 +746,16 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.Property(x => x.NombreArchivoOriginal)
                     .HasMaxLength(255)
                     .IsRequired();
-
                 entity.Property(x => x.NombreArchivoAlmacenado)
                     .HasMaxLength(255)
-                    .IsRequired();
+                    .IsRequired(false);
 
                 entity.Property(x => x.RutaAlmacenamientoXml)
                     .HasMaxLength(1000)
+                    .IsRequired(false);
+
+                entity.Property(x => x.ContenidoXml)
+                    .HasColumnType("nvarchar(max)")
                     .IsRequired();
 
                 entity.Property(x => x.RutaAlmacenamientoPdf)
