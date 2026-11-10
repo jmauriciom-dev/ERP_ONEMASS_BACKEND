@@ -1,7 +1,6 @@
-﻿using ERP_ONEMASS_BACKEND.Data;
-using ERP_ONEMASS_BACKEND.Servicios;
+﻿using ERP_ONEMASS_BACKEND.Servicios;
 
-namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos;
+namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 
 public class DARecepcion
 {

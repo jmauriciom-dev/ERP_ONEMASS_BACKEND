@@ -1,4 +1,4 @@
-﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos;
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers;
