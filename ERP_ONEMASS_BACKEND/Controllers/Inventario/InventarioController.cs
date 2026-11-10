@@ -40,7 +40,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             var resultado = registrosKardex.Select(k =>
             {
                 var loteAsociado = k.MovimientoInventario?.Lote
-                    ?? k.Producto?.Lotes.Where(l => l.Activo).OrderBy(l => l.FechaVencimiento).FirstOrDefault();
+                    ?? k.Producto?.Lotes?.Where(l => l.Activo).OrderBy(l => l.FechaVencimiento).FirstOrDefault();
 
                 var fechaVenc = loteAsociado?.FechaVencimiento ?? DateTime.Now.AddMonths(6);
                 var stock = k.SaldoFisico;
@@ -82,41 +82,58 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         [HttpPost("ubicacion")]
         public async Task<IActionResult> RegistrarUbicacion([FromBody] RegistroUbicacionDto dto)
         {
-            if (dto.Cantidad <= 0)
+            if (dto == null || dto.Cantidad <= 0)
                 return BadRequest(new { mensaje = "La cantidad debe ser mayor a 0." });
+
+            if (string.IsNullOrWhiteSpace(dto.Sku))
+                return BadRequest(new { mensaje = "El código SKU es obligatorio." });
 
             await AsegurarDatosBaseAsync();
 
-            string condicionZona = dto.Zona.ToLower() == "frio" ? "FRIO" : "SECO";
+            string condicionZona = (dto.Zona ?? "seco").Trim().ToLower() == "frio" ? "FRIO" : "SECO";
 
-            // 1. Obtener Almacén, Zona y Anaquel correspondiente
-            var almacen = await _context.Set<Almacen>().FirstAsync();
+            // 1. Obtener Almacén, Zona y Anaquel de forma segura
+            var almacen = await _context.Set<Almacen>().FirstOrDefaultAsync();
+            if (almacen == null)
+                return BadRequest(new { mensaje = "No se encontró un almacén activo en la base de datos." });
+
             var zonaAlmacen = await _context.Set<ZonaAlmacen>()
-                .FirstOrDefaultAsync(z => z.CondicionAmbiente == condicionZona)
-                ?? await _context.Set<ZonaAlmacen>().FirstAsync();
+                .FirstOrDefaultAsync(z => z.CondicionAmbiente != null && z.CondicionAmbiente.ToUpper() == condicionZona)
+                ?? await _context.Set<ZonaAlmacen>().FirstOrDefaultAsync();
+
+            if (zonaAlmacen == null)
+                return BadRequest(new { mensaje = "No se encontró una zona de almacén configurada." });
 
             var anaquel = await _context.Set<UbicacionAnaquel>()
                 .FirstOrDefaultAsync(u => u.ZonaAlmacenId == zonaAlmacen.Id)
-                ?? await _context.Set<UbicacionAnaquel>().FirstAsync();
+                ?? await _context.Set<UbicacionAnaquel>().FirstOrDefaultAsync();
+
+            if (anaquel == null)
+                return BadRequest(new { mensaje = "No se encontró un anaquel configurado en el almacén." });
 
             // 2. Buscar o crear el Producto por SKU
             string skuLimpio = dto.Sku.Trim().ToUpper();
+            string ocLimpia = string.IsNullOrWhiteSpace(dto.OrdenCompra) ? "OC-SINDOC" : dto.OrdenCompra.Trim().ToUpper();
+
             var producto = await _context.Set<Producto>()
                 .FirstOrDefaultAsync(p => p.SKU == skuLimpio);
 
             if (producto == null)
             {
                 var categoria = await _context.Set<CategoriaProducto>()
-                    .FirstOrDefaultAsync(c => c.CondicionAlmacenamientoDefault == condicionZona)
-                    ?? await _context.Set<CategoriaProducto>().FirstAsync();
+                    .FirstOrDefaultAsync(c => c.CondicionAlmacenamientoDefault != null && c.CondicionAlmacenamientoDefault.ToUpper() == condicionZona)
+                    ?? await _context.Set<CategoriaProducto>().FirstOrDefaultAsync();
 
-                var unidad = await _context.Set<UnidadMedida>().FirstAsync();
+                var unidad = await _context.Set<UnidadMedida>().FirstOrDefaultAsync();
+
+                if (categoria == null || unidad == null)
+                    return BadRequest(new { mensaje = "Faltan categorías o unidades de medida maestras." });
 
                 producto = new Producto
                 {
                     SKU = skuLimpio,
                     CodigoBarras = "775" + Random.Shared.Next(100000000, 999999999).ToString(),
-                    Nombre = $"Producto Recibido ({dto.OrdenCompra.ToUpper()})",
+                    Nombre = $"Producto Recibido ({ocLimpia})",
                     Descripcion = "Producto registrado desde recepción PO.03",
                     CategoriaProductoId = categoria.Id,
                     UnidadMedidaId = unidad.Id,
@@ -132,29 +149,39 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            // 3. Crear el Lote
-            var nuevoLote = new Lote
+            // 3. Buscar o crear el Lote
+            string codigoLoteLimpio = string.IsNullOrWhiteSpace(dto.Lote)
+                ? $"L-{DateTime.Now:yyyyMMdd}"
+                : dto.Lote.Trim().ToUpper();
+
+            var loteExistente = await _context.Set<Lote>()
+                .FirstOrDefaultAsync(l => l.ProductoId == producto.Id && l.CodigoLote == codigoLoteLimpio);
+
+            if (loteExistente == null)
             {
-                CodigoLote = dto.Lote.Trim().ToUpper(),
-                ProductoId = producto.Id,
-                FechaFabricacion = DateTime.Now,
-                FechaVencimiento = dto.Vencimiento,
-                EstadoCalidad = "Optimo",
-                Bloqueado = false,
-                Activo = true
-            };
-            _context.Set<Lote>().Add(nuevoLote);
-            await _context.SaveChangesAsync();
+                loteExistente = new Lote
+                {
+                    CodigoLote = codigoLoteLimpio,
+                    ProductoId = producto.Id,
+                    FechaFabricacion = DateTime.Now,
+                    FechaVencimiento = dto.Vencimiento == default ? DateTime.Now.AddMonths(6) : dto.Vencimiento,
+                    EstadoCalidad = "Optimo",
+                    Bloqueado = false,
+                    Activo = true
+                };
+                _context.Set<Lote>().Add(loteExistente);
+                await _context.SaveChangesAsync();
+            }
 
             // 4. Registrar MovimientoInventario
             var movimiento = new MovimientoInventario
             {
                 ProductoId = producto.Id,
                 AlmacenId = almacen.Id,
-                LoteId = nuevoLote.Id,
+                LoteId = loteExistente.Id,
                 TipoMovimiento = "INGRESO",
                 Cantidad = dto.Cantidad,
-                DocumentoReferencia = dto.OrdenCompra.Trim().ToUpper(),
+                DocumentoReferencia = ocLimpia,
                 FechaMovimiento = DateTime.Now,
                 Observacion = $"Asignado a zona {condicionZona} - Anaquel {anaquel.CodigoUbicacion}"
             };
@@ -163,7 +190,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
 
             // 5. Registrar o actualizar StockUbicacion
             var stockUbicacion = await _context.Set<StockUbicacion>()
-                .FirstOrDefaultAsync(s => s.ProductoId == producto.Id && s.UbicacionAnaquelId == anaquel.Id && s.LoteId == nuevoLote.Id);
+                .FirstOrDefaultAsync(s => s.ProductoId == producto.Id && s.UbicacionAnaquelId == anaquel.Id && s.LoteId == loteExistente.Id);
 
             if (stockUbicacion == null)
             {
@@ -172,7 +199,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                     ProductoId = producto.Id,
                     AlmacenId = almacen.Id,
                     UbicacionAnaquelId = anaquel.Id,
-                    LoteId = nuevoLote.Id,
+                    LoteId = loteExistente.Id,
                     CantidadFisica = dto.Cantidad,
                     CantidadReservada = 0,
                     CantidadCuarentena = 0,
@@ -194,6 +221,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 .FirstOrDefaultAsync();
 
             int nuevoSaldo = (ultimoKardex?.SaldoFisico ?? 0) + dto.Cantidad;
+            decimal costoUnitario = producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m;
 
             var nuevoKardex = new Kardex
             {
@@ -205,15 +233,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 CantidadEntrada = dto.Cantidad,
                 CantidadSalida = 0,
                 SaldoFisico = nuevoSaldo,
-                CostoUnitario = producto.PrecioVentaBase,
-                CostoTotal = nuevoSaldo * producto.PrecioVentaBase
+                CostoUnitario = costoUnitario,
+                CostoTotal = nuevoSaldo * costoUnitario
             };
             _context.Set<Kardex>().Add(nuevoKardex);
             await _context.SaveChangesAsync();
 
             return Ok(new
             {
-                mensaje = $"INGRESO guardado en BD para el SKU {producto.SKU} asociado a la OC {dto.OrdenCompra.ToUpper()}.",
+                mensaje = $"INGRESO guardado en BD para el SKU {producto.SKU} asociado a la OC {ocLimpia}.",
                 saldoActual = nuevoSaldo
             });
         }
@@ -225,21 +253,28 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         [HttpPost("regularizar-merma")]
         public async Task<IActionResult> RegularizarMerma([FromBody] RegularizacionMermaDto dto)
         {
+            if (dto?.ItemsConDiferencia == null || !dto.ItemsConDiferencia.Any())
+                return BadRequest(new { mensaje = "No se enviaron ítems para regularizar." });
+
             await AsegurarDatosBaseAsync();
-            var almacen = await _context.Set<Almacen>().FirstAsync();
+            var almacen = await _context.Set<Almacen>().FirstOrDefaultAsync();
+            if (almacen == null)
+                return BadRequest(new { mensaje = "No existe almacén configurado." });
 
             foreach (var item in dto.ItemsConDiferencia)
             {
+                string skuItem = (item.Sku ?? "").Trim().ToUpper();
                 var producto = await _context.Set<Producto>()
                     .Include(p => p.Lotes)
-                    .FirstOrDefaultAsync(p => p.SKU == item.Sku);
+                    .FirstOrDefaultAsync(p => p.SKU == skuItem);
 
                 if (producto == null) continue;
 
                 int cantidadFaltante = Math.Abs(item.Diferencia);
                 if (cantidadFaltante == 0) continue;
 
-                var loteActivo = producto.Lotes.FirstOrDefault(l => l.Activo);
+                var loteActivo = producto.Lotes?.FirstOrDefault(l => l.Activo);
+                string tipoMermaTexto = string.IsNullOrWhiteSpace(dto.TipoMerma) ? "AUDITORIA" : dto.TipoMerma.Trim().ToUpper();
 
                 var movimientoMerma = new MovimientoInventario
                 {
@@ -248,12 +283,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                     LoteId = loteActivo?.Id,
                     TipoMovimiento = "SALIDA",
                     Cantidad = cantidadFaltante,
-                    DocumentoReferencia = $"MERMA-{dto.TipoMerma.ToUpper()}",
+                    DocumentoReferencia = $"MERMA-{tipoMermaTexto}",
                     FechaMovimiento = DateTime.Now,
                     Observacion = string.IsNullOrWhiteSpace(dto.Observaciones) ? "Ajuste por auditoría PO.03" : dto.Observaciones
                 };
                 _context.Set<MovimientoInventario>().Add(movimientoMerma);
                 await _context.SaveChangesAsync();
+
+                decimal costoUnitario = producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m;
 
                 var nuevoKardex = new Kardex
                 {
@@ -265,8 +302,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                     CantidadEntrada = 0,
                     CantidadSalida = cantidadFaltante,
                     SaldoFisico = item.ConteoFisico,
-                    CostoUnitario = producto.PrecioVentaBase,
-                    CostoTotal = item.ConteoFisico * producto.PrecioVentaBase
+                    CostoUnitario = costoUnitario,
+                    CostoTotal = item.ConteoFisico * costoUnitario
                 };
                 _context.Set<Kardex>().Add(nuevoKardex);
             }
@@ -276,13 +313,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         // =========================================================================
-        // MÉTODO AUXILIAR: CREA DATOS MAESTROS EN BD SI LAS TABLAS ESTÁN VACÍAS
+        // MÉTODO AUXILIAR: ASEGURA DATOS MAESTROS AUNQUE LAS TABLAS TENGAN OTROS DATOS
         // =========================================================================
         private async Task AsegurarDatosBaseAsync()
         {
-            if (!await _context.Set<UnidadMedida>().AnyAsync())
+            // 1. Asegurar Unidad de Medida
+            var unidad = await _context.Set<UnidadMedida>().FirstOrDefaultAsync();
+            if (unidad == null)
             {
-                _context.Set<UnidadMedida>().Add(new UnidadMedida
+                unidad = new UnidadMedida
                 {
                     CodigoSunat = "NIU",
                     Abreviatura = "UND",
@@ -290,22 +329,53 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                     PermiteDecimales = false,
                     FactorConversionUnidades = 1,
                     Activo = true
-                });
+                };
+                _context.Set<UnidadMedida>().Add(unidad);
                 await _context.SaveChangesAsync();
             }
 
-            if (!await _context.Set<CategoriaProducto>().AnyAsync())
+            // 2. Asegurar Categoría FRIO y Categoría SECO individualmente
+            var catFrio = await _context.Set<CategoriaProducto>()
+                .FirstOrDefaultAsync(c => c.CondicionAlmacenamientoDefault != null && c.CondicionAlmacenamientoDefault.ToUpper() == "FRIO");
+
+            if (catFrio == null)
             {
-                _context.Set<CategoriaProducto>().AddRange(
-                    new CategoriaProducto { Codigo = "CAT-FRIO", Nombre = "Lácteos y Refrigerados", Descripcion = "Cadena de frío", CondicionAlmacenamientoDefault = "FRIO", EsPerecedero = true, Activo = true },
-                    new CategoriaProducto { Codigo = "CAT-SECO", Nombre = "Abarrotes Secos", Descripcion = "Almacenamiento en rack seco", CondicionAlmacenamientoDefault = "SECO", EsPerecedero = false, Activo = true }
-                );
+                catFrio = new CategoriaProducto
+                {
+                    Codigo = "CAT-FRIO",
+                    Nombre = "Lácteos y Refrigerados",
+                    Descripcion = "Cadena de frío",
+                    CondicionAlmacenamientoDefault = "FRIO",
+                    EsPerecedero = true,
+                    Activo = true
+                };
+                _context.Set<CategoriaProducto>().Add(catFrio);
                 await _context.SaveChangesAsync();
             }
 
-            if (!await _context.Set<Almacen>().AnyAsync())
+            var catSeco = await _context.Set<CategoriaProducto>()
+                .FirstOrDefaultAsync(c => c.CondicionAlmacenamientoDefault != null && c.CondicionAlmacenamientoDefault.ToUpper() == "SECO");
+
+            if (catSeco == null)
             {
-                var almacen = new Almacen
+                catSeco = new CategoriaProducto
+                {
+                    Codigo = "CAT-SECO",
+                    Nombre = "Abarrotes Secos",
+                    Descripcion = "Almacenamiento en rack seco",
+                    CondicionAlmacenamientoDefault = "SECO",
+                    EsPerecedero = false,
+                    Activo = true
+                };
+                _context.Set<CategoriaProducto>().Add(catSeco);
+                await _context.SaveChangesAsync();
+            }
+
+            // 3. Asegurar Almacén, Zonas y Anaqueles individualmente
+            var almacen = await _context.Set<Almacen>().FirstOrDefaultAsync();
+            if (almacen == null)
+            {
+                almacen = new Almacen
                 {
                     Codigo = "ALM-MASS01",
                     Nombre = "CEDI / Tienda Local",
@@ -317,37 +387,121 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 };
                 _context.Set<Almacen>().Add(almacen);
                 await _context.SaveChangesAsync();
+            }
 
-                var zonaFrio = new ZonaAlmacen { AlmacenId = almacen.Id, Codigo = "Z-FRIO", Nombre = "Cámara de Frío", CondicionAmbiente = "FRIO", TemperaturaMinimaC = 2, TemperaturaMaximaC = 8, CapacidadM3 = 150m, Activo = true };
-                var zonaSeco = new ZonaAlmacen { AlmacenId = almacen.Id, Codigo = "Z-SECO", Nombre = "Rack Seco / Góndola", CondicionAmbiente = "SECO", CapacidadM3 = 350m, Activo = true };
-                _context.Set<ZonaAlmacen>().AddRange(zonaFrio, zonaSeco);
-                await _context.SaveChangesAsync();
-
-                _context.Set<UbicacionAnaquel>().AddRange(
-                    new UbicacionAnaquel { ZonaAlmacenId = zonaFrio.Id, CodigoUbicacion = "CF-01-01", Pasillo = "01", Rack = "01", Nivel = "01", PesoMaximoKg = 500m, VolumenMaximoM3 = 10m, Activo = true },
-                    new UbicacionAnaquel { ZonaAlmacenId = zonaSeco.Id, CodigoUbicacion = "RS-01-01", Pasillo = "02", Rack = "01", Nivel = "01", PesoMaximoKg = 800m, VolumenMaximoM3 = 20m, Activo = true }
-                );
+            var zonaFrio = await _context.Set<ZonaAlmacen>()
+                .FirstOrDefaultAsync(z => z.CondicionAmbiente != null && z.CondicionAmbiente.ToUpper() == "FRIO");
+            if (zonaFrio == null)
+            {
+                zonaFrio = new ZonaAlmacen
+                {
+                    AlmacenId = almacen.Id,
+                    Codigo = "Z-FRIO",
+                    Nombre = "Cámara de Frío",
+                    CondicionAmbiente = "FRIO",
+                    TemperaturaMinimaC = 2,
+                    TemperaturaMaximaC = 8,
+                    CapacidadM3 = 150m,
+                    Activo = true
+                };
+                _context.Set<ZonaAlmacen>().Add(zonaFrio);
                 await _context.SaveChangesAsync();
             }
 
-            // Si aún no hay registros en Kardex, sembramos los 3 productos iniciales de Tiendas Mass
+            var zonaSeco = await _context.Set<ZonaAlmacen>()
+                .FirstOrDefaultAsync(z => z.CondicionAmbiente != null && z.CondicionAmbiente.ToUpper() == "SECO");
+            if (zonaSeco == null)
+            {
+                zonaSeco = new ZonaAlmacen
+                {
+                    AlmacenId = almacen.Id,
+                    Codigo = "Z-SECO",
+                    Nombre = "Rack Seco / Góndola",
+                    CondicionAmbiente = "SECO",
+                    CapacidadM3 = 350m,
+                    Activo = true
+                };
+                _context.Set<ZonaAlmacen>().Add(zonaSeco);
+                await _context.SaveChangesAsync();
+            }
+
+            if (!await _context.Set<UbicacionAnaquel>().AnyAsync(u => u.ZonaAlmacenId == zonaFrio.Id))
+            {
+                _context.Set<UbicacionAnaquel>().Add(new UbicacionAnaquel
+                {
+                    ZonaAlmacenId = zonaFrio.Id,
+                    CodigoUbicacion = "CF-01-01",
+                    Pasillo = "01",
+                    Rack = "01",
+                    Nivel = "01",
+                    PesoMaximoKg = 500m,
+                    VolumenMaximoM3 = 10m,
+                    Activo = true
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            if (!await _context.Set<UbicacionAnaquel>().AnyAsync(u => u.ZonaAlmacenId == zonaSeco.Id))
+            {
+                _context.Set<UbicacionAnaquel>().Add(new UbicacionAnaquel
+                {
+                    ZonaAlmacenId = zonaSeco.Id,
+                    CodigoUbicacion = "RS-01-01",
+                    Pasillo = "02",
+                    Rack = "01",
+                    Nivel = "01",
+                    PesoMaximoKg = 800m,
+                    VolumenMaximoM3 = 20m,
+                    Activo = true
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            // 4. Sembrar Kardex inicial verificando si los productos o lotes ya existen
             if (!await _context.Set<Kardex>().AnyAsync())
             {
-                var unidad = await _context.Set<UnidadMedida>().FirstAsync();
-                var catFrio = await _context.Set<CategoriaProducto>().FirstAsync(c => c.CondicionAlmacenamientoDefault == "FRIO");
-                var catSeco = await _context.Set<CategoriaProducto>().FirstAsync(c => c.CondicionAlmacenamientoDefault == "SECO");
-                var almacen = await _context.Set<Almacen>().FirstAsync();
+                var p1 = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.SKU == "MASS-001");
+                if (p1 == null)
+                {
+                    p1 = new Producto { SKU = "MASS-001", CodigoBarras = "775000000001", Nombre = "Leche Fresca Bells 1L", Descripcion = "Leche Fresca", CategoriaProductoId = catFrio.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 4.50m, StockMinimo = 20, StockMaximo = 200, PuntoReorden = 30, Activo = true };
+                    _context.Set<Producto>().Add(p1);
+                }
 
-                var p1 = new Producto { SKU = "MASS-001", CodigoBarras = "775000000001", Nombre = "Leche Fresca Bells 1L", Descripcion = "Leche Fresca", CategoriaProductoId = catFrio.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 4.50m, StockMinimo = 20, StockMaximo = 200, PuntoReorden = 30, Activo = true };
-                var p2 = new Producto { SKU = "MASS-002", CodigoBarras = "775000000002", Nombre = "Arroz Extra Mass 1Kg", Descripcion = "Arroz Extra", CategoriaProductoId = catSeco.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 3.80m, StockMinimo = 20, StockMaximo = 300, PuntoReorden = 50, Activo = true };
-                var p3 = new Producto { SKU = "MASS-003", CodigoBarras = "775000000003", Nombre = "Yogurt Fresa 1L", Descripcion = "Yogurt Fresa", CategoriaProductoId = catFrio.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 6.20m, StockMinimo = 15, StockMaximo = 150, PuntoReorden = 25, Activo = true };
-                _context.Set<Producto>().AddRange(p1, p2, p3);
+                var p2 = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.SKU == "MASS-002");
+                if (p2 == null)
+                {
+                    p2 = new Producto { SKU = "MASS-002", CodigoBarras = "775000000002", Nombre = "Arroz Extra Mass 1Kg", Descripcion = "Arroz Extra", CategoriaProductoId = catSeco.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 3.80m, StockMinimo = 20, StockMaximo = 300, PuntoReorden = 50, Activo = true };
+                    _context.Set<Producto>().Add(p2);
+                }
+
+                var p3 = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.SKU == "MASS-003");
+                if (p3 == null)
+                {
+                    p3 = new Producto { SKU = "MASS-003", CodigoBarras = "775000000003", Nombre = "Yogurt Fresa 1L", Descripcion = "Yogurt Fresa", CategoriaProductoId = catFrio.Id, UnidadMedidaId = unidad.Id, PrecioVentaBase = 6.20m, StockMinimo = 15, StockMaximo = 150, PuntoReorden = 25, Activo = true };
+                    _context.Set<Producto>().Add(p3);
+                }
                 await _context.SaveChangesAsync();
 
-                var l1 = new Lote { CodigoLote = "L-8472", ProductoId = p1.Id, FechaFabricacion = DateTime.Now.AddDays(-10), FechaVencimiento = DateTime.Now.AddDays(15), EstadoCalidad = "Optimo", Activo = true };
-                var l2 = new Lote { CodigoLote = "L-1102", ProductoId = p2.Id, FechaFabricacion = DateTime.Now.AddDays(-20), FechaVencimiento = DateTime.Now.AddMonths(6), EstadoCalidad = "Optimo", Activo = true };
-                var l3 = new Lote { CodigoLote = "L-9932", ProductoId = p3.Id, FechaFabricacion = DateTime.Now.AddDays(-15), FechaVencimiento = DateTime.Now.AddDays(4), EstadoCalidad = "Optimo", Activo = true };
-                _context.Set<Lote>().AddRange(l1, l2, l3);
+                var l1 = await _context.Set<Lote>().FirstOrDefaultAsync(l => l.CodigoLote == "L-8472" && l.ProductoId == p1.Id);
+                if (l1 == null)
+                {
+                    l1 = new Lote { CodigoLote = "L-8472", ProductoId = p1.Id, FechaFabricacion = DateTime.Now.AddDays(-10), FechaVencimiento = DateTime.Now.AddDays(15), EstadoCalidad = "Optimo", Activo = true };
+                    _context.Set<Lote>().Add(l1);
+                }
+
+                var l2 = await _context.Set<Lote>().FirstOrDefaultAsync(l => l.CodigoLote == "L-1102" && l.ProductoId == p2.Id);
+                if (l2 == null)
+                {
+                    l2 = new Lote { CodigoLote = "L-1102", ProductoId = p2.Id, FechaFabricacion = DateTime.Now.AddDays(-20), FechaVencimiento = DateTime.Now.AddMonths(6), EstadoCalidad = "Optimo", Activo = true };
+                    _context.Set<Lote>().Add(l2);
+                }
+
+                var l3 = await _context.Set<Lote>().FirstOrDefaultAsync(l => l.CodigoLote == "L-9932" && l.ProductoId == p3.Id);
+                if (l3 == null)
+                {
+                    l3 = new Lote { CodigoLote = "L-9932", ProductoId = p3.Id, FechaFabricacion = DateTime.Now.AddDays(-15), FechaVencimiento = DateTime.Now.AddDays(4), EstadoCalidad = "Optimo", Activo = true };
+                    _context.Set<Lote>().Add(l3);
+                }
                 await _context.SaveChangesAsync();
 
                 var m1 = new MovimientoInventario { ProductoId = p1.Id, AlmacenId = almacen.Id, LoteId = l1.Id, TipoMovimiento = "INGRESO", Cantidad = 15, DocumentoReferencia = "OC-1045", FechaMovimiento = DateTime.Now.AddDays(-1), Observacion = "Carga inicial" };
