@@ -615,23 +615,62 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<string>("CodigoProductoProveedor")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<long>("ComprobanteProveedorId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal>("ImporteImpuesto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("ImporteTotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int>("NumeroLinea")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OrdenCompraDetalleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("PorcentajeImpuesto")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)")
+                        .HasDefaultValue(18m);
+
                     b.Property<decimal>("PrecioUnitario")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 
-                    b.Property<long>("ProductoId")
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("RecepcionDetalleId")
                         .HasColumnType("bigint");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("ComprobanteProveedorDetalleId");
 
-                    b.HasIndex("ComprobanteProveedorId");
+                    b.HasIndex("OrdenCompraDetalleId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("RecepcionDetalleId");
+
+                    b.HasIndex("ComprobanteProveedorId", "NumeroLinea")
+                        .IsUnique();
 
                     b.ToTable("ComprobanteProveedorDetalle", t =>
                         {
@@ -639,7 +678,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                             t.HasCheckConstraint("CK_ComprobanteDetalle_Importe", "[ImporteTotal] >= 0");
 
+                            t.HasCheckConstraint("CK_ComprobanteDetalle_Impuesto", "[ImporteImpuesto] >= 0");
+
+                            t.HasCheckConstraint("CK_ComprobanteDetalle_NumeroLinea", "[NumeroLinea] > 0");
+
                             t.HasCheckConstraint("CK_ComprobanteDetalle_Precio", "[PrecioUnitario] >= 0");
+
+                            t.HasCheckConstraint("CK_ComprobanteDetalle_Subtotal", "[Subtotal] >= 0");
                         });
                 });
 
@@ -3745,7 +3790,29 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompraDetalle", "OrdenCompraDetalle")
+                        .WithMany()
+                        .HasForeignKey("OrdenCompraDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany()
+                        .HasForeignKey("RecepcionDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ComprobanteProveedor");
+
+                    b.Navigation("OrdenCompraDetalle");
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("RecepcionDetalle");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.CuentaPorPagar", b =>
