@@ -10,7 +10,7 @@
         string Serie,
         string Numero,
         DateOnly FechaEmision,
-        DateOnly FechaRecepcion,
+        DateTime FechaRecepcionDocumento,
         string MonedaCodigo,
         decimal Subtotal,
         decimal Impuesto,
