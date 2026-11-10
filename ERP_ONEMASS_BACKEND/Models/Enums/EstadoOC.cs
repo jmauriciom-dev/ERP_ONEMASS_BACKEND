@@ -1,4 +1,4 @@
-﻿namespace ERP_ONEMASS_BACKEND.Models.Enumeraciones
+﻿namespace ERP_ONEMASS_BACKEND.Models.Enums
 {
     /// <summary>
     /// Valores de texto del campo OrdenCompra.Estado (la entidad lo guarda como string).
