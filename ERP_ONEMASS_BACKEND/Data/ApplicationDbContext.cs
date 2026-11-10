@@ -57,6 +57,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CuentaPorPagar> CuentaPorPagar { get; set; } = null!;
         public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar { get; set; } = null!;
         public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar { get; set; } = null!;
+        public DbSet<DocumentoProveedorRecibido> DocumentoProveedorRecibido { get; set; } = null!;
 
         // =====================================================
         // RECEPCIONES
@@ -642,8 +643,98 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCuentaPorPagar(modelBuilder);
             ConfigurarCuotaCuentaPorPagar(modelBuilder);
             ConfigurarMovimientoCuentaPorPagar(modelBuilder);
+            ConfigurarDocumentoProveedorRecibido(modelBuilder);
         }
+        private static void ConfigurarDocumentoProveedorRecibido(
+    ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<DocumentoProveedorRecibido>(entity =>
+            {
+                entity.HasKey(
+                    x => x.DocumentoProveedorRecibidoId
+                );
 
+                entity.Property(x => x.CanalRecepcion)
+                    .HasConversion<short>();
+
+                entity.Property(x => x.EstadoProcesamiento)
+                    .HasConversion<short>();
+
+                entity.Property(x => x.NombreArchivoOriginal)
+                    .HasMaxLength(255)
+                    .IsRequired();
+
+                entity.Property(x => x.NombreArchivoAlmacenado)
+                    .HasMaxLength(255)
+                    .IsRequired();
+
+                entity.Property(x => x.RutaAlmacenamientoXml)
+                    .HasMaxLength(1000)
+                    .IsRequired();
+
+                entity.Property(x => x.RutaAlmacenamientoPdf)
+                    .HasMaxLength(1000);
+
+                entity.Property(x => x.RutaAlmacenamientoCdr)
+                    .HasMaxLength(1000);
+
+                entity.Property(x => x.TipoContenido)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(x => x.HashSha256)
+                    .HasMaxLength(64)
+                    .IsUnicode(false)
+                    .IsRequired();
+
+                entity.Property(x => x.IdempotencyKey)
+                    .HasMaxLength(150)
+                    .IsRequired();
+
+                entity.Property(x => x.IdentificadorExterno)
+                    .HasMaxLength(150);
+
+                entity.Property(x => x.MensajeError)
+                    .HasMaxLength(2000);
+
+                entity.HasIndex(x => x.HashSha256)
+                    .IsUnique();
+
+                entity.HasIndex(x => x.IdempotencyKey)
+                    .IsUnique();
+
+                entity.HasIndex(x => new
+                {
+                    x.EstadoProcesamiento,
+                    x.FechaRecepcionUtc
+                });
+
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.ComprobanteProveedor)
+                    .WithOne()
+                    .HasForeignKey<DocumentoProveedorRecibido>(
+                        x => x.ComprobanteProveedorId
+                    )
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_DocumentoProveedor_Tamano",
+                        "[TamanoBytes] > 0"
+                    );
+
+                    table.HasCheckConstraint(
+                        "CK_DocumentoProveedor_Intentos",
+                        "[NumeroIntentosProcesamiento] >= 0"
+                    );
+                });
+            });
+        }
         private static void ConfigurarComprobanteProveedor(
             ModelBuilder modelBuilder)
         {
