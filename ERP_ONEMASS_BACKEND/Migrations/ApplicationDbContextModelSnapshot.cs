@@ -438,6 +438,127 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.DocumentoProveedorRecibido", b =>
+                {
+                    b.Property<long>("DocumentoProveedorRecibidoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("DocumentoProveedorRecibidoId"));
+
+                    b.Property<short>("CanalRecepcion")
+                        .HasColumnType("smallint");
+
+                    b.Property<long?>("ComprobanteProveedorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<short>("EstadoProcesamiento")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaFinProcesamientoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaInicioProcesamientoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaRecepcionUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("IdentificadorExterno")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("MensajeError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("NombreArchivoAlmacenado")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("NombreArchivoOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("NumeroIntentosProcesamiento")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProveedorId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RecibidoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("RutaAlmacenamientoCdr")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RutaAlmacenamientoPdf")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RutaAlmacenamientoXml")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long>("TamanoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TipoContenido")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("DocumentoProveedorRecibidoId");
+
+                    b.HasIndex("ComprobanteProveedorId")
+                        .IsUnique()
+                        .HasFilter("[ComprobanteProveedorId] IS NOT NULL");
+
+                    b.HasIndex("HashSha256")
+                        .IsUnique();
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProveedorId");
+
+                    b.HasIndex("EstadoProcesamiento", "FechaRecepcionUtc");
+
+                    b.ToTable("DocumentoProveedorRecibido", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentoProveedor_Intentos", "[NumeroIntentosProcesamiento] >= 0");
+
+                            t.HasCheckConstraint("CK_DocumentoProveedor_Tamano", "[TamanoBytes] > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.MovimientoCuentaPorPagar", b =>
                 {
                     b.Property<long>("MovimientoCuentaPorPagarId")
@@ -3147,6 +3268,23 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("CuentaPorPagar");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.DocumentoProveedorRecibido", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.ComprobanteProveedor", "ComprobanteProveedor")
+                        .WithOne()
+                        .HasForeignKey("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.DocumentoProveedorRecibido", "ComprobanteProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ComprobanteProveedor");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.MovimientoCuentaPorPagar", b =>
