@@ -16,7 +16,15 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlSer
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
-
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("PermitirAngular", policy =>
+    {
+        policy.WithOrigins("http://localhost:4200")
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
 
 
 
@@ -63,11 +71,13 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+//app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseAuthorization();
 app.MapStaticAssets();
+
+// Tus controladores funcionarán gracias a esta línea:
 app.MapControllers();
 app.MapControllerRoute(
     name: "default",
