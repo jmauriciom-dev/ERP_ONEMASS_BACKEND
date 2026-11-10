@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 
 namespace ERP_ONEMASS_BACKEND.Controllers
 {
@@ -18,7 +19,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         // =========================================================================
-        // 1. OBTENER EL KARDEX (Pestañas 2 y 3 de Angular)
+        // 1. OBTENER EL KARDEX COMPLETO (Muestra todos los INGRESOS y SALIDAS)
         // GET: api/inventario/kardex
         // =========================================================================
         [HttpGet("kardex")]
@@ -54,16 +55,21 @@ namespace ERP_ONEMASS_BACKEND.Controllers
 
                 string condicion = k.Producto?.CategoriaProducto?.CondicionAlmacenamientoDefault ?? "SECO";
 
+                bool esSalida = k.CantidadSalida > 0 ||
+                                (k.MovimientoInventario?.TipoMovimiento != null &&
+                                 k.MovimientoInventario.TipoMovimiento.ToUpper().Contains("SALIDA"));
+
                 return new
                 {
                     fecha = k.FechaTransaccion.ToString("yyyy-MM-dd"),
                     docRef = !string.IsNullOrEmpty(k.MovimientoInventario?.DocumentoReferencia)
                         ? k.MovimientoInventario.DocumentoReferencia
                         : $"MOV-{k.Id}",
-                    tipo = k.CantidadEntrada > 0 ? "INGRESO" : "SALIDA",
+                    tipo = esSalida ? "SALIDA" : "INGRESO",
                     sku = k.Producto?.SKU ?? "SIN-SKU",
                     descripcion = k.Producto?.Nombre ?? "Producto sin descripción",
-                    precio = k.Producto?.PrecioVentaBase ?? k.CostoUnitario,
+                    precio = Math.Round(k.CostoUnitario > 0 ? k.CostoUnitario : (k.Producto?.PrecioVentaBase ?? 0m), 2),
+                    costoTotal = Math.Round(k.CostoTotal, 2),
                     zona = condicion.ToUpper().Contains("FRIO") ? "frio" : "seco",
                     lote = loteAsociado?.CodigoLote ?? "S/L",
                     vencimiento = fechaVenc.ToString("yyyy-MM-dd"),
@@ -76,7 +82,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         // =========================================================================
-        // 2. REGISTRAR INGRESO Y UBICACIÓN (Pestaña 1 de Angular)
+        // 2. REGISTRAR INGRESO, UBICACIÓN Y VALORIZACIÓN CPP (Pestaña 1 de Angular)
         // POST: api/inventario/ubicacion
         // =========================================================================
         [HttpPost("ubicacion")]
@@ -129,17 +135,31 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 if (categoria == null || unidad == null)
                     return BadRequest(new { mensaje = "Faltan categorías o unidades de medida maestras." });
 
+                string nombreAsignado = skuLimpio switch
+                {
+                    "MASS-004" => "Aceite Vegetal Bells 1L",
+                    "MASS-005" => "Azúcar Rubia Mass 1Kg",
+                    "MASS-006" => "Atún en Filete Bells 170g",
+                    "MASS-007" => "Queso Edam Laminado 200g",
+                    "MASS-008" => "Mantequilla con Sal 200g",
+                    _ => $"Producto Recibido ({ocLimpia})"
+                };
+
+                decimal precioInicial = dto.CostoUnitario.HasValue && dto.CostoUnitario.Value > 0
+                    ? dto.CostoUnitario.Value
+                    : 4.50m;
+
                 producto = new Producto
                 {
                     SKU = skuLimpio,
                     CodigoBarras = "775" + Random.Shared.Next(100000000, 999999999).ToString(),
-                    Nombre = $"Producto Recibido ({ocLimpia})",
+                    Nombre = nombreAsignado,
                     Descripcion = "Producto registrado desde recepción PO.03",
                     CategoriaProductoId = categoria.Id,
                     UnidadMedidaId = unidad.Id,
                     PesoKg = 1.0m,
                     VolumenM3 = 0.01m,
-                    PrecioVentaBase = 4.50m,
+                    PrecioVentaBase = precioInicial,
                     StockMinimo = 20,
                     StockMaximo = 500,
                     PuntoReorden = 40,
@@ -213,15 +233,29 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 stockUbicacion.CantidadDisponible += dto.Cantidad;
             }
 
-            // 6. Calcular saldo y registrar en Kardex
+            // 6. Calcular Costo Promedio Ponderado (CPP) y registrar en Kardex
             var ultimoKardex = await _context.Set<Kardex>()
                 .Where(k => k.ProductoId == producto.Id && k.AlmacenId == almacen.Id)
                 .OrderByDescending(k => k.FechaTransaccion)
                 .ThenByDescending(k => k.Id)
                 .FirstOrDefaultAsync();
 
-            int nuevoSaldo = (ultimoKardex?.SaldoFisico ?? 0) + dto.Cantidad;
-            decimal costoUnitario = producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m;
+            int saldoAnterior = ultimoKardex?.SaldoFisico ?? 0;
+            decimal costoUnitarioAnterior = ultimoKardex?.CostoUnitario
+                ?? (producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m);
+            decimal costoTotalAnterior = ultimoKardex?.CostoTotal ?? (saldoAnterior * costoUnitarioAnterior);
+
+            decimal costoIngresoUnitario = dto.CostoUnitario.HasValue && dto.CostoUnitario.Value > 0
+                ? dto.CostoUnitario.Value
+                : costoUnitarioAnterior;
+
+            int nuevoSaldo = saldoAnterior + dto.Cantidad;
+            decimal costoIngresoTotal = dto.Cantidad * costoIngresoUnitario;
+
+            decimal nuevoCostoTotal = costoTotalAnterior + costoIngresoTotal;
+            decimal nuevoCostoPromedio = nuevoSaldo > 0
+                ? Math.Round(nuevoCostoTotal / nuevoSaldo, 4)
+                : costoIngresoUnitario;
 
             var nuevoKardex = new Kardex
             {
@@ -229,25 +263,33 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 AlmacenId = almacen.Id,
                 MovimientoInventarioId = movimiento.Id,
                 FechaTransaccion = DateTime.Now,
-                TipoOperacionSunat = "02",
+                TipoOperacionSunat = "02", // 02: Compra
                 CantidadEntrada = dto.Cantidad,
                 CantidadSalida = 0,
                 SaldoFisico = nuevoSaldo,
-                CostoUnitario = costoUnitario,
-                CostoTotal = nuevoSaldo * costoUnitario
+                CostoUnitario = nuevoCostoPromedio,
+                CostoTotal = Math.Round(nuevoSaldo * nuevoCostoPromedio, 4)
             };
             _context.Set<Kardex>().Add(nuevoKardex);
             await _context.SaveChangesAsync();
 
+            // Sincronizar también en KardexValorizado (si la tabla ya fue migrada por Mauricio)
+            await IntentarRegistrarKardexValorizadoAsync(
+                movimiento.Id, producto.Id, almacen.Id, loteExistente.CodigoLote,
+                "INGRESO_COMPRA", dto.Cantidad, 0m, nuevoCostoPromedio,
+                Math.Round(costoIngresoTotal, 2), nuevoSaldo, Math.Round(nuevoKardex.CostoTotal, 2));
+
             return Ok(new
             {
                 mensaje = $"INGRESO guardado en BD para el SKU {producto.SKU} asociado a la OC {ocLimpia}.",
-                saldoActual = nuevoSaldo
+                saldoActual = nuevoSaldo,
+                costoPromedioUnitario = Math.Round(nuevoCostoPromedio, 2),
+                valorizadoTotal = Math.Round(nuevoKardex.CostoTotal, 2)
             });
         }
 
         // =========================================================================
-        // 3. REGULARIZAR MERMAS DE AUDITORÍA (Pestaña 3 de Angular)
+        // 3. REGULARIZAR MERMAS DE AUDITORÍA Y ACTUALIZAR STOCKUBICACIÓN (Pestaña 3)
         // POST: api/inventario/regularizar-merma
         // =========================================================================
         [HttpPost("regularizar-merma")]
@@ -273,9 +315,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 int cantidadFaltante = Math.Abs(item.Diferencia);
                 if (cantidadFaltante == 0) continue;
 
-                var loteActivo = producto.Lotes?.FirstOrDefault(l => l.Activo);
+                var loteActivo = producto.Lotes?.Where(l => l.Activo).OrderBy(l => l.FechaVencimiento).FirstOrDefault();
                 string tipoMermaTexto = string.IsNullOrWhiteSpace(dto.TipoMerma) ? "AUDITORIA" : dto.TipoMerma.Trim().ToUpper();
 
+                // 1. Descontar físicamente de StockUbicacion (empezando por las ubicaciones con stock disponible)
+                var ubicacionesProducto = await _context.Set<StockUbicacion>()
+                    .Where(s => s.ProductoId == producto.Id && s.AlmacenId == almacen.Id && s.CantidadFisica > 0)
+                    .OrderBy(s => s.Id)
+                    .ToListAsync();
+
+                int pendienteDescontar = cantidadFaltante;
+                foreach (var ub in ubicacionesProducto)
+                {
+                    if (pendienteDescontar <= 0) break;
+
+                    int descuento = Math.Min(ub.CantidadFisica, pendienteDescontar);
+                    ub.CantidadFisica -= descuento;
+                    ub.CantidadDisponible = Math.Max(0, ub.CantidadDisponible - descuento);
+                    pendienteDescontar -= descuento;
+                }
+
+                // 2. Registrar Movimiento de Salida por Merma
                 var movimientoMerma = new MovimientoInventario
                 {
                     ProductoId = producto.Id,
@@ -290,7 +350,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 _context.Set<MovimientoInventario>().Add(movimientoMerma);
                 await _context.SaveChangesAsync();
 
-                decimal costoUnitario = producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m;
+                // 3. Obtener el Costo Promedio vigente del Kardex para valorizar la pérdida/merma
+                var ultimoKardex = await _context.Set<Kardex>()
+                    .Where(k => k.ProductoId == producto.Id && k.AlmacenId == almacen.Id)
+                    .OrderByDescending(k => k.FechaTransaccion)
+                    .ThenByDescending(k => k.Id)
+                    .FirstOrDefaultAsync();
+
+                decimal costoUnitarioVigente = ultimoKardex?.CostoUnitario
+                    ?? (producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m);
 
                 var nuevoKardex = new Kardex
                 {
@@ -298,18 +366,217 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                     AlmacenId = almacen.Id,
                     MovimientoInventarioId = movimientoMerma.Id,
                     FechaTransaccion = DateTime.Now,
-                    TipoOperacionSunat = "13",
+                    TipoOperacionSunat = "13", // 13: Mermas y desmedros
                     CantidadEntrada = 0,
                     CantidadSalida = cantidadFaltante,
                     SaldoFisico = item.ConteoFisico,
-                    CostoUnitario = costoUnitario,
-                    CostoTotal = item.ConteoFisico * costoUnitario
+                    CostoUnitario = costoUnitarioVigente,
+                    CostoTotal = Math.Round(item.ConteoFisico * costoUnitarioVigente, 4)
                 };
                 _context.Set<Kardex>().Add(nuevoKardex);
+                await _context.SaveChangesAsync();
+
+                await IntentarRegistrarKardexValorizadoAsync(
+                    movimientoMerma.Id, producto.Id, almacen.Id, loteActivo?.CodigoLote,
+                    "SALIDA_MERMA", 0m, cantidadFaltante, costoUnitarioVigente,
+                    Math.Round(cantidadFaltante * costoUnitarioVigente, 2), item.ConteoFisico, Math.Round(nuevoKardex.CostoTotal, 2));
             }
 
+            return Ok(new { mensaje = "Ajuste contable registrado en BD, descontado de StockUbicacion y Kardex." });
+        }
+
+        // =========================================================================
+        // 4. SALIDA POR DESPACHO / DISTRIBUCIÓN (Integración con módulo de Dylan)
+        // POST: api/inventario/salida-despacho
+        // =========================================================================
+        [HttpPost("salida-despacho")]
+        public async Task<IActionResult> RegistrarSalidaDespacho([FromBody] SalidaDespachoDto dto)
+        {
+            if (dto == null || dto.Cantidad <= 0 || string.IsNullOrWhiteSpace(dto.Sku))
+                return BadRequest(new { mensaje = "SKU y cantidad mayor a 0 son obligatorios para el despacho." });
+
+            await AsegurarDatosBaseAsync();
+
+            var almacen = await _context.Set<Almacen>().FirstOrDefaultAsync();
+            if (almacen == null)
+                return BadRequest(new { mensaje = "No existe almacén configurado." });
+
+            string skuLimpio = dto.Sku.Trim().ToUpper();
+            var producto = await _context.Set<Producto>()
+                .Include(p => p.Lotes)
+                .FirstOrDefaultAsync(p => p.SKU == skuLimpio);
+
+            if (producto == null)
+                return NotFound(new { mensaje = $"No se encontró el producto con SKU {skuLimpio}." });
+
+            var ultimoKardex = await _context.Set<Kardex>()
+                .Where(k => k.ProductoId == producto.Id && k.AlmacenId == almacen.Id)
+                .OrderByDescending(k => k.FechaTransaccion)
+                .ThenByDescending(k => k.Id)
+                .FirstOrDefaultAsync();
+
+            int stockActual = ultimoKardex?.SaldoFisico ?? 0;
+            if (stockActual < dto.Cantidad)
+                return BadRequest(new { mensaje = $"Stock insuficiente para {skuLimpio}. Disponible: {stockActual}, Solicitado: {dto.Cantidad}." });
+
+            // Rotación FEFO: tomar el lote activo más próximo a vencer
+            var loteFefo = producto.Lotes?
+                .Where(l => l.Activo && !l.Bloqueado)
+                .OrderBy(l => l.FechaVencimiento)
+                .FirstOrDefault();
+
+            // Descontar de StockUbicacion
+            var ubicaciones = await _context.Set<StockUbicacion>()
+                .Where(s => s.ProductoId == producto.Id && s.AlmacenId == almacen.Id && s.CantidadDisponible > 0)
+                .OrderBy(s => s.LoteId == (loteFefo != null ? loteFefo.Id : 0) ? 0 : 1)
+                .ToListAsync();
+
+            int restante = dto.Cantidad;
+            foreach (var ub in ubicaciones)
+            {
+                if (restante <= 0) break;
+                int descontar = Math.Min(ub.CantidadDisponible, restante);
+                ub.CantidadDisponible -= descontar;
+                ub.CantidadFisica = Math.Max(0, ub.CantidadFisica - descontar);
+                restante -= descontar;
+            }
+
+            string docGuia = string.IsNullOrWhiteSpace(dto.DocumentoReferencia)
+                ? $"GUIA-{DateTime.Now:yyyyMMdd}"
+                : dto.DocumentoReferencia.Trim().ToUpper();
+
+            var movimientoSalida = new MovimientoInventario
+            {
+                ProductoId = producto.Id,
+                AlmacenId = almacen.Id,
+                LoteId = loteFefo?.Id,
+                TipoMovimiento = "SALIDA",
+                Cantidad = dto.Cantidad,
+                DocumentoReferencia = docGuia,
+                FechaMovimiento = DateTime.Now,
+                Observacion = string.IsNullOrWhiteSpace(dto.Destino) ? "Salida por despacho a tienda" : $"Despacho a {dto.Destino}"
+            };
+            _context.Set<MovimientoInventario>().Add(movimientoSalida);
             await _context.SaveChangesAsync();
-            return Ok(new { mensaje = "Ajuste contable registrado en BD y descontado del Kardex." });
+
+            int nuevoSaldo = stockActual - dto.Cantidad;
+            decimal costoUnitario = ultimoKardex?.CostoUnitario
+                ?? (producto.PrecioVentaBase > 0 ? producto.PrecioVentaBase : 4.50m);
+
+            var kardexSalida = new Kardex
+            {
+                ProductoId = producto.Id,
+                AlmacenId = almacen.Id,
+                MovimientoInventarioId = movimientoSalida.Id,
+                FechaTransaccion = DateTime.Now,
+                TipoOperacionSunat = "11", // 11: Transferencia entre almacenes / Despacho
+                CantidadEntrada = 0,
+                CantidadSalida = dto.Cantidad,
+                SaldoFisico = nuevoSaldo,
+                CostoUnitario = costoUnitario,
+                CostoTotal = Math.Round(nuevoSaldo * costoUnitario, 4)
+            };
+            _context.Set<Kardex>().Add(kardexSalida);
+            await _context.SaveChangesAsync();
+
+            await IntentarRegistrarKardexValorizadoAsync(
+                movimientoSalida.Id, producto.Id, almacen.Id, loteFefo?.CodigoLote,
+                "SALIDA_DESPACHO", 0m, dto.Cantidad, costoUnitario,
+                Math.Round(dto.Cantidad * costoUnitario, 2), nuevoSaldo, Math.Round(kardexSalida.CostoTotal, 2));
+
+            return Ok(new
+            {
+                mensaje = $"Despacho {docGuia} registrado con éxito.",
+                sku = producto.SKU,
+                loteAsignadoFefo = loteFefo?.CodigoLote ?? "S/L",
+                cantidadDespachada = dto.Cantidad,
+                costoUnitarioSalida = Math.Round(costoUnitario, 2),
+                costoTotalDespacho = Math.Round(dto.Cantidad * costoUnitario, 2),
+                saldoRestante = nuevoSaldo
+            });
+        }
+
+        // =========================================================================
+        // 5. REGISTRAR COSTO DE ADQUISICIÓN Y DISTRIBUCIÓN / FLETE (Contrato 5)
+        // POST: api/inventario/costo-adquisicion
+        // =========================================================================
+        [HttpPost("costo-adquisicion")]
+        public async Task<IActionResult> RegistrarCostoAdquisicion([FromBody] RegistroCostoAdquisicionDto dto)
+        {
+            if (dto == null || dto.PrecioNetoCompra < 0)
+                return BadRequest(new { mensaje = "Datos de costo de adquisición inválidos." });
+
+            decimal costoTotalCalculado = dto.PrecioNetoCompra - dto.Descuentos + dto.CostosAtribuibles + dto.ImpuestosNoRecuperables;
+
+            var costoCabecera = new CostoAdquisicion
+            {
+                RecepcionId = dto.RecepcionId,
+                FechaCalculo = DateTimeOffset.UtcNow,
+                MonedaCodigo = string.IsNullOrWhiteSpace(dto.MonedaCodigo) ? "PEN" : dto.MonedaCodigo.Trim().ToUpper(),
+                PrecioNetoCompra = dto.PrecioNetoCompra,
+                Descuentos = dto.Descuentos,
+                CostosAtribuibles = dto.CostosAtribuibles,
+                ImpuestosNoRecuperables = dto.ImpuestosNoRecuperables,
+                CostoTotal = costoTotalCalculado,
+                EstadoCodigo = "CALCULADO"
+            };
+
+            foreach (var item in dto.Detalles)
+            {
+                decimal cantidad = item.Cantidad > 0 ? item.Cantidad : 1m;
+                decimal costoTotalProd = (cantidad * item.PrecioNetoUnitario) + item.CostoAdicionalAsignado;
+                decimal costoUnitarioFinal = Math.Round(costoTotalProd / cantidad, 6);
+
+                costoCabecera.Detalles.Add(new CostoAdquisicionDetalle
+                {
+                    ProductoId = item.ProductoId,
+                    Cantidad = cantidad,
+                    PrecioNetoUnitario = item.PrecioNetoUnitario,
+                    CostoAdicionalAsignado = item.CostoAdicionalAsignado,
+                    CostoUnitario = costoUnitarioFinal,
+                    CostoTotalProducto = Math.Round(costoTotalProd, 2)
+                });
+            }
+
+            _context.Set<CostoAdquisicion>().Add(costoCabecera);
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                mensaje = "Costo de adquisición y flete atribuible registrado correctamente.",
+                costoAdquisicionId = costoCabecera.CostoAdquisicionId,
+                costoTotal = costoCabecera.CostoTotal
+            });
+        }
+
+        private async Task IntentarRegistrarKardexValorizadoAsync(
+            long movimientoId, long productoId, int almacenId, string? lote,
+            string tipoMovimiento, decimal entrada, decimal salida,
+            decimal costoUnitario, decimal valorMovimiento, decimal cantidadSaldo, decimal valorSaldo)
+        {
+            try
+            {
+                _context.Set<KardexValorizado>().Add(new KardexValorizado
+                {
+                    MovimientoInventarioId = movimientoId,
+                    ProductoId = productoId,
+                    AlmacenId = almacenId,
+                    Lote = lote,
+                    FechaMovimiento = DateTimeOffset.UtcNow,
+                    TipoMovimientoCodigo = tipoMovimiento,
+                    CantidadEntrada = entrada,
+                    CantidadSalida = salida,
+                    CostoUnitario = costoUnitario,
+                    ValorMovimiento = valorMovimiento,
+                    CantidadSaldo = cantidadSaldo,
+                    ValorSaldo = valorSaldo
+                });
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                // Si la tabla KardexValorizado aún no ha sido migrada por Mauricio en Azure, no bloquea el flujo principal
+            }
         }
 
         // =========================================================================
@@ -317,7 +584,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         // =========================================================================
         private async Task AsegurarDatosBaseAsync()
         {
-            // 1. Asegurar Unidad de Medida
             var unidad = await _context.Set<UnidadMedida>().FirstOrDefaultAsync();
             if (unidad == null)
             {
@@ -334,7 +600,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            // 2. Asegurar Categoría FRIO y Categoría SECO individualmente
             var catFrio = await _context.Set<CategoriaProducto>()
                 .FirstOrDefaultAsync(c => c.CondicionAlmacenamientoDefault != null && c.CondicionAlmacenamientoDefault.ToUpper() == "FRIO");
 
@@ -371,7 +636,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            // 3. Asegurar Almacén, Zonas y Anaqueles individualmente
             var almacen = await _context.Set<Almacen>().FirstOrDefaultAsync();
             if (almacen == null)
             {
@@ -457,7 +721,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            // 4. Sembrar Kardex inicial verificando si los productos o lotes ya existen
             if (!await _context.Set<Kardex>().AnyAsync())
             {
                 var p1 = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.SKU == "MASS-001");
@@ -526,8 +789,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         public string Sku { get; set; } = string.Empty;
         public int Cantidad { get; set; }
         public string Lote { get; set; } = string.Empty;
-        public DateTime Vencimiento { get; set; }
+        public DateTime Vencimiento { get; set; } = default;
         public string Zona { get; set; } = string.Empty;
+        public decimal? CostoUnitario { get; set; }
     }
 
     public class RegularizacionMermaDto
@@ -542,5 +806,32 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         public string Sku { get; set; } = string.Empty;
         public int ConteoFisico { get; set; }
         public int Diferencia { get; set; }
+    }
+
+    public class SalidaDespachoDto
+    {
+        public string Sku { get; set; } = string.Empty;
+        public int Cantidad { get; set; }
+        public string DocumentoReferencia { get; set; } = string.Empty;
+        public string Destino { get; set; } = string.Empty;
+    }
+
+    public class RegistroCostoAdquisicionDto
+    {
+        public long RecepcionId { get; set; }
+        public string MonedaCodigo { get; set; } = "PEN";
+        public decimal PrecioNetoCompra { get; set; }
+        public decimal Descuentos { get; set; }
+        public decimal CostosAtribuibles { get; set; }
+        public decimal ImpuestosNoRecuperables { get; set; }
+        public List<DetalleCostoDto> Detalles { get; set; } = new();
+    }
+
+    public class DetalleCostoDto
+    {
+        public long ProductoId { get; set; }
+        public decimal Cantidad { get; set; }
+        public decimal PrecioNetoUnitario { get; set; }
+        public decimal CostoAdicionalAsignado { get; set; }
     }
 }
