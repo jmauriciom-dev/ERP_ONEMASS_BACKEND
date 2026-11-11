@@ -167,4 +167,27 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
         string Estado,
         int CantidadDetalles
     );
+
+    public sealed record EnviarAutorizacionProgramacionPagoDto(
+        long ProgramacionPagoId,
+        string Codigo,
+        string Estado,
+        long AutorizacionPagoId,
+        int UsuarioAutorizadorId,
+        string UsuarioAutorizador,
+        short NivelAutorizacion,
+        string Decision
+    );
+
+    public sealed record AutorizacionPagoDto(
+        long AutorizacionPagoId,
+        long ProgramacionPagoId,
+        int UsuarioAutorizadorId,
+        string UsuarioAutorizador,
+        short NivelAutorizacion,
+        string Decision,
+        DateTimeOffset? FechaDecision,
+        string? Comentario,
+        bool Habilitado
+    );
 }
