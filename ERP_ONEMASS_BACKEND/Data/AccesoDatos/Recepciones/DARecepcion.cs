@@ -1,6 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
@@ -86,19 +86,19 @@ public class DARecepcion
                 r.EstadoGuia,
                 r.Estado,
                 EstadoOC = r.OrdenCompra.Estado,
-                Items = r.OrdenCompra.Detalles
-                    .Where(d => d.CantidadOrdenada > d.CantidadRecibida)
-                    .OrderBy(d => d.NumeroLinea)
-                    .Select(d => new RecepcionDto.ItemDto
-                    {
-                        Sku = d.Producto.SKU,
-                        Producto = d.Producto.Nombre,
-                        Unidad = d.Producto.UnidadMedida.Abreviatura,
-                        PermiteDecimales = d.Producto.UnidadMedida.PermiteDecimales,
-                        CantidadOrdenada = d.CantidadOrdenada,
-                        CantidadOC = d.CantidadOrdenada - d.CantidadRecibida
+                Items = r.Detalles
+                   .Where(d => d.Habilitado)
+                   .OrderBy(d => d.NumeroLinea)
+                   .Select(d => new RecepcionDto.ItemDto
+                   {
+                      Sku = d.Producto.SKU,
+                      Producto = d.Producto.Nombre,
+                      Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
+                      PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
+                      CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
+                      CantidadOC = d.CantidadOC
                     })
-                    .ToList()
+                      .ToList()
             })
             .FirstOrDefaultAsync();
 
@@ -169,20 +169,33 @@ public class DARecepcion
         });
     }
 
-    public async Task<T> EjecutarEnTransaccionAsync<T>(Func<Task<T>> accion)
+    /// <summary>Para pasos que guardan en más de una operación (llegada, cierre de la recepción).</summary>
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<Task<T>> accion)
     {
-        await using var transaccion = await _db.Database.BeginTransactionAsync();
-        try
+        var estrategia = _db.Database.CreateExecutionStrategy();
+        var intentos = 0;
+
+        return estrategia.ExecuteAsync(async () =>
         {
-            var resultado = await accion();
-            await transaccion.CommitAsync();
-            return resultado;
-        }
-        catch
-        {
-            await transaccion.RollbackAsync();
-            throw;
-        }
+            // Una operación compuesta no se repite sola: se revierte y se pide reintentar,
+            // para no duplicar registros si el primer intento falló a medias.
+            if (++intentos > 1)
+                throw new InvalidOperationException(
+                    "Se interrumpió la conexión con la base de datos y la operación se revirtió. Intente de nuevo.");
+
+            await using var transaccion = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                var resultado = await accion();
+                await transaccion.CommitAsync();
+                return resultado;
+            }
+            catch
+            {
+                await transaccion.RollbackAsync();
+                throw;
+            }
+        });
     }
     /// <summary>Líneas de la recepción con producto y unidad; opcionalmente con inspecciones y línea de la OC.</summary>
     public async Task<List<RecepcionDetalle>> CargarDetallesAsync(

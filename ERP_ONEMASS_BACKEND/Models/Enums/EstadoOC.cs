@@ -1,4 +1,4 @@
-﻿namespace ERP_ONEMASS_BACKEND.Models.Enumeraciones
+﻿namespace ERP_ONEMASS_BACKEND.Models.Enums
 {
    
     public static class EstadoOC

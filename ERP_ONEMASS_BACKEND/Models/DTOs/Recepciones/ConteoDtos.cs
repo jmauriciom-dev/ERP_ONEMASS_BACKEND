@@ -40,7 +40,6 @@ public class DescargaRegistradaDto
         public string Producto { get; set; } = "";
         public string Unidad { get; set; } = "";
         public bool PermiteDecimales { get; set; }
-        public decimal CantidadGuia { get; set; }
     }
 }
 
@@ -80,7 +79,6 @@ public class ConteoRegistradoDto
     {
         public string Sku { get; set; } = "";
         public string Producto { get; set; } = "";
-        public decimal CantidadGuia { get; set; }
         public decimal? CantidadContada { get; set; }
     }
 }

@@ -1,30 +1,37 @@
-using ERP_ONEMASS_BACKEND.Data;
+﻿using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
+using ERP_ONEMASS_BACKEND.Services.Comprobantes;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using Microsoft.EntityFrameworkCore;
-using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Servicios;
 
 var builder = WebApplication.CreateBuilder(args);
-
 var conexionBaseDatos =
     builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException(
-        "No se encontró ConnectionStrings:DefaultConnection."
-    );
+    ?? throw new InvalidOperationException("No se encontró ConnectionStrings:DefaultConnection.");
 
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
+// 1. Conexión a SQL Server con reintento automático para evitar microcortes en Azure
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(
+        conexionBaseDatos,
+        sqlOptions =>
+        {
+            sqlOptions.EnableRetryOnFailure(
+                maxRetryCount: 6,
+                maxRetryDelay: TimeSpan.FromSeconds(10),
+                errorNumbersToAdd: null
+            );
+            sqlOptions.CommandTimeout(60);
+        }
+    ));
+
 builder.Services.AddControllersWithViews();
-const string PoliticaCors = "FrontendOneMass";
 
-
-
-
-
-
-//servicios de acceso a datos
-
+// Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
 builder.Services.AddScoped<DAMoneda>();
 builder.Services.AddScoped<DATipoCambio>();
@@ -45,6 +52,13 @@ builder.Services.AddScoped<DAComprobanteRecepcion>();
 builder.Services.AddScoped<DACierreRecepcion>();
 
 
+builder.Services.AddScoped<DACicloPlaneamiento>();
+builder.Services.AddScoped<LectorFacturaXmlService>();
+builder.Services.AddScoped<DAPedidoReposicion>();
+builder.Services.AddScoped<DADespacho>();
+
+// 2. Política CORS unificada
+const string PoliticaCors = "FrontendOneMass";
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(PoliticaCors, policy =>
@@ -64,11 +78,10 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseAuthorization();

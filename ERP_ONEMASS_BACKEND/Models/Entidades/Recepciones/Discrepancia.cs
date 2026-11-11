@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
