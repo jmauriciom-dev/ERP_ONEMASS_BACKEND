@@ -34,7 +34,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         public DateTime FechaRecepcionUtc { get; set; }
             = DateTime.UtcNow;
 
-        public CanalRecepcionDocumento CanalRecepcion { get; set; }
+        public CanalRecepcionDocumento CanalRecepcion
+        {
+            get;
+            set;
+        }
 
         [Required]
         [MaxLength(255)]
@@ -42,29 +46,37 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
             = string.Empty;
 
         /*
-         * Nombre físico generado por OneMASS.
-         * No debe utilizarse directamente el nombre enviado
-         * por el proveedor.
+         * Se utilizará cuando el XML sea trasladado a un sistema
+         * de almacenamiento externo, como Azure Blob Storage.
          */
-        [Required]
         [MaxLength(255)]
-        public string NombreArchivoAlmacenado { get; set; }
-            = string.Empty;
+        public string? NombreArchivoAlmacenado { get; set; }
 
         /*
-         * Ruta interna, URL de Azure Blob Storage o identificador
-         * dentro del repositorio documental.
+         * Ruta privada o identificador del almacenamiento externo.
+         * En la versión actual permanece NULL porque el XML se
+         * almacena directamente en Azure SQL.
          */
-        [Required]
         [MaxLength(1000)]
-        public string RutaAlmacenamientoXml { get; set; }
-            = string.Empty;
+        public string? RutaAlmacenamientoXml { get; set; }
 
+        /*
+         * Propiedades reservadas para futuras ampliaciones.
+         */
         [MaxLength(1000)]
         public string? RutaAlmacenamientoPdf { get; set; }
 
         [MaxLength(1000)]
         public string? RutaAlmacenamientoCdr { get; set; }
+
+        /*
+         * Contenido original recibido desde la API.
+         * En esta primera versión se almacena en Azure SQL.
+         */
+        [Required]
+        [Column(TypeName = "nvarchar(max)")]
+        public string ContenidoXml { get; set; }
+            = string.Empty;
 
         [Required]
         [MaxLength(100)]
@@ -74,7 +86,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         public long TamanoBytes { get; set; }
 
         /*
-         * SHA-256 en hexadecimal ocupa 64 caracteres.
+         * SHA-256 expresado en hexadecimal:
+         * 32 bytes equivalen a 64 caracteres.
          */
         [Required]
         [MaxLength(64)]
@@ -91,8 +104,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         public string? MensajeError { get; set; }
 
         /*
-         * Evita que el proveedor registre dos veces la misma
-         * transmisión al reintentar la solicitud.
+         * Evita duplicar una transmisión cuando el proveedor
+         * reintenta la misma solicitud.
          */
         [Required]
         [MaxLength(150)]
@@ -101,21 +114,29 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 
         /*
          * Identificador enviado por el sistema externo,
-         * si el proveedor utiliza integración automática.
+         * cuando el proveedor utiliza integración automática.
          */
         [MaxLength(150)]
         public string? IdentificadorExterno { get; set; }
 
-        public DateTime? FechaInicioProcesamientoUtc { get; set; }
+        public DateTime? FechaInicioProcesamientoUtc
+        {
+            get;
+            set;
+        }
 
-        public DateTime? FechaFinProcesamientoUtc { get; set; }
+        public DateTime? FechaFinProcesamientoUtc
+        {
+            get;
+            set;
+        }
 
         public int NumeroIntentosProcesamiento { get; set; }
 
         /*
-         * Usuario que realizó la carga manual o revisión.
-         * Puede ser NULL cuando el documento llegó directamente
-         * mediante API.
+         * Usuario que realizó la importación manual.
+         * Permanece NULL cuando el documento llega directamente
+         * mediante la API de integración.
          */
         public int? RecibidoPorUsuarioId { get; set; }
 

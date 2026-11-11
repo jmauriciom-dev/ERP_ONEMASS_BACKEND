@@ -2,7 +2,8 @@
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 {
-    public class ValidacionDocumentaria: Base.EntidadAuditable
+    public class ValidacionDocumentaria
+        : Base.EntidadAuditable
     {
         [Key]
         public long ValidacionDocumentariaId { get; set; }
@@ -22,14 +23,18 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 
         public bool DocumentosCoincidentes { get; set; }
 
-        [Required, StringLength(30)]
-        public string ResultadoCodigo { get; set; } = string.Empty;
+        [Required]
+        [StringLength(30)]
+        public string ResultadoCodigo { get; set; }
+            = "PENDIENTE";
 
         [StringLength(500)]
         public string? ObservacionGeneral { get; set; }
 
-        public ComprobanteProveedor ComprobanteProveedor { get; set; }
-            = null!;
-
+        public ComprobanteProveedor ComprobanteProveedor
+        {
+            get;
+            set;
+        } = null!;
     }
 }
