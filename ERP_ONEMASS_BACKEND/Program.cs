@@ -40,6 +40,7 @@ builder.Services.AddScoped<DAEntidadBancaria>();
 builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
 builder.Services.AddScoped<DAComprobanteProveedor>();
+builder.Services.AddScoped<DACuentaPorPagar>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<DACatalogosCompartidos>();
