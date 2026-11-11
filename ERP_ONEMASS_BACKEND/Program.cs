@@ -49,7 +49,6 @@ builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
 
 // 2. Política CORS unificada
-const string PoliticaCors = "FrontendOneMass";
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(PoliticaCors, policy =>
