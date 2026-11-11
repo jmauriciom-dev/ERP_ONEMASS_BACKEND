@@ -1,7 +1,7 @@
 ﻿using System.Globalization;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Servicios;
 using Microsoft.EntityFrameworkCore;
 

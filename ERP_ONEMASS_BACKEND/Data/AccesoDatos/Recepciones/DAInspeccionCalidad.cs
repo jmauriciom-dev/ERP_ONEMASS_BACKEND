@@ -1,15 +1,11 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Servicios;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 
-/// <summary>
-/// PO.02.03 Inspección de calidad y vencimiento:
-/// inspeccionar (.01), verificar vencimiento con FEFO (.02) y clasificar el lote (.03).
-/// </summary>
 public class DAInspeccionCalidad
 {
     private const string EtapaCalidad = "PO.02.03";
@@ -260,6 +256,7 @@ public class DAInspeccionCalidad
                 var vencido = l.DiasParaVencer <= 0;
                 var totalDanado = l.CantidadDanada >= l.CantidadLote;
                 var vidaBaja = l.VidaUtilPct is not null && l.VidaUtilPct < l.VidaUtilMinimaPct;
+                var sinVida = l.VidaUtilPct is null;
                 var empaque = !l.EmpaqueIntegro;
                 var danosParciales = l.CantidadDanada > 0 && !totalDanado;
                 var danosSinCantidad = !l.SinDanos && l.CantidadDanada == 0;
@@ -270,6 +267,8 @@ public class DAInspeccionCalidad
                 if (totalDanado && !vencido) motivos.Add("Todo el lote llegó dañado.");
                 if (vidaBaja && !vencido)
                     motivos.Add($"Vida útil restante {l.VidaUtilPct:0.#}% (mínimo {l.VidaUtilMinimaPct:0.#}%).");
+                if (sinVida && !vencido)
+                    motivos.Add("Sin fecha de fabricación: no se pudo verificar la vida útil mínima.");
                 if (empaque && !vencido) motivos.Add("Empaque no íntegro.");
                 if (danosParciales && !vencido) motivos.Add($"{l.CantidadDanada:0.###} unidades dañadas.");
                 if (danosSinCantidad && !vencido) motivos.Add("Se reportaron daños en el producto.");
@@ -314,6 +313,7 @@ public class DAInspeccionCalidad
                     var otros = new List<string>();
                     if (vidaBaja) otros.Add("vida útil bajo el mínimo");
                     if (empaque) otros.Add("empaque no íntegro");
+                    if (sinVida) otros.Add("sin fecha de fabricación");
                     if (danosSinCantidad) otros.Add("daños reportados");
 
                     Agregar(TipoDiscrepancia.Otro, l.CantidadLote, string.Join(", ", otros) + ".");

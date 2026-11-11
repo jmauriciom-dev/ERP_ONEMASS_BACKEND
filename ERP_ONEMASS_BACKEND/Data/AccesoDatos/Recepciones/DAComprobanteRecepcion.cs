@@ -1,7 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Servicios;
 using Microsoft.EntityFrameworkCore;
 
@@ -125,7 +125,7 @@ public class DAComprobanteRecepcion
             Serie = serie,
             Numero = numero,
             FechaEmision = emision,
-            FechaRecepcion = hoy,
+            FechaRecepcionDocumento = DateTime.UtcNow,
             MonedaCodigo = oc.MonedaCodigo,
             Subtotal = subtotal,
             Impuesto = total - subtotal,

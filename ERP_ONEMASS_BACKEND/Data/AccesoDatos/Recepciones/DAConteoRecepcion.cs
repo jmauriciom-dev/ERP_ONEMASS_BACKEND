@@ -1,6 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
@@ -73,8 +73,7 @@ public class DAConteoRecepcion
                 Sku = d.Producto.SKU,
                 Producto = d.Producto.Nombre,
                 Unidad = d.Producto.UnidadMedida?.Abreviatura ?? "",
-                PermiteDecimales = d.Producto.UnidadMedida?.PermiteDecimales ?? false,
-                CantidadGuia = d.CantidadGuia
+                PermiteDecimales = d.Producto.UnidadMedida?.PermiteDecimales ?? false
             }).ToList()
         };
     }
@@ -157,7 +156,6 @@ public class DAConteoRecepcion
         {
             Sku = d.Producto.SKU,
             Producto = d.Producto.Nombre,
-            CantidadGuia = d.CantidadGuia,
             CantidadContada = d.CantidadContada
         }).ToList();
 

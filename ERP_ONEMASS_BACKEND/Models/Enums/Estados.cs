@@ -1,4 +1,4 @@
-﻿namespace ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+﻿namespace ERP_ONEMASS_BACKEND.Models.Enums;
 
 public enum EstadoGuia { Pendiente, Valida, NoValida }
 public enum EstadoRecepcion { EnProceso, Conforme, Observada, Rechazada, Anulada }

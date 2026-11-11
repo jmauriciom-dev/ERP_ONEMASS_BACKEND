@@ -1,0 +1,655 @@
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
+using ERP_ONEMASS_BACKEND.Models.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
+{
+    /// <summary>
+    /// Consolidación, cotizaciones, cuadro comparativo y orden de compra (PO.01 - Etapa 2).
+    /// Estados: ABIERTA -> COTIZADA -> SELECCIONADA -> ADJUDICADA -> CON_ORDEN_COMPRA
+    /// (el rechazo del comité deja la solicitud ANULADA y libera las solicitudes de pedido).
+    /// </summary>
+    public class DASolicitudCotizacion
+    {
+        public const int MinimoProveedores = 3;
+
+        private readonly ApplicationDbContext _context;
+        private readonly DAOrdenCompra _daOrdenCompra;
+
+        public DASolicitudCotizacion(ApplicationDbContext context, DAOrdenCompra daOrdenCompra)
+        {
+            _context = context;
+            _daOrdenCompra = daOrdenCompra;
+        }
+
+        // ---------- Consultas ----------
+
+        public async Task<List<SolicitudCotizacionListaDto>> ListarAsync(string? estado)
+        {
+            var consulta = _context.SolicitudCotizacion
+                .AsNoTracking()
+                .Where(s => s.Habilitado);
+
+            if (!string.IsNullOrWhiteSpace(estado))
+            {
+                var e = estado.Trim().ToUpperInvariant();
+                consulta = consulta.Where(s => s.Estado == e);
+            }
+
+            return await consulta
+                .OrderByDescending(s => s.Id)
+                .Select(s => new SolicitudCotizacionListaDto(
+                    s.Id,
+                    s.Numero,
+                    s.FechaSolicitud,
+                    s.FechaLimiteRespuesta,
+                    s.Estado,
+                    s.Solicitudes.Count(),
+                    s.Proveedores.Count(),
+                    s.Cotizaciones.Count(c => c.Estado != EstadoCotizacion.Descartada)))
+                .ToListAsync();
+        }
+
+        public async Task<SolicitudCotizacionDto?> ObtenerAsync(long id)
+        {
+            var s = await _context.SolicitudCotizacion
+                .AsNoTracking()
+                .Include(x => x.Items)
+                .Include(x => x.Solicitudes).ThenInclude(b => b.SolicitudPedido)
+                .Include(x => x.Proveedores).ThenInclude(p => p.Proveedor)
+                .Include(x => x.Cotizaciones).ThenInclude(c => c.Proveedor)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(x => x.Id == id && x.Habilitado);
+
+            if (s is null) return null;
+
+            var activas = s.Cotizaciones
+                .Where(c => c.Estado != EstadoCotizacion.Descartada)
+                .ToList();
+
+            return new SolicitudCotizacionDto(
+                s.Id,
+                s.Numero,
+                s.FechaSolicitud,
+                s.FechaLimiteRespuesta,
+                s.Estado,
+                s.Observacion,
+                s.JustificacionSeleccion,
+                s.FechaSeleccion,
+                s.FechaAprobacionComite,
+                s.MotivoRechazoComite,
+                s.OrdenCompraId,
+                s.Solicitudes.Select(b => b.SolicitudPedido.Numero).OrderBy(n => n).ToList(),
+                s.Items.OrderBy(i => i.NumeroLinea)
+                    .Select(i => new SolicitudCotizacionItemDto(
+                        i.Id, i.NumeroLinea, i.ProductoId, i.Descripcion, i.Unidad, i.CantidadTotal))
+                    .ToList(),
+                s.Proveedores
+                    .Select(p => new SolicitudCotizacionProveedorDto(
+                        p.ProveedorId,
+                        p.Proveedor.RazonSocial,
+                        p.Proveedor.Ruc,
+                        activas.Any(c => c.ProveedorId == p.ProveedorId)))
+                    .ToList(),
+                activas.OrderBy(c => c.Total)
+                    .Select(c => new CotizacionResumenDto(
+                        c.Id,
+                        c.ProveedorId,
+                        c.Proveedor.RazonSocial,
+                        c.FechaCotizacion,
+                        c.PlazoEntregaDias,
+                        c.MonedaCodigo,
+                        c.Total,
+                        c.Estado))
+                    .ToList());
+        }
+
+        // Cuadro comparativo: precios por ítem y proveedor, con el menor total marcado.
+        public async Task<ComparativoDto?> ObtenerComparativoAsync(long id)
+        {
+            var s = await _context.SolicitudCotizacion
+                .AsNoTracking()
+                .Include(x => x.Items)
+                .Include(x => x.Cotizaciones).ThenInclude(c => c.Proveedor)
+                .Include(x => x.Cotizaciones).ThenInclude(c => c.Detalles)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(x => x.Id == id && x.Habilitado);
+
+            if (s is null) return null;
+
+            var cotizaciones = s.Cotizaciones
+                .Where(c => c.Estado != EstadoCotizacion.Descartada)
+                .OrderBy(c => c.Total)
+                .ToList();
+
+            var menor = cotizaciones.Count > 0 ? cotizaciones.Min(c => c.Total) : 0m;
+
+            var columnas = cotizaciones
+                .Select(c => new ComparativoColumnaDto(
+                    c.Id,
+                    c.ProveedorId,
+                    c.Proveedor.RazonSocial,
+                    c.PlazoEntregaDias,
+                    c.MonedaCodigo,
+                    c.Total,
+                    c.Total == menor,
+                    c.Estado))
+                .ToList();
+
+            var filas = s.Items
+                .OrderBy(i => i.NumeroLinea)
+                .Select(i => new ComparativoFilaDto(
+                    i.Id,
+                    i.Descripcion,
+                    i.Unidad,
+                    i.CantidadTotal,
+                    cotizaciones.Select(c =>
+                    {
+                        var d = c.Detalles.FirstOrDefault(x => x.SolicitudCotizacionItemId == i.Id);
+                        return new ComparativoPrecioDto(c.Id, d?.PrecioUnitario ?? 0m, d?.Importe ?? 0m);
+                    }).ToList()))
+                .ToList();
+
+            return new ComparativoDto(s.Id, s.Numero, s.Estado, columnas, filas);
+        }
+
+        // ---------- Consolidar solicitudes y solicitar cotizaciones ----------
+
+        public async Task<SolicitudCotizacionDto> ConsolidarAsync(ConsolidarSolicitudesDto dto)
+        {
+            var solicitudIds = dto.SolicitudPedidoIds.Distinct().ToList();
+            var proveedorIds = dto.ProveedorIds.Distinct().ToList();
+
+            if (solicitudIds.Count == 0)
+            {
+                throw new InvalidOperationException("Selecciona al menos una solicitud aprobada.");
+            }
+
+            if (proveedorIds.Count < MinimoProveedores)
+            {
+                throw new InvalidOperationException(
+                    $"Selecciona mínimo {MinimoProveedores} proveedores (control interno y auditoría).");
+            }
+
+            var hoy = ComprasUtil.HoyPeru();
+            var fechaLimite = dto.FechaLimiteRespuesta ?? hoy.AddDays(3);
+
+            if (fechaLimite < hoy)
+            {
+                throw new InvalidOperationException("La fecha límite no puede ser anterior a hoy.");
+            }
+
+            var solicitudes = await _context.SolicitudPedido
+                .Include(s => s.Detalles)
+                .Where(s => solicitudIds.Contains(s.Id) && s.Habilitado)
+                .ToListAsync();
+
+            if (solicitudes.Count != solicitudIds.Count)
+            {
+                throw new InvalidOperationException("Una o más solicitudes de pedido no existen.");
+            }
+
+            var noAprobadas = solicitudes
+                .Where(s => s.Estado != EstadoSolicitudPedido.Aprobada)
+                .Select(s => s.Numero)
+                .ToList();
+
+            if (noAprobadas.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Solo se pueden consolidar solicitudes APROBADAS. No cumplen: {string.Join(", ", noAprobadas)}.");
+            }
+
+            if (solicitudes.Select(s => s.Tipo).Distinct().Count() > 1)
+            {
+                throw new InvalidOperationException(
+                    "No mezcles solicitudes de materiales y de servicios en la misma consolidación.");
+            }
+
+            var proveedoresOk = await _context.Proveedor
+                .AsNoTracking()
+                .CountAsync(p => proveedorIds.Contains(p.ProveedorId) && p.Habilitado);
+
+            if (proveedoresOk != proveedorIds.Count)
+            {
+                throw new InvalidOperationException("Uno o más proveedores no existen o están inhabilitados.");
+            }
+
+            var solicitud = new SolicitudCotizacion
+            {
+                Numero = await GenerarNumeroAsync(hoy.Year),
+                FechaSolicitud = hoy,
+                FechaLimiteRespuesta = fechaLimite,
+                Estado = EstadoSolicitudCotizacion.Abierta,
+                Observacion = ComprasUtil.Normalizar(dto.Observacion),
+                Habilitado = true,
+                FechaCreacion = DateTime.UtcNow
+            };
+
+            // Consolidar: suma las cantidades por producto (o por descripción en los servicios).
+            var grupos = solicitudes
+                .SelectMany(s => s.Detalles)
+                .GroupBy(d => d.ProductoId is not null
+                    ? $"P{d.ProductoId}"
+                    : $"S|{d.Descripcion.Trim().ToUpperInvariant()}|{d.Unidad.ToUpperInvariant()}")
+                .ToList();
+
+            var linea = 1;
+            foreach (var grupo in grupos)
+            {
+                var primero = grupo.First();
+
+                solicitud.Items.Add(new SolicitudCotizacionItem
+                {
+                    NumeroLinea = linea++,
+                    ProductoId = primero.ProductoId,
+                    Descripcion = primero.Descripcion,
+                    Unidad = primero.Unidad,
+                    CantidadTotal = grupo.Sum(x => x.Cantidad)
+                });
+            }
+
+            foreach (var s in solicitudes)
+            {
+                solicitud.Solicitudes.Add(new SolicitudCotizacionSolicitud { SolicitudPedidoId = s.Id });
+                s.Estado = EstadoSolicitudPedido.EnCotizacion;
+                s.FechaModificacion = DateTime.UtcNow;
+            }
+
+            foreach (var proveedorId in proveedorIds)
+            {
+                solicitud.Proveedores.Add(new SolicitudCotizacionProveedor { ProveedorId = proveedorId });
+            }
+
+            _context.SolicitudCotizacion.Add(solicitud);
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                throw new InvalidOperationException(
+                    "No se pudo consolidar. Otra persona pudo modificar las solicitudes; inténtalo de nuevo.");
+            }
+
+            return (await ObtenerAsync(solicitud.Id))!;
+        }
+
+        // ---------- Registrar la cotización de un proveedor ----------
+
+        public async Task<SolicitudCotizacionDto?> RegistrarCotizacionAsync(
+            long id, int proveedorId, RegistrarCotizacionDto dto)
+        {
+            var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Items)
+                .Include(s => s.Proveedores)
+                .Include(s => s.Cotizaciones)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+
+            if (solicitud is null) return null;
+
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Abierta
+                && solicitud.Estado != EstadoSolicitudCotizacion.Cotizada)
+            {
+                throw new InvalidOperationException(
+                    "Solo se pueden registrar cotizaciones mientras la solicitud esté ABIERTA o COTIZADA.");
+            }
+
+            if (!solicitud.Proveedores.Any(p => p.ProveedorId == proveedorId))
+            {
+                throw new InvalidOperationException("El proveedor no fue invitado a cotizar en esta solicitud.");
+            }
+
+            var moneda = dto.MonedaCodigo.Trim().ToUpperInvariant();
+
+            var monedaOk = await _context.Moneda.AsNoTracking()
+                .AnyAsync(m => m.MonedaCodigo == moneda && m.Habilitada);
+
+            if (!monedaOk)
+            {
+                throw new InvalidOperationException("La moneda no existe o está inhabilitada.");
+            }
+
+            var otras = solicitud.Cotizaciones
+                .Where(c => c.ProveedorId != proveedorId && c.Estado != EstadoCotizacion.Descartada)
+                .ToList();
+
+            if (otras.Any(c => c.MonedaCodigo != moneda))
+            {
+                throw new InvalidOperationException(
+                    "Todas las cotizaciones de una misma solicitud deben estar en la misma moneda.");
+            }
+
+            // Debe cotizar todos los ítems, una sola vez cada uno.
+            var itemIds = solicitud.Items.Select(i => i.Id).ToHashSet();
+            var enviados = dto.Items.Select(i => i.SolicitudCotizacionItemId).ToList();
+
+            if (enviados.Count != itemIds.Count
+                || enviados.Distinct().Count() != itemIds.Count
+                || enviados.Any(x => !itemIds.Contains(x)))
+            {
+                throw new InvalidOperationException(
+                    "Debes cotizar todos los ítems de la solicitud, una sola vez cada uno.");
+            }
+
+            var detalles = dto.Items
+                .Select(i =>
+                {
+                    var item = solicitud.Items.First(x => x.Id == i.SolicitudCotizacionItemId);
+
+                    return new CotizacionDetalle
+                    {
+                        SolicitudCotizacionItemId = item.Id,
+                        PrecioUnitario = i.PrecioUnitario,
+                        Importe = Math.Round(item.CantidadTotal * i.PrecioUnitario, 2)
+                    };
+                })
+                .ToList();
+
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var cotizacion = solicitud.Cotizaciones.FirstOrDefault(c => c.ProveedorId == proveedorId);
+
+                if (cotizacion is null)
+                {
+                    cotizacion = new Cotizacion
+                    {
+                        SolicitudCotizacionId = solicitud.Id,
+                        ProveedorId = proveedorId,
+                        Habilitado = true,
+                        FechaCreacion = DateTime.UtcNow
+                    };
+                    _context.Cotizacion.Add(cotizacion);
+                }
+                else
+                {
+                    // El proveedor corrige su cotización: se reemplazan sus precios.
+                    await _context.CotizacionDetalle
+                        .Where(d => d.CotizacionId == cotizacion.Id)
+                        .ExecuteDeleteAsync();
+
+                    cotizacion.FechaModificacion = DateTime.UtcNow;
+                }
+
+                cotizacion.FechaCotizacion = ComprasUtil.HoyPeru();
+                cotizacion.PlazoEntregaDias = dto.PlazoEntregaDias;
+                cotizacion.MonedaCodigo = moneda;
+                cotizacion.Total = detalles.Sum(d => d.Importe);
+                cotizacion.Estado = EstadoCotizacion.Registrada;
+
+                foreach (var d in detalles)
+                {
+                    cotizacion.Detalles.Add(d);
+                }
+
+                await _context.SaveChangesAsync();
+
+                // Con 3 o más cotizaciones registradas, la solicitud pasa a COTIZADA.
+                var registradas = await _context.Cotizacion.CountAsync(c =>
+                    c.SolicitudCotizacionId == solicitud.Id && c.Estado == EstadoCotizacion.Registrada);
+
+                var nuevoEstado = registradas >= MinimoProveedores
+                    ? EstadoSolicitudCotizacion.Cotizada
+                    : EstadoSolicitudCotizacion.Abierta;
+
+                if (solicitud.Estado != nuevoEstado)
+                {
+                    solicitud.Estado = nuevoEstado;
+                    solicitud.FechaModificacion = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                }
+
+                await transaccion.CommitAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await transaccion.RollbackAsync();
+                throw new InvalidOperationException(
+                    "No se pudo registrar la cotización. Revisa los datos e inténtalo de nuevo.");
+            }
+
+            return await ObtenerAsync(id);
+        }
+
+        // ---------- Selección del proveedor y decisión del comité ----------
+
+        public async Task<SolicitudCotizacionDto?> SeleccionarAsync(long id, SeleccionarCotizacionDto dto)
+        {
+            var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Cotizaciones)
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+
+            if (solicitud is null) return null;
+
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Cotizada)
+            {
+                throw new InvalidOperationException(
+                    $"Solo se puede seleccionar proveedor cuando la solicitud está COTIZADA (mínimo {MinimoProveedores} cotizaciones).");
+            }
+
+            var registradas = solicitud.Cotizaciones
+                .Where(c => c.Estado == EstadoCotizacion.Registrada)
+                .ToList();
+
+            var elegida = registradas.FirstOrDefault(c => c.Id == dto.CotizacionId);
+
+            if (elegida is null)
+            {
+                throw new InvalidOperationException("La cotización no pertenece a esta solicitud.");
+            }
+
+            var menor = registradas.Min(c => c.Total);
+            var noEsLaMasBarata = elegida.Total > menor;
+
+            if (noEsLaMasBarata
+                && (string.IsNullOrWhiteSpace(dto.Justificacion) || dto.Justificacion.Trim().Length < 10))
+            {
+                throw new InvalidOperationException(
+                    "El proveedor elegido no es el de menor precio: la justificación es obligatoria (mínimo 10 caracteres).");
+            }
+
+            elegida.Estado = EstadoCotizacion.Seleccionada;
+            elegida.FechaModificacion = DateTime.UtcNow;
+
+            solicitud.Estado = EstadoSolicitudCotizacion.Seleccionada;
+            solicitud.JustificacionSeleccion = noEsLaMasBarata ? dto.Justificacion!.Trim() : null;
+            solicitud.FechaSeleccion = DateTime.UtcNow;
+            solicitud.FechaModificacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        public async Task<SolicitudCotizacionDto?> AprobarComiteAsync(long id)
+        {
+            var solicitud = await _context.SolicitudCotizacion
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+
+            if (solicitud is null) return null;
+
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Seleccionada)
+            {
+                throw new InvalidOperationException(
+                    "El comité solo puede aprobar una solicitud con proveedor SELECCIONADO.");
+            }
+
+            solicitud.Estado = EstadoSolicitudCotizacion.Adjudicada;
+            solicitud.FechaAprobacionComite = DateTime.UtcNow;
+            solicitud.MotivoRechazoComite = null;
+            solicitud.FechaModificacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        // Si el comité rechaza: se anula esta solicitud y las solicitudes de pedido
+        // vuelven a APROBADA para poder consolidarlas de nuevo y cotizar otra vez.
+        public async Task<SolicitudCotizacionDto?> RechazarComiteAsync(long id, string motivo)
+        {
+            var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Solicitudes)
+                .Include(s => s.Cotizaciones)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+
+            if (solicitud is null) return null;
+
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Seleccionada)
+            {
+                throw new InvalidOperationException(
+                    "El comité solo puede rechazar una solicitud con proveedor SELECCIONADO.");
+            }
+
+            solicitud.Estado = EstadoSolicitudCotizacion.Anulada;
+            solicitud.MotivoRechazoComite = motivo.Trim();
+            solicitud.FechaModificacion = DateTime.UtcNow;
+
+            foreach (var c in solicitud.Cotizaciones)
+            {
+                c.Estado = EstadoCotizacion.Descartada;
+                c.FechaModificacion = DateTime.UtcNow;
+            }
+
+            var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
+
+            var pedidos = await _context.SolicitudPedido
+                .Where(s => pedidoIds.Contains(s.Id) && s.Estado == EstadoSolicitudPedido.EnCotizacion)
+                .ToListAsync();
+
+            foreach (var p in pedidos)
+            {
+                p.Estado = EstadoSolicitudPedido.Aprobada;
+                p.FechaModificacion = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
+        // ---------- Orden de compra desde la cotización ganadora ----------
+
+        public async Task<OrdenCompraDto?> GenerarOrdenCompraAsync(long id, GenerarOrdenCompraDto dto)
+        {
+            var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Items)
+                .Include(s => s.Solicitudes)
+                .Include(s => s.Cotizaciones).ThenInclude(c => c.Detalles)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+
+            if (solicitud is null) return null;
+
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Adjudicada)
+            {
+                throw new InvalidOperationException(
+                    "Solo se puede generar la orden de compra cuando el comité aprobó al proveedor (estado ADJUDICADA).");
+            }
+
+            var ganadora = solicitud.Cotizaciones
+                .FirstOrDefault(c => c.Estado == EstadoCotizacion.Seleccionada);
+
+            if (ganadora is null)
+            {
+                throw new InvalidOperationException("No hay una cotización ganadora seleccionada.");
+            }
+
+            if (solicitud.Items.Any(i => i.ProductoId is null))
+            {
+                throw new InvalidOperationException(
+                    "La orden de compra solo admite productos del catálogo; esta solicitud incluye servicios.");
+            }
+
+            decimal tipoCambio;
+            if (ganadora.MonedaCodigo == "PEN")
+            {
+                tipoCambio = 1m;
+            }
+            else if (dto.TipoCambio is not null)
+            {
+                tipoCambio = dto.TipoCambio.Value;
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Indica el tipo de cambio: la cotización ganadora está en moneda extranjera.");
+            }
+
+            var hoy = ComprasUtil.HoyPeru();
+
+            var guardar = new OrdenCompraGuardarDto
+            {
+                ProveedorId = ganadora.ProveedorId,
+                CondicionPagoId = dto.CondicionPagoId,
+                MonedaCodigo = ganadora.MonedaCodigo,
+                TipoCambio = tipoCambio,
+                FechaEmision = hoy,
+                FechaEntregaEsperada = dto.FechaEntregaEsperada ?? hoy.AddDays(ganadora.PlazoEntregaDias),
+                Observacion = ComprasUtil.Normalizar(dto.Observacion) ?? $"Generada desde {solicitud.Numero}",
+                Detalles = solicitud.Items
+                    .OrderBy(i => i.NumeroLinea)
+                    .Select(i => new OrdenCompraDetalleGuardarDto
+                    {
+                        ProductoId = i.ProductoId!.Value,
+                        CantidadOrdenada = i.CantidadTotal,
+                        PrecioUnitario = ganadora.Detalles
+                            .First(d => d.SolicitudCotizacionItemId == i.Id).PrecioUnitario,
+                        PorcentajeDescuento = 0m,
+                        PorcentajeImpuesto = 18m
+                    })
+                    .ToList()
+            };
+
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var orden = await _daOrdenCompra.CrearAsync(guardar);
+
+                solicitud.OrdenCompraId = orden.OrdenCompraId;
+                solicitud.Estado = EstadoSolicitudCotizacion.ConOrdenCompra;
+                solicitud.FechaModificacion = DateTime.UtcNow;
+
+                var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
+
+                var pedidos = await _context.SolicitudPedido
+                    .Where(s => pedidoIds.Contains(s.Id))
+                    .ToListAsync();
+
+                foreach (var p in pedidos)
+                {
+                    p.Estado = EstadoSolicitudPedido.ConOrdenCompra;
+                    p.FechaModificacion = DateTime.UtcNow;
+                }
+
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
+
+                return orden;
+            }
+            catch
+            {
+                await transaccion.RollbackAsync();
+                throw;
+            }
+        }
+
+        // ---------- Auxiliares ----------
+
+        private async Task<string> GenerarNumeroAsync(int anio)
+        {
+            var prefijo = $"SC-{anio}-";
+
+            var ultimo = await _context.SolicitudCotizacion
+                .AsNoTracking()
+                .Where(s => s.Numero.StartsWith(prefijo))
+                .OrderByDescending(s => s.Numero)
+                .Select(s => s.Numero)
+                .FirstOrDefaultAsync();
+
+            return ComprasUtil.SiguienteNumero(prefijo, ultimo);
+        }
+    }
+}
