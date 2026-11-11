@@ -1,5 +1,7 @@
 using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
@@ -7,6 +9,8 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
+using ERP_ONEMASS_BACKEND.Data.Configuraciones;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Planeamiento;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -100,6 +104,23 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Kardex> Kardex { get; set; } = null!;
 
         // =====================================================
+        // COSTOS Y VALORIZACIÓN
+        // =====================================================
+
+        public DbSet<CostoAdquisicion> CostoAdquisicion { get; set; } = null!;
+        public DbSet<CostoAdquisicionDetalle> CostoAdquisicionDetalle { get; set; } = null!;
+        public DbSet<KardexValorizado> KardexValorizado { get; set; } = null!;
+
+        // =====================================================
+        // ACTIVOS FIJOS
+        // =====================================================
+
+        public DbSet<ClaseActivo> ClaseActivo { get; set; } = null!;
+        public DbSet<ActivoFijo> ActivoFijo { get; set; } = null!;
+        public DbSet<DepreciacionActivo> DepreciacionActivo { get; set; } = null!;
+        public DbSet<MovimientoActivoFijo> MovimientoActivoFijo { get; set; } = null!;
+
+        // =====================================================
         // LOGÍSTICA Y TRANSPORTE
         // =====================================================
 
@@ -112,6 +133,28 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
         public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
         public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
+
+        // =====================================================
+        // PLANEAMIENTO Y DEMANDA LOGÍSTICA (PE.01)
+        // =====================================================
+
+        public DbSet<CicloPlaneamiento> CicloPlaneamiento { get; set; } = null!;
+        public DbSet<ObservacionCiclo> ObservacionCiclo { get; set; } = null!;
+        public DbSet<DatasetLogistico> DatasetLogistico { get; set; } = null!;
+        public DbSet<DimFecha> DimFecha { get; set; } = null!;
+        public DbSet<FactVentaDiaria> FactVentaDiaria { get; set; } = null!;
+        public DbSet<FactStockDiario> FactStockDiario { get; set; } = null!;
+        public DbSet<FeatureDemanda> FeatureDemanda { get; set; } = null!;
+        public DbSet<ModeloDemanda> ModeloDemanda { get; set; } = null!;
+        public DbSet<ValidacionModelo> ValidacionModelo { get; set; } = null!;
+        public DbSet<PronosticoDemanda> PronosticoDemanda { get; set; } = null!;
+        public DbSet<ClasificacionAbc> ClasificacionAbc { get; set; } = null!;
+        public DbSet<PoliticaStock> PoliticaStock { get; set; } = null!;
+        public DbSet<PoliticaStockDetalle> PoliticaStockDetalle { get; set; } = null!;
+        public DbSet<NecesidadReposicion> NecesidadReposicion { get; set; } = null!;
+        public DbSet<PlanReabastecimiento> PlanReabastecimiento { get; set; } = null!;
+        public DbSet<OrdenReposicion> OrdenReposicion { get; set; } = null!;
+        public DbSet<OrdenReposicionDetalle> OrdenReposicionDetalle { get; set; } = null!;
 
         // =====================================================
         // CONFIGURACIÓN GENERAL
@@ -127,7 +170,10 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarRecepciones(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
             ConfigurarInventario(modelBuilder);
+            ConfigurarCostos(modelBuilder);
+            ConfigurarActivosFijos(modelBuilder);
             ConfigurarLogistica(modelBuilder);
+            PlaneamientoConfiguracion.Configurar(modelBuilder);
         }
 
         // =====================================================
@@ -876,10 +922,6 @@ namespace ERP_ONEMASS_BACKEND.Data
                 })
                 .IsUnique();
 
-                /*
-                 * Proveedor 1 -> muchos comprobantes.
-                 * Esta configuración evita ProveedorId1.
-                 */
                 entity.HasOne(x => x.Proveedor)
                     .WithMany(x => x.Comprobantes)
                     .HasForeignKey(x => x.ProveedorId)
@@ -1275,6 +1317,82 @@ namespace ERP_ONEMASS_BACKEND.Data
                 .WithMany()
                 .HasForeignKey(x => x.ProductoId)
                 .OnDelete(DeleteBehavior.NoAction);
+        }
+
+        // =====================================================
+        // COSTOS Y ACTIVOS FIJOS
+        // =====================================================
+
+        private static void ConfigurarCostos(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CostoAdquisicion>(entity =>
+            {
+                entity.HasKey(x => x.CostoAdquisicionId);
+                entity.HasMany(x => x.Detalles)
+                    .WithOne(x => x.CostoAdquisicion)
+                    .HasForeignKey(x => x.CostoAdquisicionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<KardexValorizado>(entity =>
+            {
+                entity.HasKey(x => x.KardexValorizadoId);
+                entity.HasIndex(x => new { x.ProductoId, x.AlmacenId, x.FechaMovimiento });
+            });
+        }
+
+        private static void ConfigurarActivosFijos(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ClaseActivo>(entity =>
+            {
+                entity.HasIndex(x => x.Codigo).IsUnique();
+                entity.Property(x => x.PorcentajeDepreciacionAnual).HasPrecision(9, 4);
+            });
+
+            modelBuilder.Entity<ActivoFijo>(entity =>
+            {
+                entity.HasIndex(x => x.CodigoPatrimonial).IsUnique();
+                entity.Property(x => x.ValorAdquisicion).HasPrecision(18, 2);
+                entity.Property(x => x.ValorResidual).HasPrecision(18, 2);
+                entity.Property(x => x.DepreciacionAcumulada).HasPrecision(18, 2);
+                entity.Property(x => x.ValorNetoLibros).HasPrecision(18, 2);
+
+                entity.HasOne(x => x.ClaseActivo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ClaseActivoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Almacen)
+                    .WithMany()
+                    .HasForeignKey(x => x.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<DepreciacionActivo>(entity =>
+            {
+                entity.Property(x => x.ValorLibrosAnterior).HasPrecision(18, 2);
+                entity.Property(x => x.CuotaDepreciacionMes).HasPrecision(18, 2);
+                entity.Property(x => x.DepreciacionAcumuladaNueva).HasPrecision(18, 2);
+                entity.Property(x => x.ValorLibrosNuevo).HasPrecision(18, 2);
+
+                entity.HasOne(x => x.ActivoFijo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActivoFijoId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<MovimientoActivoFijo>(entity =>
+            {
+                entity.HasOne(x => x.ActivoFijo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActivoFijoId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
         // =====================================================
