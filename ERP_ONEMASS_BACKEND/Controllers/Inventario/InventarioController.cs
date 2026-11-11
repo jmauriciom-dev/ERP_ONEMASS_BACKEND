@@ -19,7 +19,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         // =========================================================================
-        // 1. OBTENER EL KARDEX COMPLETO (Muestra todos los INGRESOS y SALIDAS)
+        // 1. OBTENER EL KARDEX VALORIZADO OFICIAL SUNAT (10 Columnas del Profesor)
         // GET: api/inventario/kardex
         // =========================================================================
         [HttpGet("kardex")]
@@ -27,28 +27,31 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         {
             await AsegurarDatosBaseAsync();
 
-            var registrosKardex = await _context.Set<Kardex>()
+            var registrosCronologicos = await _context.Set<Kardex>()
                 .Include(k => k.Producto)
                     .ThenInclude(p => p!.CategoriaProducto)
                 .Include(k => k.Producto)
                     .ThenInclude(p => p!.Lotes)
                 .Include(k => k.MovimientoInventario)
                     .ThenInclude(m => m!.Lote)
-                .OrderByDescending(k => k.FechaTransaccion)
-                .ThenByDescending(k => k.Id)
+                .OrderBy(k => k.FechaTransaccion)
+                .ThenBy(k => k.Id)
                 .ToListAsync();
 
-            var resultado = registrosKardex.Select(k =>
+            var saldosPreviosCant = new Dictionary<int, int>();
+            var saldosPreviosSoles = new Dictionary<int, decimal>();
+
+            var listaKardexValorizado = registrosCronologicos.Select(k =>
             {
                 var loteAsociado = k.MovimientoInventario?.Lote
                     ?? k.Producto?.Lotes?.Where(l => l.Activo).OrderBy(l => l.FechaVencimiento).FirstOrDefault();
 
                 var fechaVenc = loteAsociado?.FechaVencimiento ?? DateTime.Now.AddMonths(6);
-                var stock = k.SaldoFisico;
+                var stockFinal = k.SaldoFisico;
                 var stockMin = k.Producto?.StockMinimo ?? 20;
 
                 string estado = "Optimo";
-                if (stock <= stockMin)
+                if (stockFinal <= stockMin)
                     estado = "Quiebre Stock";
                 else if ((fechaVenc - DateTime.Now).TotalDays <= 7)
                     estado = "Próximo a Vencer";
@@ -59,26 +62,55 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                                 (k.MovimientoInventario?.TipoMovimiento != null &&
                                  k.MovimientoInventario.TipoMovimiento.ToUpper().Contains("SALIDA"));
 
+                int cantMov = esSalida ? k.CantidadSalida : k.CantidadEntrada;
+                decimal costoUnitMov = Math.Round(k.CostoUnitario > 0 ? k.CostoUnitario : (k.Producto?.PrecioVentaBase ?? 0m), 4);
+                decimal costoTotalMov = Math.Round(cantMov * costoUnitMov, 2);
+
+                int saldoIniCant = saldosPreviosCant.TryGetValue(k.ProductoId, out int cantAnt)
+                    ? cantAnt
+                    : (esSalida ? stockFinal + cantMov : Math.Max(0, stockFinal - cantMov));
+
+                decimal saldoFinalSoles = Math.Round(k.CostoTotal > 0 ? k.CostoTotal : (stockFinal * costoUnitMov), 2);
+                decimal saldoIniSoles = saldosPreviosSoles.TryGetValue(k.ProductoId, out decimal solesAnt)
+                    ? solesAnt
+                    : (esSalida ? saldoFinalSoles + costoTotalMov : Math.Max(0m, saldoFinalSoles - costoTotalMov));
+
+                saldosPreviosCant[k.ProductoId] = stockFinal;
+                saldosPreviosSoles[k.ProductoId] = saldoFinalSoles;
+
+                string docRef = !string.IsNullOrEmpty(k.MovimientoInventario?.DocumentoReferencia)
+                    ? k.MovimientoInventario.DocumentoReferencia
+                    : $"MOV-{k.Id:D4}";
+
                 return new
                 {
+                    id = k.Id,
                     fecha = k.FechaTransaccion.ToString("yyyy-MM-dd"),
-                    docRef = !string.IsNullOrEmpty(k.MovimientoInventario?.DocumentoReferencia)
-                        ? k.MovimientoInventario.DocumentoReferencia
-                        : $"MOV-{k.Id}",
+                    docRef = docRef,
                     tipo = esSalida ? "SALIDA" : "INGRESO",
+                    tipoMovimientoFormal = saldoIniCant == 0 && !esSalida ? "Saldo Inicial" : (esSalida ? "Salida" : "Ingreso por compra"),
                     sku = k.Producto?.SKU ?? "SIN-SKU",
                     descripcion = k.Producto?.Nombre ?? "Producto sin descripción",
-                    precio = Math.Round(k.CostoUnitario > 0 ? k.CostoUnitario : (k.Producto?.PrecioVentaBase ?? 0m), 2),
-                    costoTotal = Math.Round(k.CostoTotal, 2),
+                    saldoInicialCant = saldoIniCant,
+                    saldoInicialSoles = Math.Round(saldoIniSoles, 2),
+                    cantidadMovimiento = cantMov,
+                    costoUnitario = Math.Round(costoUnitMov, 4),
+                    costoTotalMovimiento = costoTotalMov,
+                    saldoFinalCant = stockFinal,
+                    saldoFinalSoles = saldoFinalSoles,
+                    precio = Math.Round(costoUnitMov, 2),
+                    costoTotal = saldoFinalSoles,
                     zona = condicion.ToUpper().Contains("FRIO") ? "frio" : "seco",
                     lote = loteAsociado?.CodigoLote ?? "S/L",
                     vencimiento = fechaVenc.ToString("yyyy-MM-dd"),
-                    stockActual = stock,
+                    stockActual = stockFinal,
                     estado = estado
                 };
-            });
+            })
+            .OrderByDescending(x => x.id)
+            .ToList();
 
-            return Ok(resultado);
+            return Ok(listaKardexValorizado);
         }
 
         // =========================================================================
