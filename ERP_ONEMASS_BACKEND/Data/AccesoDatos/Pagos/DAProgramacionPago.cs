@@ -1,20 +1,26 @@
 using System.Data;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
+using ERP_ONEMASS_BACKEND.Models.Configuracion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 {
     public class DAProgramacionPago
     {
         private readonly ApplicationDbContext _context;
+        private readonly PaymentsOptions _paymentsOptions;
 
-        public DAProgramacionPago(ApplicationDbContext context)
+        public DAProgramacionPago(
+            ApplicationDbContext context,
+            IOptions<PaymentsOptions> paymentsOptions)
         {
             _context = context;
+            _paymentsOptions = paymentsOptions.Value;
         }
 
         public async Task<List<ProgramacionPagoListaDto>> ListarAsync(
@@ -155,6 +161,239 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             );
         }
 
+        public async Task<List<AutorizacionPagoDto>?> ListarAutorizacionesAsync(
+            long id,
+            CancellationToken cancellationToken = default)
+        {
+            var existeProgramacion = await _context.ProgramacionPago
+                .AsNoTracking()
+                .AnyAsync(x => x.ProgramacionPagoId == id, cancellationToken);
+
+            if (!existeProgramacion)
+            {
+                return null;
+            }
+
+            return await _context.AutorizacionPago
+                .AsNoTracking()
+                .Where(x => x.ProgramacionPagoId == id)
+                .OrderBy(x => x.NivelAutorizacion)
+                .ThenBy(x => x.AutorizacionPagoId)
+                .Select(x => new AutorizacionPagoDto(
+                    x.AutorizacionPagoId,
+                    x.ProgramacionPagoId,
+                    x.UsuarioAutorizadorId,
+                    x.UsuarioAutorizador.Nombre +
+                        (x.UsuarioAutorizador.Apellidos == string.Empty
+                            ? string.Empty
+                            : " " + x.UsuarioAutorizador.Apellidos),
+                    x.NivelAutorizacion,
+                    x.Decision.ToString(),
+                    x.FechaDecision,
+                    x.Comentario,
+                    x.Habilitado
+                ))
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<EnviarAutorizacionProgramacionPagoDto> EnviarAAutorizacionAsync(
+            long id,
+            CancellationToken cancellationToken = default)
+        {
+            if (id <= 0)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "El identificador no es válido."
+                );
+            }
+
+            var usuarioAutorizadorId = _paymentsOptions.DefaultAuthorizerUserId;
+            var nivelAutorizacion = _paymentsOptions.DefaultAuthorizationLevel;
+
+            if (usuarioAutorizadorId <= 0 || nivelAutorizacion <= 0)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "La configuración del autorizador predeterminado no es válida."
+                );
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            return await strategy.ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+
+                await using var transaction = await _context.Database
+                    .BeginTransactionAsync(
+                        IsolationLevel.Serializable,
+                        cancellationToken
+                    );
+
+                try
+                {
+                    var programacion = await _context.ProgramacionPago
+                        .Include(x => x.Detalles)
+                            .ThenInclude(x => x.CuentaPorPagar)
+                        .Include(x => x.Detalles)
+                            .ThenInclude(x => x.CuotaCuentaPorPagar)
+                        .FirstOrDefaultAsync(
+                            x => x.ProgramacionPagoId == id,
+                            cancellationToken
+                        );
+
+                if (programacion is null)
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.NoEncontrado,
+                        "Programación de pago no encontrada."
+                    );
+                }
+
+                if (programacion.Estado == EstadoProgramacionPago.EnAutorizacion ||
+                    await _context.AutorizacionPago.AnyAsync(
+                        x => x.ProgramacionPagoId == id &&
+                             x.NivelAutorizacion == nivelAutorizacion &&
+                             x.Decision == DecisionAutorizacionPago.Pendiente,
+                        cancellationToken
+                    ))
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.Conflicto,
+                        "La programación ya fue enviada o tiene una autorización pendiente para este nivel."
+                    );
+                }
+
+                if (await _context.AutorizacionPago.AnyAsync(
+                    x => x.ProgramacionPagoId == id &&
+                         x.UsuarioAutorizadorId == usuarioAutorizadorId &&
+                         x.NivelAutorizacion == nivelAutorizacion,
+                    cancellationToken
+                ))
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.Conflicto,
+                        "Ya existe una autorización para este usuario y nivel en la programación."
+                    );
+                }
+
+                if (!programacion.Habilitado ||
+                    programacion.Estado != EstadoProgramacionPago.Borrador ||
+                    programacion.ImporteTotal <= 0 ||
+                    programacion.Detalles.Count == 0 ||
+                    programacion.Detalles.Any(x => !x.Habilitado))
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.DatosInvalidos,
+                        "La programación debe estar habilitada, en Borrador, tener importe positivo y detalles habilitados."
+                    );
+                }
+
+                var estadosElegibles = new[]
+                {
+                    EstadoCuentaPorPagar.Pendiente,
+                    EstadoCuentaPorPagar.ParcialmentePagada
+                };
+
+                foreach (var detalle in programacion.Detalles)
+                {
+                    if (detalle.CuentaPorPagar is null ||
+                        detalle.CuotaCuentaPorPagar is null)
+                    {
+                        throw new ProgramacionPagoException(
+                            TipoErrorProgramacionPago.NoEncontrado,
+                            "No se encontró la cuenta por pagar o la cuota de un detalle."
+                        );
+                    }
+
+                    var cuenta = detalle.CuentaPorPagar;
+                    var cuota = detalle.CuotaCuentaPorPagar;
+
+                    if (!cuenta.Habilitado || cuenta.Bloqueada ||
+                        !estadosElegibles.Contains(cuenta.Estado))
+                    {
+                        throw new ProgramacionPagoException(
+                            TipoErrorProgramacionPago.DatosInvalidos,
+                            $"La cuenta {cuenta.Codigo} debe estar habilitada, no bloqueada y Pendiente o ParcialmentePagada."
+                        );
+                    }
+
+                    if (cuota.SaldoCuota <= 0 ||
+                        detalle.ImporteProgramado <= 0 ||
+                        detalle.ImporteProgramado > cuota.SaldoCuota)
+                    {
+                        throw new ProgramacionPagoException(
+                            TipoErrorProgramacionPago.DatosInvalidos,
+                            $"El importe programado para la cuota {cuota.NumeroCuota} debe ser positivo y no superar su saldo."
+                        );
+                    }
+                }
+
+                var usuarioAutorizador = await _context.Usuario
+                    .FirstOrDefaultAsync(
+                        x => x.UsuarioId == usuarioAutorizadorId,
+                        cancellationToken
+                    );
+
+                if (usuarioAutorizador is null)
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.NoEncontrado,
+                        "El usuario autorizador configurado no existe."
+                    );
+                }
+
+                if (!usuarioAutorizador.Habilitado)
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.DatosInvalidos,
+                        "El usuario autorizador configurado no está habilitado."
+                    );
+                }
+
+                var autorizacion = new AutorizacionPago
+                {
+                    ProgramacionPagoId = id,
+                    UsuarioAutorizadorId = usuarioAutorizadorId,
+                    NivelAutorizacion = nivelAutorizacion,
+                    Decision = DecisionAutorizacionPago.Pendiente,
+                    FechaDecision = null,
+                    Comentario = null,
+                    Habilitado = true,
+                    FechaCreacion = DateTime.UtcNow
+                };
+
+                programacion.Estado = EstadoProgramacionPago.EnAutorizacion;
+                programacion.FechaModificacion = DateTime.UtcNow;
+                _context.AutorizacionPago.Add(autorizacion);
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return new EnviarAutorizacionProgramacionPagoDto(
+                    programacion.ProgramacionPagoId,
+                    programacion.Codigo,
+                    programacion.Estado.ToString(),
+                    autorizacion.AutorizacionPagoId,
+                    usuarioAutorizador.UsuarioId,
+                    string.Join(
+                        " ",
+                        new[] { usuarioAutorizador.Nombre, usuarioAutorizador.Apellidos }
+                            .Where(x => !string.IsNullOrWhiteSpace(x))
+                    ),
+                    autorizacion.NivelAutorizacion,
+                    autorizacion.Decision.ToString()
+                );
+                }
+                catch
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    throw;
+                }
+            });
+        }
+
         public async Task<ProgramacionPagoCreadaDto> CrearAsync(
             CrearProgramacionPagoDto solicitud,
             CancellationToken cancellationToken = default)
@@ -232,6 +471,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     var cuota = cuotas[detalle.CuotaCuentaPorPagarId];
                     var cuenta = cuota.CuentaPorPagar;
 
+                    if (cuota.CuentaPorPagarId != cuenta.CuentaPorPagarId)
+                    {
+                        throw new ProgramacionPagoException(
+                            TipoErrorProgramacionPago.DatosInvalidos,
+                            $"La cuota {cuota.NumeroCuota} no pertenece a la cuenta por pagar asociada."
+                        );
+                    }
+
                     if (!cuenta.Habilitado || cuenta.Bloqueada ||
                         !estadosElegibles.Contains(cuenta.Estado))
                     {
@@ -298,26 +545,47 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     FechaPropuestaPago = solicitud.FechaPropuestaPago,
                     MonedaCodigo = monedaCodigo,
                     ImporteTotal = solicitud.Detalles.Sum(x => x.ImporteProgramado),
-                    Estado = EstadoProgramacionPago.Borrador,
-                    Detalles = solicitud.Detalles.Select(x =>
-                    {
-                        var cuota = cuotas[x.CuotaCuentaPorPagarId];
-                        return new ProgramacionPagoDetalle
-                        {
-                            CuentaPorPagarId = cuota.CuentaPorPagarId,
-                            CuotaCuentaPorPagarId = cuota.CuotaCuentaPorPagarId,
-                            ImporteProgramado = x.ImporteProgramado,
-                            Prioridad = x.Prioridad,
-                            DescuentoProntoPago = x.DescuentoProntoPago
-                        };
-                    }).ToList()
+                    Estado = EstadoProgramacionPago.Borrador
                 };
 
                 _context.ProgramacionPago.Add(programacion);
                 await _context.SaveChangesAsync(cancellationToken);
 
                 programacion.Codigo = $"PRG-{DateTime.UtcNow.Year}-{programacion.ProgramacionPagoId:D6}";
+
+                var detalles = solicitud.Detalles.Select(solicitudDetalle =>
+                {
+                    var cuota = cuotas[solicitudDetalle.CuotaCuentaPorPagarId];
+                    return new ProgramacionPagoDetalle
+                    {
+                        ProgramacionPagoId = programacion.ProgramacionPagoId,
+                        CuentaPorPagarId = cuota.CuentaPorPagarId,
+                        CuotaCuentaPorPagarId = cuota.CuotaCuentaPorPagarId,
+                        ImporteProgramado = solicitudDetalle.ImporteProgramado,
+                        Prioridad = solicitudDetalle.Prioridad,
+                        DescuentoProntoPago = solicitudDetalle.DescuentoProntoPago,
+                        FechaCreacion = DateTime.UtcNow,
+                        Habilitado = true
+                    };
+                }).ToList();
+
+                _context.ProgramacionPagoDetalle.AddRange(detalles);
                 await _context.SaveChangesAsync(cancellationToken);
+
+                var cantidadDetallesPersistidos = await _context.ProgramacionPagoDetalle
+                    .AsNoTracking()
+                    .CountAsync(
+                        x => x.ProgramacionPagoId == programacion.ProgramacionPagoId,
+                        cancellationToken
+                    );
+
+                if (cantidadDetallesPersistidos != detalles.Count)
+                {
+                    throw new InvalidOperationException(
+                        "No se persistieron todos los detalles de la programación de pago."
+                    );
+                }
+
                 await transaction.CommitAsync(cancellationToken);
 
                 return new ProgramacionPagoCreadaDto(
@@ -328,7 +596,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     programacion.MonedaCodigo,
                     programacion.ImporteTotal,
                     programacion.Estado.ToString(),
-                    programacion.Detalles.Count
+                    cantidadDetallesPersistidos
                 );
             });
         }
