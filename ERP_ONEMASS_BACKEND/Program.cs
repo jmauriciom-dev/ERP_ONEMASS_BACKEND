@@ -27,8 +27,6 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 
 builder.Services.AddControllersWithViews();
 
-const string PoliticaCors = "FrontendOneMass";
-
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
 builder.Services.AddScoped<DAMoneda>();
