@@ -1,11 +1,12 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades;
 
-public class RecepcionDetalle
+public class RecepcionDetalle : EntidadAuditable
 {
     public long Id { get; set; }
 
@@ -20,34 +21,31 @@ public class RecepcionDetalle
     public int ProductoId { get; set; }
     public Producto Producto { get; set; } = null!;
 
+    /// <summary>Saldo pendiente de la OC al momento de recibir.</summary>
     [Column(TypeName = "decimal(18,3)")]
-    public decimal CantidadOC { get; set; } 
+    public decimal CantidadOC { get; set; }
 
     [Column(TypeName = "decimal(18,3)")]
-    public decimal CantidadGuia { get; set; } 
+    public decimal CantidadGuia { get; set; }
 
     [Column(TypeName = "decimal(18,3)")]
-    public decimal? CantidadContada { get; set; } 
+    public decimal? CantidadContada { get; set; }
 
     public EstadoConteo EstadoConteo { get; set; } = EstadoConteo.Pendiente;
 
     [Column(TypeName = "decimal(18,3)")]
-    public decimal? CantidadAceptada { get; set; } 
+    public decimal? CantidadAceptada { get; set; }
 
+    /// <summary>Mercadería dañada o devuelta.</summary>
     [Column(TypeName = "decimal(18,3)")]
-    public decimal? CantidadRechazada { get; set; } // Mercadería dañada / devuelta
+    public decimal? CantidadRechazada { get; set; }
 
-    [Column(TypeName = "decimal(18,4)")] 
+    /// <summary>Precio de la OC al recibir (manda la OC).</summary>
+    [Column(TypeName = "decimal(18,4)")]
     public decimal PrecioUnitarioOC { get; set; }
 
     [MaxLength(250)]
     public string? Observacion { get; set; }
 
-    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
-    public int CreadoPorUsuarioId { get; set; }
-    public DateTime? FechaModificacion { get; set; }
-    public int? ModificadoPorUsuarioId { get; set; }
-
-    [Timestamp]
-    public byte[] RowVersion { get; set; } = null!; // Evita colisiones si dos operarios cuentan la misma línea
+    public List<InspeccionLote> Inspecciones { get; set; } = new();
 }

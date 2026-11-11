@@ -12,17 +12,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         [Key]
         public long ComprobanteProveedorId { get; set; }
 
-        /* =========================
-           Proveedor
-           ========================= */
 
         public int ProveedorId { get; set; }
 
         public Proveedor Proveedor { get; set; } = null!;
 
-        /* =========================
-           Identificación tributaria
-           ========================= */
 
         [Required]
         [StringLength(10)]
@@ -39,23 +33,10 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         public string Numero { get; set; }
             = string.Empty;
 
-        /*
-         * Fecha que aparece en la factura,
-         * nota de crédito o nota de débito.
-         */
         public DateOnly FechaEmision { get; set; }
 
-        /*
-         * Momento en que el ERP recibió
-         * o registró el XML/PDF.
-         * Esta fecha la asigna el backend.
-         */
         public DateTime FechaRecepcionDocumento { get; set; }
             = DateTime.UtcNow;
-
-        /* =========================
-           Moneda e importes
-           ========================= */
 
         [Required]
         [StringLength(3)]

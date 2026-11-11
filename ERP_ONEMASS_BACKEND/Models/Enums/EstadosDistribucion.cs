@@ -1,4 +1,4 @@
-namespace ERP_ONEMASS_BACKEND.Models.Enumeraciones
+﻿namespace ERP_ONEMASS_BACKEND.Models.Enums
 {
     // Valores de texto que se guardan en las columnas Estado / Prioridad del módulo Distribución.
 

@@ -1,6 +1,6 @@
-using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
