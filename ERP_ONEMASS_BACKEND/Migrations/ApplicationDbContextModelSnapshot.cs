@@ -22,6 +22,181 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActividadRecepcion", b =>
+                {
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<string>("Modalidad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubprocesoCodigo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("SubprocesoNombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Codigo");
+
+                    b.HasIndex("Orden")
+                        .IsUnique();
+
+                    b.ToTable("ActividadRecepcion");
+
+                    b.HasData(
+                        new
+                        {
+                            Codigo = "PO.02.01.01",
+                            Modalidad = "Manual",
+                            Nombre = "Recibir transporte",
+                            Orden = 1,
+                            SubprocesoCodigo = "PO.02.01",
+                            SubprocesoNombre = "Recepción y validación documental"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.01.02",
+                            Modalidad = "Automatica",
+                            Nombre = "Verificar guía",
+                            Orden = 2,
+                            SubprocesoCodigo = "PO.02.01",
+                            SubprocesoNombre = "Recepción y validación documental"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.01.03",
+                            Modalidad = "Automatica",
+                            Nombre = "Cotejar documentos",
+                            Orden = 3,
+                            SubprocesoCodigo = "PO.02.01",
+                            SubprocesoNombre = "Recepción y validación documental"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.02.01",
+                            Modalidad = "Manual",
+                            Nombre = "Descargar mercadería",
+                            Orden = 4,
+                            SubprocesoCodigo = "PO.02.02",
+                            SubprocesoNombre = "Conteo y verificación física"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.02.02",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Contar unidades",
+                            Orden = 5,
+                            SubprocesoCodigo = "PO.02.02",
+                            SubprocesoNombre = "Conteo y verificación física"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.02.03",
+                            Modalidad = "Automatica",
+                            Nombre = "Contrastar conteo",
+                            Orden = 6,
+                            SubprocesoCodigo = "PO.02.02",
+                            SubprocesoNombre = "Conteo y verificación física"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.03.01",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Inspeccionar calidad",
+                            Orden = 7,
+                            SubprocesoCodigo = "PO.02.03",
+                            SubprocesoNombre = "Inspección de calidad y vencimiento"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.03.02",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Verificar vencimiento",
+                            Orden = 8,
+                            SubprocesoCodigo = "PO.02.03",
+                            SubprocesoNombre = "Inspección de calidad y vencimiento"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.03.03",
+                            Modalidad = "Automatica",
+                            Nombre = "Clasificar lote",
+                            Orden = 9,
+                            SubprocesoCodigo = "PO.02.03",
+                            SubprocesoNombre = "Inspección de calidad y vencimiento"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.04.01",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Recibir comprobante",
+                            Orden = 10,
+                            SubprocesoCodigo = "PO.02.04",
+                            SubprocesoNombre = "Validación del comprobante de pago"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.04.02",
+                            Modalidad = "Automatica",
+                            Nombre = "Cotejar comprobante",
+                            Orden = 11,
+                            SubprocesoCodigo = "PO.02.04",
+                            SubprocesoNombre = "Validación del comprobante de pago"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.04.03",
+                            Modalidad = "Automatica",
+                            Nombre = "Verificar facturación",
+                            Orden = 12,
+                            SubprocesoCodigo = "PO.02.04",
+                            SubprocesoNombre = "Validación del comprobante de pago"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.05.01",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Registrar discrepancias",
+                            Orden = 13,
+                            SubprocesoCodigo = "PO.02.05",
+                            SubprocesoNombre = "Registro y cierre de recepción"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.05.02",
+                            Modalidad = "Semiautomatica",
+                            Nombre = "Emitir orden de ingreso",
+                            Orden = 14,
+                            SubprocesoCodigo = "PO.02.05",
+                            SubprocesoNombre = "Registro y cierre de recepción"
+                        },
+                        new
+                        {
+                            Codigo = "PO.02.05.03",
+                            Modalidad = "Automatica",
+                            Nombre = "Notificar recepción",
+                            Orden = 15,
+                            SubprocesoCodigo = "PO.02.05",
+                            SubprocesoNombre = "Registro y cierre de recepción"
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ActivoFijo", b =>
                 {
                     b.Property<int>("Id")
@@ -380,6 +555,62 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("ActivoFijoId");
 
                     b.ToTable("MovimientoActivoFijo");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.BitacoraRecepcion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ActividadCodigo")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<string>("Detalle")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("DuracionSegundos")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaRegistro")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ReferenciaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReferenciaTipo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Resultado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActividadCodigo");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("RecepcionId", "FechaRegistro");
+
+                    b.ToTable("BitacoraRecepcion", t =>
+                        {
+                            t.HasCheckConstraint("CK_BitacoraRecepcion_Duracion", "[DuracionSegundos] IS NULL OR [DuracionSegundos] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
@@ -763,47 +994,6 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("SolicitudPedidoDetalle");
                 });
 
-            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Comprobante", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateOnly>("FechaEmision")
-                        .HasColumnType("date");
-
-                    b.Property<decimal?>("Importe")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<long>("RecepcionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("RefacturacionSolicitada")
-                        .HasColumnType("bit");
-
-                    b.Property<int>("Resultado")
-                        .HasColumnType("int");
-
-                    b.Property<string>("RucProveedor")
-                        .IsRequired()
-                        .HasMaxLength(11)
-                        .HasColumnType("nvarchar(11)");
-
-                    b.Property<string>("SerieNumero")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RecepcionId");
-
-                    b.ToTable("Comprobante");
-                });
-
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", b =>
                 {
                     b.Property<int>("CuentaContableId")
@@ -857,6 +1047,113 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsUnique();
 
                     b.ToTable("CuentaContable");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ControlComprobante", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("CantidadesCoincidenConConteo")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CantidadesCoincidenConGuia")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("ComprobanteProveedorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Diferencia")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("ExcedeOC")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaSolicitudRefacturacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("FechaValida")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("FechaValidacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("ImporteEsperado")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ImporteFacturado")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("RefacturacionSolicitada")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Resultado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("RucCoincide")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Secuencia")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SerieNumeroUnico")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ValidadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComprobanteProveedorId");
+
+                    b.HasIndex("ValidadoPorUsuarioId");
+
+                    b.HasIndex("RecepcionId", "Secuencia")
+                        .IsUnique();
+
+                    b.ToTable("ControlComprobante", t =>
+                        {
+                            t.HasCheckConstraint("CK_ControlComprobante_Importes", "[ImporteFacturado] >= 0 AND [ImporteEsperado] >= 0");
+
+                            t.HasCheckConstraint("CK_ControlComprobante_Observacion", "[Resultado] IN ('Pendiente', 'Conforme') OR [Observacion] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_ControlComprobante_Refacturacion", "[RefacturacionSolicitada] = 0 OR [FechaSolicitudRefacturacion] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_ControlComprobante_Secuencia", "[Secuencia] > 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Costos.CostoAdquisicion", b =>
@@ -1696,15 +1993,27 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("ValidacionDocumentaria");
                 });
 
-            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancias", b =>
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancia", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
+                        .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<int>("Cantidad")
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("ComentarioResolucion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
                     b.Property<string>("Detalle")
@@ -1712,27 +2021,80 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Etapa")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaResolucion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<long?>("InspeccionLoteId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int?>("ProductoId")
                         .HasColumnType("int");
+
+                    b.Property<long?>("RecepcionDetalleId")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("RecepcionId")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("Tipo")
+                    b.Property<int?>("ResueltaPorUsuarioId")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("InspeccionLoteId");
+
                     b.HasIndex("ProductoId");
 
-                    b.HasIndex("RecepcionId");
+                    b.HasIndex("RecepcionDetalleId");
 
-                    b.ToTable("Discrepancias");
+                    b.HasIndex("ResueltaPorUsuarioId");
+
+                    b.HasIndex("RecepcionId", "Estado");
+
+                    b.ToTable("Discrepancia", t =>
+                        {
+                            t.HasCheckConstraint("CK_Discrepancia_Cantidad", "[Cantidad] >= 0");
+
+                            t.HasCheckConstraint("CK_Discrepancia_Resolucion", "[Estado] NOT IN ('Resuelta', 'Cerrada') OR [FechaResolucion] IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion.EmpaquePedido", b =>
@@ -2255,41 +2617,112 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.InspeccionLote", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("CantidadDanada")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("CantidadLote")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("CodigoLote")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<int>("DiasParaVencer")
+                        .HasColumnType("int");
 
                     b.Property<bool>("EmpaqueIntegro")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("FechaFabricacion")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("FechaInspeccion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateOnly>("FechaVencimiento")
                         .HasColumnType("date");
 
-                    b.Property<string>("Lote")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("InspeccionadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MotivoResultado")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ObservacionCalidad")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("PrioridadFefo")
+                        .HasColumnType("int");
 
                     b.Property<long>("RecepcionDetalleId")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("Resultado")
-                        .HasColumnType("int");
+                    b.Property<string>("Resultado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<bool>("SinDanos")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("VidaUtilMinimaPct")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<decimal?>("VidaUtilPct")
-                        .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RecepcionDetalleId");
+                    b.HasIndex("FechaVencimiento");
 
-                    b.ToTable("InspeccionLote");
+                    b.HasIndex("InspeccionadoPorUsuarioId");
+
+                    b.HasIndex("LoteId");
+
+                    b.HasIndex("RecepcionDetalleId", "CodigoLote")
+                        .IsUnique();
+
+                    b.ToTable("InspeccionLote", t =>
+                        {
+                            t.HasCheckConstraint("CK_InspeccionLote_Cantidades", "[CantidadLote] > 0 AND [CantidadDanada] >= 0 AND [CantidadDanada] <= [CantidadLote]");
+
+                            t.HasCheckConstraint("CK_InspeccionLote_Fechas", "[FechaFabricacion] IS NULL OR [FechaVencimiento] >= [FechaFabricacion]");
+
+                            t.HasCheckConstraint("CK_InspeccionLote_VidaUtil", "[VidaUtilPct] IS NULL OR ([VidaUtilPct] >= 0 AND [VidaUtilPct] <= 100)");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Inventario.Kardex", b =>
@@ -4342,6 +4775,182 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("OrdenCompraDetalle");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngreso", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AlmacenId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AutorizadaPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AutorizadoPorNombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaAtencion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaAutorizacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaNotificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TotalAceptado")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AutorizadaPorUsuarioId");
+
+                    b.HasIndex("Numero")
+                        .IsUnique();
+
+                    b.HasIndex("RecepcionId")
+                        .IsUnique();
+
+                    b.HasIndex("AlmacenId", "Estado");
+
+                    b.ToTable("OrdenIngreso", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrdenIngreso_Total", "[TotalAceptado] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngresoDetalle", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("CantidadAceptada")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("CodigoLote")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("CostoUnitario")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NumeroLinea")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<long>("OrdenIngresoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("PrioridadFefo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("RecepcionDetalleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LoteId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("RecepcionDetalleId");
+
+                    b.HasIndex("OrdenIngresoId", "NumeroLinea")
+                        .IsUnique();
+
+                    b.ToTable("OrdenIngresoDetalle", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrdenIngresoDetalle_Cantidad", "[CantidadAceptada] > 0");
+
+                            t.HasCheckConstraint("CK_OrdenIngresoDetalle_Costo", "[CostoUnitario] >= 0");
+
+                            t.HasCheckConstraint("CK_OrdenIngresoDetalle_Linea", "[NumeroLinea] > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Pagos.AplicacionPago", b =>
                 {
                     b.Property<long>("AplicacionPagoId")
@@ -6053,14 +6662,18 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
-                    b.Property<int>("CreadoPorUsuarioId")
+                    b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
-                    b.Property<int>("Estado")
-                        .HasColumnType("int");
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
-                    b.Property<int>("EstadoGuia")
-                        .HasColumnType("int");
+                    b.Property<string>("EstadoGuia")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime?>("FechaCierre")
                         .HasColumnType("datetime2");
@@ -6082,6 +6695,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.Property<DateTime?>("FinDescarga")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime?>("InicioDescarga")
                         .HasColumnType("datetime2");
@@ -6144,12 +6760,31 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AlmacenId");
+
+                    b.HasIndex("CerradaPorUsuarioId");
+
                     b.HasIndex("Numero")
                         .IsUnique();
 
                     b.HasIndex("OrdenCompraId");
 
-                    b.ToTable("Recepcion");
+                    b.HasIndex("Estado", "FechaLlegada");
+
+                    b.HasIndex("ProveedorId", "SerieGuia", "NumeroGuia")
+                        .IsUnique()
+                        .HasFilter("[EstadoGuia] = 'Valida'");
+
+                    b.ToTable("Recepcion", t =>
+                        {
+                            t.HasCheckConstraint("CK_Recepcion_Bultos", "[Bultos] IS NULL OR [Bultos] > 0");
+
+                            t.HasCheckConstraint("CK_Recepcion_Cierre", "[Estado] IN ('EnProceso', 'Anulada') OR [FechaCierre] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Recepcion_Descarga", "[InicioDescarga] IS NULL OR [FinDescarga] IS NULL OR [FinDescarga] > [InicioDescarga]");
+
+                            t.HasCheckConstraint("CK_Recepcion_Temperatura", "[Temperatura] IS NULL OR ([Temperatura] >= -40 AND [Temperatura] <= 60)");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", b =>
@@ -6175,17 +6810,22 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<decimal?>("CantidadRechazada")
                         .HasColumnType("decimal(18,3)");
 
-                    b.Property<int>("CreadoPorUsuarioId")
+                    b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
-                    b.Property<int>("EstadoConteo")
-                        .HasColumnType("int");
+                    b.Property<string>("EstadoConteo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("FechaModificacion")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
 
                     b.Property<int?>("ModificadoPorUsuarioId")
                         .HasColumnType("int");
@@ -6221,9 +6861,110 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasIndex("ProductoId");
 
-                    b.HasIndex("RecepcionId");
+                    b.HasIndex("RecepcionId", "NumeroLinea")
+                        .IsUnique();
 
-                    b.ToTable("RecepcionDetalle");
+                    b.ToTable("RecepcionDetalle", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecepcionDetalle_Cantidades", "[CantidadOC] >= 0 AND [CantidadGuia] >= 0 AND ([CantidadContada] IS NULL OR [CantidadContada] >= 0) AND ([CantidadAceptada] IS NULL OR [CantidadAceptada] >= 0) AND ([CantidadRechazada] IS NULL OR [CantidadRechazada] >= 0) AND [PrecioUnitarioOC] >= 0");
+
+                            t.HasCheckConstraint("CK_RecepcionDetalle_Linea", "[NumeroLinea] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionEvidencia", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("CapturadaPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CodigoActividad")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<long?>("DiscrepanciaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("FechaCaptura")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("HashSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NombreArchivo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long?>("RecepcionDetalleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RecepcionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<long>("TamanoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("TipoContenido")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UrlArchivo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapturadaPorUsuarioId");
+
+                    b.HasIndex("DiscrepanciaId");
+
+                    b.HasIndex("RecepcionDetalleId");
+
+                    b.HasIndex("RecepcionId", "CodigoActividad");
+
+                    b.ToTable("RecepcionEvidencia", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecepcionEvidencia_Tamano", "[TamanoBytes] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", b =>
@@ -6307,64 +7048,6 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("Usuario");
                 });
 
-            modelBuilder.Entity("OrdenIngreso", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("AlmacenDestino")
-                        .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("nvarchar(60)");
-
-                    b.Property<string>("AutorizadoPor")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<DateTime>("Fecha")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Numero")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<long>("RecepcionId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Numero")
-                        .IsUnique();
-
-                    b.HasIndex("RecepcionId")
-                        .IsUnique();
-
-                    b.ToTable("OrdenIngreso");
-                });
-
-            modelBuilder.Entity("RecepcionEvidencia", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("RecepcionId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RecepcionId");
-
-                    b.ToTable("RecepcionEvidencia");
-                });
-
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ActivoFijo", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
@@ -6411,6 +7094,32 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("ActivoFijo");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.BitacoraRecepcion", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.ActividadRecepcion", "Actividad")
+                        .WithMany()
+                        .HasForeignKey("ActividadCodigo")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany("Bitacora")
+                        .HasForeignKey("RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Actividad");
+
+                    b.Navigation("Recepcion");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
@@ -6553,15 +7262,30 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("SolicitudPedido");
                 });
 
-            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Comprobante", b =>
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ControlComprobante", b =>
                 {
-                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.ComprobanteProveedor", "ComprobanteProveedor")
                         .WithMany()
+                        .HasForeignKey("ComprobanteProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany("ControlesComprobante")
                         .HasForeignKey("RecepcionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "ValidadoPor")
+                        .WithMany()
+                        .HasForeignKey("ValidadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ComprobanteProveedor");
+
                     b.Navigation("Recepcion");
+
+                    b.Navigation("ValidadoPor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Costos.CostoAdquisicionDetalle", b =>
@@ -6733,21 +7457,43 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("ComprobanteProveedor");
                 });
 
-            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancias", b =>
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancia", b =>
                 {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.InspeccionLote", "InspeccionLote")
+                        .WithMany()
+                        .HasForeignKey("InspeccionLoteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
                         .WithMany()
-                        .HasForeignKey("ProductoId");
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany()
+                        .HasForeignKey("RecepcionDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
-                        .WithMany()
+                        .WithMany("Discrepancias")
                         .HasForeignKey("RecepcionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "ResueltaPor")
+                        .WithMany()
+                        .HasForeignKey("ResueltaPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("InspeccionLote");
+
                     b.Navigation("Producto");
 
                     b.Navigation("Recepcion");
+
+                    b.Navigation("RecepcionDetalle");
+
+                    b.Navigation("ResueltaPor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion.EmpaquePedido", b =>
@@ -6928,11 +7674,25 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.InspeccionLote", b =>
                 {
-                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "InspeccionadoPor")
                         .WithMany()
+                        .HasForeignKey("InspeccionadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Lote", "Lote")
+                        .WithMany()
+                        .HasForeignKey("LoteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany("Inspecciones")
                         .HasForeignKey("RecepcionDetalleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("InspeccionadoPor");
+
+                    b.Navigation("Lote");
 
                     b.Navigation("RecepcionDetalle");
                 });
@@ -7252,6 +8012,66 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("OrdenCompra");
 
                     b.Navigation("Producto");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngreso", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "AutorizadaPor")
+                        .WithMany()
+                        .HasForeignKey("AutorizadaPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithOne("OrdenIngreso")
+                        .HasForeignKey("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngreso", "RecepcionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Almacen");
+
+                    b.Navigation("AutorizadaPor");
+
+                    b.Navigation("Recepcion");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngresoDetalle", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Lote", "Lote")
+                        .WithMany()
+                        .HasForeignKey("LoteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngreso", "OrdenIngreso")
+                        .WithMany("Detalles")
+                        .HasForeignKey("OrdenIngresoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany()
+                        .HasForeignKey("RecepcionDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lote");
+
+                    b.Navigation("OrdenIngreso");
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("RecepcionDetalle");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Pagos.AplicacionPago", b =>
@@ -7842,13 +8662,33 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", b =>
                 {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
+                        .WithMany()
+                        .HasForeignKey("AlmacenId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CerradaPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompra", "OrdenCompra")
                         .WithMany()
                         .HasForeignKey("OrdenCompraId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Almacen");
+
                     b.Navigation("OrdenCompra");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", b =>
@@ -7862,7 +8702,7 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
                         .WithMany()
                         .HasForeignKey("ProductoId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
@@ -7878,26 +8718,36 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Recepcion");
                 });
 
-            modelBuilder.Entity("OrdenIngreso", b =>
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionEvidencia", b =>
                 {
-                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
-                        .WithOne("OrdenIngreso")
-                        .HasForeignKey("OrdenIngreso", "RecepcionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Recepcion");
-                });
-
-            modelBuilder.Entity("RecepcionEvidencia", b =>
-                {
-                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "CapturadaPor")
                         .WithMany()
+                        .HasForeignKey("CapturadaPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Discrepancia", "Discrepancia")
+                        .WithMany()
+                        .HasForeignKey("DiscrepanciaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", "RecepcionDetalle")
+                        .WithMany()
+                        .HasForeignKey("RecepcionDetalleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", "Recepcion")
+                        .WithMany("Evidencias")
                         .HasForeignKey("RecepcionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("CapturadaPor");
+
+                    b.Navigation("Discrepancia");
+
                     b.Navigation("Recepcion");
+
+                    b.Navigation("RecepcionDetalle");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
@@ -8005,6 +8855,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Detalles");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenIngreso", b =>
+                {
+                    b.Navigation("Detalles");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Pagos.OrdenPago", b =>
                 {
                     b.Navigation("Respuestas");
@@ -8057,9 +8912,22 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion", b =>
                 {
+                    b.Navigation("Bitacora");
+
+                    b.Navigation("ControlesComprobante");
+
                     b.Navigation("Detalles");
 
+                    b.Navigation("Discrepancias");
+
+                    b.Navigation("Evidencias");
+
                     b.Navigation("OrdenIngreso");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", b =>
+                {
+                    b.Navigation("Inspecciones");
                 });
 #pragma warning restore 612, 618
         }
