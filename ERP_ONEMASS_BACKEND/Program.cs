@@ -3,6 +3,8 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+using ERP_ONEMASS_BACKEND.Servicios;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,7 +15,6 @@ var conexionBaseDatos =
     );
 
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
-// Add services to the container.
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
 
@@ -35,7 +36,13 @@ builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
 builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DAOrdenCompra>();
-
+builder.Services.AddScoped<DARecepcion>();
+builder.Services.AddScoped<ISunatService, SunatSimulado>();
+builder.Services.AddScoped<DARecepcionDocumental>();
+builder.Services.AddScoped<DAConteoRecepcion>();
+builder.Services.AddScoped<DAInspeccionCalidad>();
+builder.Services.AddScoped<DAComprobanteRecepcion>();
+builder.Services.AddScoped<DACierreRecepcion>();
 
 
 builder.Services.AddCors(options =>
@@ -54,8 +61,6 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-////PRrrrrrrrrrrrrrrrr
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");

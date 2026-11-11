@@ -2,10 +2,11 @@ using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
-using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
-using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
+using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -45,6 +46,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
         public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!;
         public DbSet<ControlComprobante> ControlComprobante { get; set; } = null!;
+        public DbSet<ActividadRecepcion> ActividadRecepcion { get; set; } = null!;
+        public DbSet<BitacoraRecepcion> BitacoraRecepcion { get; set; } = null!;
 
         // --- MÓDULO PO.03: INVENTARIO Y PRODUCTOS (Responsable: Deisler) ---
         public DbSet<CategoriaProducto> CategoriaProducto { get; set; }
@@ -523,6 +526,79 @@ namespace ERP_ONEMASS_BACKEND.Data
 
                 entity.ToTable(t =>
                     t.HasCheckConstraint("CK_RecepcionEvidencia_Tamano", "[TamanoBytes] >= 0"));
+            });
+            // Catálogo de actividades de PO.02 (15 filas fijas)
+            modelBuilder.Entity<ActividadRecepcion>(entity =>
+            {
+                entity.HasKey(x => x.Codigo);
+                entity.Property(x => x.Codigo).HasMaxLength(12).IsUnicode(false);
+                entity.Property(x => x.Modalidad).HasConversion<string>().HasMaxLength(20);
+                entity.HasIndex(x => x.Orden).IsUnique();
+
+                static ActividadRecepcion A(
+                    string codigo, string nombre, string subCodigo, string subNombre,
+                    ModalidadActividad modalidad, int orden) => new()
+                    {
+                        Codigo = codigo,
+                        Nombre = nombre,
+                        SubprocesoCodigo = subCodigo,
+                        SubprocesoNombre = subNombre,
+                        Modalidad = modalidad,
+                        Orden = orden
+                    };
+
+                const string s1 = "Recepción y validación documental";
+                const string s2 = "Conteo y verificación física";
+                const string s3 = "Inspección de calidad y vencimiento";
+                const string s4 = "Validación del comprobante de pago";
+                const string s5 = "Registro y cierre de recepción";
+
+                entity.HasData(
+                    A("PO.02.01.01", "Recibir transporte", "PO.02.01", s1, ModalidadActividad.Manual, 1),
+                    A("PO.02.01.02", "Verificar guía", "PO.02.01", s1, ModalidadActividad.Automatica, 2),
+                    A("PO.02.01.03", "Cotejar documentos", "PO.02.01", s1, ModalidadActividad.Automatica, 3),
+                    A("PO.02.02.01", "Descargar mercadería", "PO.02.02", s2, ModalidadActividad.Manual, 4),
+                    A("PO.02.02.02", "Contar unidades", "PO.02.02", s2, ModalidadActividad.Semiautomatica, 5),
+                    A("PO.02.02.03", "Contrastar conteo", "PO.02.02", s2, ModalidadActividad.Automatica, 6),
+                    A("PO.02.03.01", "Inspeccionar calidad", "PO.02.03", s3, ModalidadActividad.Semiautomatica, 7),
+                    A("PO.02.03.02", "Verificar vencimiento", "PO.02.03", s3, ModalidadActividad.Semiautomatica, 8),
+                    A("PO.02.03.03", "Clasificar lote", "PO.02.03", s3, ModalidadActividad.Automatica, 9),
+                    A("PO.02.04.01", "Recibir comprobante", "PO.02.04", s4, ModalidadActividad.Semiautomatica, 10),
+                    A("PO.02.04.02", "Cotejar comprobante", "PO.02.04", s4, ModalidadActividad.Automatica, 11),
+                    A("PO.02.04.03", "Verificar facturación", "PO.02.04", s4, ModalidadActividad.Automatica, 12),
+                    A("PO.02.05.01", "Registrar discrepancias", "PO.02.05", s5, ModalidadActividad.Semiautomatica, 13),
+                    A("PO.02.05.02", "Emitir orden de ingreso", "PO.02.05", s5, ModalidadActividad.Semiautomatica, 14),
+                    A("PO.02.05.03", "Notificar recepción", "PO.02.05", s5, ModalidadActividad.Automatica, 15));
+            });
+
+            // Recepcion -> BitacoraRecepcion
+            modelBuilder.Entity<BitacoraRecepcion>(entity =>
+            {
+                entity.Property(x => x.ActividadCodigo).HasMaxLength(12).IsUnicode(false);
+                entity.Property(x => x.Resultado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.FechaRegistro });
+                entity.HasIndex(x => x.ActividadCodigo);
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany(r => r.Bitacora)
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Actividad)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActividadCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Usuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint(
+                        "CK_BitacoraRecepcion_Duracion",
+                        "[DuracionSegundos] IS NULL OR [DuracionSegundos] >= 0"));
             });
             // OrdenCompra -> OrdenCompra
 
