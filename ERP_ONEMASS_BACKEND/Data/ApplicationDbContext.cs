@@ -11,6 +11,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using ERP_ONEMASS_BACKEND.Data.Configuraciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Planeamiento;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -62,6 +63,16 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Cotizacion> Cotizacion { get; set; } = null!;
         public DbSet<CotizacionDetalle> CotizacionDetalle { get; set; } = null!;
 
+        // Distribución (PO.01 - Etapa 5)
+        public DbSet<PedidoReposicion> PedidoReposicion { get; set; } = null!;
+        public DbSet<PedidoReposicionDetalle> PedidoReposicionDetalle { get; set; } = null!;
+        public DbSet<HojaPicking> HojaPicking { get; set; } = null!;
+        public DbSet<HojaPickingDetalle> HojaPickingDetalle { get; set; } = null!;
+        public DbSet<EmpaquePedido> EmpaquePedido { get; set; } = null!;
+        public DbSet<GuiaRemision> GuiaRemision { get; set; } = null!;
+        public DbSet<GuiaRemisionDetalle> GuiaRemisionDetalle { get; set; } = null!;
+        public DbSet<RecepcionTienda> RecepcionTienda { get; set; } = null!;
+        public DbSet<RecepcionTiendaDetalle> RecepcionTiendaDetalle { get; set; } = null!;
         // =====================================================
         // CUENTAS POR PAGAR
         // =====================================================
@@ -173,6 +184,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCostos(modelBuilder);
             ConfigurarActivosFijos(modelBuilder);
             ConfigurarLogistica(modelBuilder);
+            ConfigurarDistribucion(modelBuilder);
             PlaneamientoConfiguracion.Configurar(modelBuilder);
         }
 
@@ -1498,6 +1510,83 @@ namespace ERP_ONEMASS_BACKEND.Data
                 .WithMany()
                 .HasForeignKey(x => x.IdRegistroTemperatura)
                 .OnDelete(DeleteBehavior.Restrict);
+        }
+
+        private void ConfigurarDistribucion(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<PedidoReposicion>(e =>
+            {
+                e.HasOne(x => x.AlmacenOrigen).WithMany()
+                    .HasForeignKey(x => x.AlmacenOrigenId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.AlmacenDestino).WithMany()
+                    .HasForeignKey(x => x.AlmacenDestinoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.ProgramacionTransporte).WithMany()
+                    .HasForeignKey(x => x.ProgramacionTransporteId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Detalles).WithOne(d => d.PedidoReposicion)
+                    .HasForeignKey(d => d.PedidoReposicionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<PedidoReposicionDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<HojaPicking>(e =>
+            {
+                e.HasOne(h => h.PedidoReposicion).WithMany()
+                    .HasForeignKey(h => h.PedidoReposicionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(h => h.Detalles).WithOne(d => d.HojaPicking)
+                    .HasForeignKey(d => d.HojaPickingId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<HojaPickingDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(d => d.UbicacionAnaquel).WithMany()
+                    .HasForeignKey(d => d.UbicacionAnaquelId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<EmpaquePedido>(e =>
+            {
+                e.HasOne(x => x.PedidoReposicion).WithMany()
+                    .HasForeignKey(x => x.PedidoReposicionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<GuiaRemision>(e =>
+            {
+                e.HasOne(g => g.PedidoReposicion).WithMany()
+                    .HasForeignKey(g => g.PedidoReposicionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(g => g.Vehiculo).WithMany()
+                    .HasForeignKey(g => g.VehiculoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(g => g.Conductor).WithMany()
+                    .HasForeignKey(g => g.ConductorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(g => g.Detalles).WithOne(d => d.GuiaRemision)
+                    .HasForeignKey(d => d.GuiaRemisionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<GuiaRemisionDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<RecepcionTienda>(e =>
+            {
+                e.HasOne(r => r.PedidoReposicion).WithMany()
+                    .HasForeignKey(r => r.PedidoReposicionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(r => r.GuiaRemision).WithMany()
+                    .HasForeignKey(r => r.GuiaRemisionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(r => r.Detalles).WithOne(d => d.RecepcionTienda)
+                    .HasForeignKey(d => d.RecepcionTiendaId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<RecepcionTiendaDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
         }
     }
 }
