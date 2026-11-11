@@ -830,5 +830,195 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 observaciones
             });
         }
+
+        [HttpGet("{id:long}/validacion")]
+        public async Task<IActionResult> ObtenerValidacion(
+    long id,
+    CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "El identificador del comprobante no es válido."
+                });
+            }
+
+            var comprobante =
+                await _context.ComprobanteProveedor
+                    .AsNoTracking()
+                    .Include(x => x.Detalles)
+                    .FirstOrDefaultAsync(
+                        x => x.ComprobanteProveedorId == id,
+                        cancellationToken
+                    );
+
+            if (comprobante is null)
+            {
+                return NotFound(new
+                {
+                    mensaje =
+                        "El comprobante del proveedor no existe."
+                });
+            }
+
+            var validacion =
+                await _context.ValidacionDocumentaria
+                    .AsNoTracking()
+                    .OrderByDescending(x => x.FechaValidacion)
+                    .FirstOrDefaultAsync(
+                        x => x.ComprobanteProveedorId == id,
+                        cancellationToken
+                    );
+
+            if (validacion is null)
+            {
+                return NotFound(new
+                {
+                    mensaje =
+                        "El comprobante todavía no tiene validación."
+                });
+            }
+
+            var ordenCompra =
+                await _context.OrdenCompra
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.Id == comprobante.OrdenCompraId,
+                        cancellationToken
+                    );
+
+            var recepcion =
+                await _context.Recepcion
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.Id == comprobante.RecepcionId,
+                        cancellationToken
+                    );
+
+            var lineas = new List<object>();
+
+            foreach (var detalleFactura in comprobante.Detalles)
+            {
+                var detalleOrden =
+                    detalleFactura.OrdenCompraDetalleId.HasValue
+                        ? await _context.OrdenCompraDetalle
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(
+                                x =>
+                                    x.Id ==
+                                    detalleFactura
+                                        .OrdenCompraDetalleId.Value,
+                                cancellationToken
+                            )
+                        : null;
+
+                lineas.Add(new
+                {
+                    detalleFactura.NumeroLinea,
+                    detalleFactura.ProductoId,
+                    detalleFactura.CodigoProductoProveedor,
+                    detalleFactura.Descripcion,
+
+                    cantidadOrdenada =
+                        detalleOrden?.CantidadOrdenada,
+
+                    cantidadRecibida =
+                        detalleOrden?.CantidadRecibida,
+
+                    cantidadFacturada =
+                        detalleFactura.Cantidad,
+
+                    precioOrden =
+                        detalleOrden?.PrecioUnitario,
+
+                    precioFactura =
+                        detalleFactura.PrecioUnitario,
+
+                    subtotalFactura =
+                        detalleFactura.Subtotal,
+
+                    impuestoFactura =
+                        detalleFactura.ImporteImpuesto,
+
+                    totalFactura =
+                        detalleFactura.ImporteTotal,
+
+                    productoCoincide =
+                        detalleOrden?.ProductoId ==
+                        detalleFactura.ProductoId,
+
+                    cantidadCoincide =
+                        detalleOrden is not null &&
+                        Math.Round(
+                            detalleOrden.CantidadRecibida,
+                            4
+                        ) ==
+                        Math.Round(
+                            detalleFactura.Cantidad,
+                            4
+                        ),
+
+                    precioCoincide =
+                        detalleOrden is not null &&
+                        Math.Round(
+                            detalleOrden.PrecioUnitario,
+                            6
+                        ) ==
+                        Math.Round(
+                            detalleFactura.PrecioUnitario,
+                            6
+                        )
+                });
+            }
+
+            return Ok(new
+            {
+                validacion.ValidacionDocumentariaId,
+                validacion.ComprobanteProveedorId,
+                validacion.ResultadoCodigo,
+                validacion.FechaValidacion,
+                validacion.ExpedienteCompleto,
+                validacion.ProveedorValido,
+                validacion.ComprobanteValido,
+                validacion.ComprobanteDuplicado,
+                validacion.DocumentosCoincidentes,
+                validacion.ObservacionGeneral,
+
+                factura = new
+                {
+                    comprobante.Serie,
+                    comprobante.Numero,
+                    comprobante.ProveedorId,
+                    comprobante.MonedaCodigo,
+                    comprobante.Subtotal,
+                    comprobante.Impuesto,
+                    comprobante.ImporteTotal
+                },
+
+                ordenCompra = ordenCompra is null
+                    ? null
+                    : new
+                    {
+                        ordenCompra.Id,
+                        ordenCompra.Numero,
+                        ordenCompra.ProveedorId,
+                        ordenCompra.MonedaCodigo
+                    },
+
+                recepcion = recepcion is null
+                    ? null
+                    : new
+                    {
+                        recepcion.Id,
+                        recepcion.Numero,
+                        recepcion.ProveedorId,
+                        recepcion.OrdenCompraId
+                    },
+
+                lineas
+            });
+        }
     }
 }
