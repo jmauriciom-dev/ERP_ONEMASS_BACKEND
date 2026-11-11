@@ -1,0 +1,210 @@
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
+using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+public class DARecepcion
+{
+    private readonly ApplicationDbContext _db;
+
+    public DARecepcion(ApplicationDbContext db)
+    {
+        _db = db;
+    }
+    public async Task<List<RecepcionDto>> ListarAsync(string? estado)
+    {
+        var consulta = _db.Recepcion
+            .AsNoTracking()
+            .Where(r => r.Habilitado);
+
+        if (!string.IsNullOrWhiteSpace(estado))
+        {
+            if (!Enum.TryParse<EstadoRecepcion>(estado.Trim(), true, out var e))
+                throw new InvalidOperationException($"El estado '{estado}' no es válido.");
+
+            consulta = consulta.Where(r => r.Estado == e);
+        }
+
+        var filas = await consulta
+            .OrderByDescending(r => r.Id)
+            .Select(r => new
+            {
+                r.Id,
+                r.Numero,
+                NumeroOC = r.OrdenCompra.Numero,
+                Proveedor = r.Proveedor.RazonSocial,
+                RucProveedor = r.Proveedor.Ruc,
+                r.Placa,
+                r.Transportista,
+                r.ConductorNombre,
+                r.FechaLlegada,
+                r.SerieGuia,
+                r.NumeroGuia,
+                r.EstadoGuia,
+                r.Estado,
+                EstadoOC = r.OrdenCompra.Estado
+            })
+            .ToListAsync();
+
+        return filas.Select(f => new RecepcionDto
+        {
+            Id = f.Id,
+            Numero = f.Numero,
+            NumeroOC = f.NumeroOC,
+            Proveedor = f.Proveedor,
+            RucProveedor = f.RucProveedor,
+            Placa = f.Placa,
+            Transportista = f.Transportista,
+            ConductorNombre = f.ConductorNombre,
+            FechaLlegada = f.FechaLlegada,
+            Guia = ArmarGuia(f.SerieGuia, f.NumeroGuia),
+            EstadoGuia = f.EstadoGuia.ToString(),
+            Estado = f.Estado.ToString(),
+            EstadoOC = f.EstadoOC
+        }).ToList();
+    }
+
+    public async Task<RecepcionDto?> ObtenerAsync(long id)
+    {
+        var f = await _db.Recepcion
+            .AsNoTracking()
+            .Where(r => r.Id == id && r.Habilitado)
+            .Select(r => new
+            {
+                r.Id,
+                r.Numero,
+                NumeroOC = r.OrdenCompra.Numero,
+                Proveedor = r.Proveedor.RazonSocial,
+                RucProveedor = r.Proveedor.Ruc,
+                r.Placa,
+                r.Transportista,
+                r.ConductorNombre,
+                r.FechaLlegada,
+                r.SerieGuia,
+                r.NumeroGuia,
+                r.EstadoGuia,
+                r.Estado,
+                EstadoOC = r.OrdenCompra.Estado,
+                Items = r.OrdenCompra.Detalles
+                    .Where(d => d.CantidadOrdenada > d.CantidadRecibida)
+                    .OrderBy(d => d.NumeroLinea)
+                    .Select(d => new RecepcionDto.ItemDto
+                    {
+                        Sku = d.Producto.SKU,
+                        Producto = d.Producto.Nombre,
+                        Unidad = d.Producto.UnidadMedida.Abreviatura,
+                        PermiteDecimales = d.Producto.UnidadMedida.PermiteDecimales,
+                        CantidadOrdenada = d.CantidadOrdenada,
+                        CantidadOC = d.CantidadOrdenada - d.CantidadRecibida
+                    })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        if (f is null)
+            return null;
+
+        return new RecepcionDto
+        {
+            Id = f.Id,
+            Numero = f.Numero,
+            NumeroOC = f.NumeroOC,
+            Proveedor = f.Proveedor,
+            RucProveedor = f.RucProveedor,
+            Placa = f.Placa,
+            Transportista = f.Transportista,
+            ConductorNombre = f.ConductorNombre,
+            FechaLlegada = f.FechaLlegada,
+            Guia = ArmarGuia(f.SerieGuia, f.NumeroGuia),
+            EstadoGuia = f.EstadoGuia.ToString(),
+            Estado = f.Estado.ToString(),
+            EstadoOC = f.EstadoOC,
+            Items = f.Items
+        };
+    }
+
+    public async Task<Recepcion> CargarAsync(long id, bool incluirDetalles = false)
+    {
+        var consulta = _db.Recepcion.Where(r => r.Id == id && r.Habilitado);
+
+        if (incluirDetalles)
+            consulta = consulta.Include(r => r.Detalles);
+
+        return await consulta.FirstOrDefaultAsync()
+            ?? throw new InvalidOperationException("Recepción no encontrada.");
+    }
+    public static void ExigirEnProceso(Recepcion recepcion)
+    {
+        if (recepcion.Estado != EstadoRecepcion.EnProceso)
+            throw new InvalidOperationException(
+                $"La recepción {recepcion.Numero} está {recepcion.Estado} y no admite más cambios.");
+    }
+    public static void ExigirGuiaValida(Recepcion recepcion)
+    {
+        if (recepcion.EstadoGuia != EstadoGuia.Valida)
+            throw new InvalidOperationException(
+                "No se puede continuar: la guía de remisión electrónica aún no es válida.");
+    }
+    public void RegistrarBitacora(
+        Recepcion recepcion,
+        string actividadCodigo,
+        ResultadoActividad resultado,
+        string? detalle = null,
+        int? usuarioId = null,
+        int? duracionSegundos = null,
+        string? referenciaTipo = null,
+        long? referenciaId = null)
+    {
+        recepcion.Bitacora.Add(new BitacoraRecepcion
+        {
+            ActividadCodigo = actividadCodigo,
+            FechaRegistro = DateTime.UtcNow,
+            UsuarioId = usuarioId,
+            Resultado = resultado,
+            Detalle = Recortar(detalle, 300),
+            DuracionSegundos = duracionSegundos,
+            ReferenciaTipo = referenciaTipo,
+            ReferenciaId = referenciaId
+        });
+    }
+
+    public async Task<T> EjecutarEnTransaccionAsync<T>(Func<Task<T>> accion)
+    {
+        await using var transaccion = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            var resultado = await accion();
+            await transaccion.CommitAsync();
+            return resultado;
+        }
+        catch
+        {
+            await transaccion.RollbackAsync();
+            throw;
+        }
+    }
+    /// <summary>Líneas de la recepción con producto y unidad; opcionalmente con inspecciones y línea de la OC.</summary>
+    public async Task<List<RecepcionDetalle>> CargarDetallesAsync(
+        long recepcionId, bool conInspecciones = false, bool conLineaOC = false)
+    {
+        IQueryable<RecepcionDetalle> consulta = _db.RecepcionDetalle
+            .Include(d => d.Producto).ThenInclude(p => p.UnidadMedida)
+            .Where(d => d.RecepcionId == recepcionId && d.Habilitado);
+
+        if (conInspecciones)
+            consulta = consulta.Include(d => d.Inspecciones);
+
+        if (conLineaOC)
+            consulta = consulta.Include(d => d.OrdenCompraDetalle);
+
+        return await consulta.OrderBy(d => d.NumeroLinea).ToListAsync();
+    }
+    // ---------- Utilitarios ----------
+
+    private static string ArmarGuia(string serie, string numero)
+        => string.IsNullOrEmpty(serie) ? "" : $"{serie}-{numero}";
+
+    private static string? Recortar(string? texto, int max)
+        => texto is null || texto.Length <= max ? texto : texto[..max];
+}

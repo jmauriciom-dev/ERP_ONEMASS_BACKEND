@@ -10,7 +10,6 @@ public class Recepcion : EntidadAuditable
 {
     public long Id { get; set; }
 
-    /// <summary>Correlativo legible: REC-2026-000001.</summary>
     [Required, MaxLength(20)]
     public string Numero { get; set; } = string.Empty;
 
@@ -78,4 +77,5 @@ public class Recepcion : EntidadAuditable
     public List<Discrepancia> Discrepancias { get; set; } = new();
     public OrdenIngreso? OrdenIngreso { get; set; }
     public List<ControlComprobante> ControlesComprobante { get; set; } = new();
+    public List<BitacoraRecepcion> Bitacora { get; set; } = new();
 }
