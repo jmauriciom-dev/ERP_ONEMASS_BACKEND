@@ -8,7 +8,9 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 var conexionBaseDatos =
-    builder.Configuration.GetConnectionString("DefaultConnection")
+    builder.Configuration.GetConnectionString(
+        "DefaultConnection"
+    )
     ?? throw new InvalidOperationException(
         "No se encontró ConnectionStrings:DefaultConnection."
     );
@@ -16,9 +18,7 @@ var conexionBaseDatos =
 builder.Services.AddDbContext<ApplicationDbContext>(
     options =>
         options.UseSqlServer(
-            builder.Configuration.GetConnectionString(
-                "DefaultConnection"
-            ),
+            conexionBaseDatos,
             sqlOptions =>
             {
                 sqlOptions.EnableRetryOnFailure(
