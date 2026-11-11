@@ -13,6 +13,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
 
         public long CuentaPorPagarId { get; set; }
 
+        public long CuotaCuentaPorPagarId { get; set; }
+
         [Precision(18, 2)]
         public decimal ImporteProgramado { get; set; }
 
@@ -24,5 +26,7 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Pagos
         public ProgramacionPago ProgramacionPago { get; set; } = null!;
 
         public CuentaPorPagar CuentaPorPagar { get; set; } = null!;
+
+        public CuotaCuentaPorPagar CuotaCuentaPorPagar { get; set; } = null!;
     }
 }

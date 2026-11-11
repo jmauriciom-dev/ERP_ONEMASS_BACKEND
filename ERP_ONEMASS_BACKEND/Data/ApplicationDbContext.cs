@@ -12,6 +12,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using ERP_ONEMASS_BACKEND.Data.Configuraciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Planeamiento;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -84,6 +85,13 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar { get; set; } = null!;
         public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar { get; set; } = null!;
         public DbSet<DocumentoProveedorRecibido> DocumentoProveedorRecibido { get; set; } = null!;
+        public DbSet<ProgramacionPago> ProgramacionPago { get; set; } = null!;
+        public DbSet<ProgramacionPagoDetalle> ProgramacionPagoDetalle { get; set; } = null!;
+        public DbSet<AutorizacionPago> AutorizacionPago { get; set; } = null!;
+        public DbSet<OrdenPago> OrdenPago { get; set; } = null!;
+        public DbSet<PagoProveedor> PagoProveedor { get; set; } = null!;
+        public DbSet<AplicacionPago> AplicacionPago { get; set; } = null!;
+        public DbSet<RespuestaBancaria> RespuestaBancaria { get; set; } = null!;
 
         // =====================================================
         // RECEPCIONES
@@ -180,6 +188,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCompras(modelBuilder);
             ConfigurarRecepciones(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
+            ConfigurarPagos(modelBuilder);
             ConfigurarInventario(modelBuilder);
             ConfigurarCostos(modelBuilder);
             ConfigurarActivosFijos(modelBuilder);
@@ -648,6 +657,218 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .WithMany()
                     .HasForeignKey(x => x.ProductoId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarPagos(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ProgramacionPago>(entity =>
+            {
+                entity.HasKey(x => x.ProgramacionPagoId);
+                entity.Property(x => x.Codigo).HasMaxLength(30).IsRequired();
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsUnicode(false)
+                    .IsFixedLength()
+                    .IsRequired();
+                entity.Property(x => x.ImporteTotal).HasPrecision(18, 2);
+                entity.Property(x => x.Estado).HasConversion<short>();
+
+                entity.HasIndex(x => x.Codigo).IsUnique();
+                entity.HasIndex(x => new { x.Estado, x.FechaPropuestaPago });
+
+                entity.HasOne<Moneda>()
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_ProgramacionPago_ImporteTotal",
+                    "[ImporteTotal] > 0"
+                ));
+            });
+
+            modelBuilder.Entity<ProgramacionPagoDetalle>(entity =>
+            {
+                entity.HasKey(x => x.ProgramacionPagoDetalleId);
+                entity.Property(x => x.ImporteProgramado).HasPrecision(18, 2);
+                entity.Property(x => x.DescuentoProntoPago).HasPrecision(18, 2);
+
+                entity.HasIndex(x => x.ProgramacionPagoId);
+                entity.HasIndex(x => x.CuentaPorPagarId);
+                entity.HasIndex(x => x.CuotaCuentaPorPagarId);
+
+                entity.HasOne(x => x.ProgramacionPago)
+                    .WithMany(x => x.Detalles)
+                    .HasForeignKey(x => x.ProgramacionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CuentaPorPagar)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaPorPagarId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CuotaCuentaPorPagar)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuotaCuentaPorPagarId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_ProgramacionPagoDetalle_Importe",
+                        "[ImporteProgramado] > 0"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_ProgramacionPagoDetalle_Descuento",
+                        "[DescuentoProntoPago] >= 0"
+                    );
+                });
+            });
+
+            modelBuilder.Entity<AutorizacionPago>(entity =>
+            {
+                entity.HasKey(x => x.AutorizacionPagoId);
+                entity.Property(x => x.Decision).HasConversion<short>();
+                entity.Property(x => x.Comentario).HasMaxLength(500);
+                entity.HasIndex(x => new { x.ProgramacionPagoId, x.NivelAutorizacion });
+
+                entity.HasOne(x => x.ProgramacionPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProgramacionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.UsuarioAutorizador)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioAutorizadorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<OrdenPago>(entity =>
+            {
+                entity.HasKey(x => x.OrdenPagoId);
+                entity.Property(x => x.CodigoOrden).HasMaxLength(40).IsRequired();
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsUnicode(false)
+                    .IsFixedLength()
+                    .IsRequired();
+                entity.Property(x => x.Importe).HasPrecision(18, 2);
+                entity.Property(x => x.ReferenciaEnvio).HasMaxLength(100);
+                entity.Property(x => x.Estado).HasConversion<short>();
+
+                entity.HasIndex(x => x.CodigoOrden).IsUnique();
+                entity.HasIndex(x => x.ProgramacionPagoId);
+                entity.HasIndex(x => x.CuentaBancariaOrigenId);
+
+                entity.HasOne(x => x.ProgramacionPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProgramacionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CuentaBancariaOrigen)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaBancariaOrigenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.UsuarioEjecutor)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioEjecutorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_OrdenPago_Importe",
+                    "[Importe] > 0"
+                ));
+            });
+
+            modelBuilder.Entity<PagoProveedor>(entity =>
+            {
+                entity.HasKey(x => x.PagoProveedorId);
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsUnicode(false)
+                    .IsFixedLength()
+                    .IsRequired();
+                entity.Property(x => x.ImporteConfirmado).HasPrecision(18, 2);
+                entity.Property(x => x.ReferenciaBancaria).HasMaxLength(100).IsRequired();
+                entity.Ignore(x => x.AsientoContable);
+
+                entity.HasIndex(x => x.OrdenPagoId);
+                entity.HasIndex(x => x.ProveedorId);
+
+                entity.HasOne(x => x.OrdenPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.OrdenPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_PagoProveedor_ImporteConfirmado",
+                    "[ImporteConfirmado] > 0"
+                ));
+            });
+
+            modelBuilder.Entity<AplicacionPago>(entity =>
+            {
+                entity.HasKey(x => x.AplicacionPagoId);
+                entity.Property(x => x.ImporteAplicado).HasPrecision(18, 2);
+                entity.Property(x => x.SaldoAnterior).HasPrecision(18, 2);
+                entity.Property(x => x.SaldoPosterior).HasPrecision(18, 2);
+                entity.Property(x => x.TipoAplicacion).HasConversion<short>();
+
+                entity.HasIndex(x => x.PagoProveedorId);
+                entity.HasIndex(x => x.CuentaPorPagarId);
+
+                entity.HasOne(x => x.PagoProveedor)
+                    .WithMany(x => x.Aplicaciones)
+                    .HasForeignKey(x => x.PagoProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CuentaPorPagar)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaPorPagarId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_AplicacionPago_Importe",
+                        "[ImporteAplicado] > 0"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_AplicacionPago_Saldos",
+                        "[SaldoAnterior] >= 0 AND [SaldoPosterior] >= 0"
+                    );
+                });
+            });
+
+            modelBuilder.Entity<RespuestaBancaria>(entity =>
+            {
+                entity.HasKey(x => x.RespuestaBancariaId);
+                entity.Property(x => x.ReferenciaBancaria).HasMaxLength(100).IsRequired();
+                entity.Property(x => x.FechaRespuesta).IsRequired();
+                entity.Property(x => x.Resultado).HasConversion<short>();
+                entity.Property(x => x.CodigoRespuesta).HasMaxLength(30);
+                entity.Property(x => x.MensajeRespuesta).HasMaxLength(500);
+                entity.Property(x => x.ImporteConfirmado).HasPrecision(18, 2);
+                entity.HasIndex(x => new { x.OrdenPagoId, x.FechaRespuesta });
+
+                entity.HasOne(x => x.OrdenPago)
+                    .WithMany(x => x.Respuestas)
+                    .HasForeignKey(x => x.OrdenPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_RespuestaBancaria_Importe",
+                    "[ImporteConfirmado] >= 0"
+                ));
             });
         }
 
