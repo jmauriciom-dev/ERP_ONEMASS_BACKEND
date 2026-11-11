@@ -9,6 +9,8 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
+using ERP_ONEMASS_BACKEND.Data.Configuraciones;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Planeamiento;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -133,6 +135,28 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
 
         // =====================================================
+        // PLANEAMIENTO Y DEMANDA LOGÍSTICA (PE.01)
+        // =====================================================
+
+        public DbSet<CicloPlaneamiento> CicloPlaneamiento { get; set; } = null!;
+        public DbSet<ObservacionCiclo> ObservacionCiclo { get; set; } = null!;
+        public DbSet<DatasetLogistico> DatasetLogistico { get; set; } = null!;
+        public DbSet<DimFecha> DimFecha { get; set; } = null!;
+        public DbSet<FactVentaDiaria> FactVentaDiaria { get; set; } = null!;
+        public DbSet<FactStockDiario> FactStockDiario { get; set; } = null!;
+        public DbSet<FeatureDemanda> FeatureDemanda { get; set; } = null!;
+        public DbSet<ModeloDemanda> ModeloDemanda { get; set; } = null!;
+        public DbSet<ValidacionModelo> ValidacionModelo { get; set; } = null!;
+        public DbSet<PronosticoDemanda> PronosticoDemanda { get; set; } = null!;
+        public DbSet<ClasificacionAbc> ClasificacionAbc { get; set; } = null!;
+        public DbSet<PoliticaStock> PoliticaStock { get; set; } = null!;
+        public DbSet<PoliticaStockDetalle> PoliticaStockDetalle { get; set; } = null!;
+        public DbSet<NecesidadReposicion> NecesidadReposicion { get; set; } = null!;
+        public DbSet<PlanReabastecimiento> PlanReabastecimiento { get; set; } = null!;
+        public DbSet<OrdenReposicion> OrdenReposicion { get; set; } = null!;
+        public DbSet<OrdenReposicionDetalle> OrdenReposicionDetalle { get; set; } = null!;
+
+        // =====================================================
         // CONFIGURACIÓN GENERAL
         // =====================================================
 
@@ -149,6 +173,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCostos(modelBuilder);
             ConfigurarActivosFijos(modelBuilder);
             ConfigurarLogistica(modelBuilder);
+            PlaneamientoConfiguracion.Configurar(modelBuilder);
         }
 
         // =====================================================
