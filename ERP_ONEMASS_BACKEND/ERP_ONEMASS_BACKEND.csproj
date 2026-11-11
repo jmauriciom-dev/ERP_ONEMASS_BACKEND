@@ -17,9 +17,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="Controllers\Distribucion\" />
+    <Folder Include="Data\AccesoDatos\Distribucion\" />
     <Folder Include="Migrations\" />
+    <Folder Include="Models\DTOs\Distribucion\" />
 
     <Folder Include="Models\Entidades\Compras\" />
+
+    <Folder Include="Models\Entidades\Distribucion\" />
 
     <Folder Include="Servicios\Almacenamiento\" />
 
