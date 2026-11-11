@@ -9,6 +9,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Servicios;
+using ERP_ONEMASS_BACKEND.Models.Configuracion;
 
 var builder = WebApplication.CreateBuilder(args);
 var conexionBaseDatos =
@@ -31,6 +32,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     ));
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddOptions<PaymentsOptions>()
+    .Bind(builder.Configuration.GetSection("Payments"))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
