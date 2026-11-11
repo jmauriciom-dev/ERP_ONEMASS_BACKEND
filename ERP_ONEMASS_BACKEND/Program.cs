@@ -42,6 +42,7 @@ builder.Services.AddScoped<DACuentaContable>();
 builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
+builder.Services.AddScoped<DACatalogosCompartidos>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
 builder.Services.AddScoped<DAPedidoReposicion>();
 builder.Services.AddScoped<DADespacho>();
