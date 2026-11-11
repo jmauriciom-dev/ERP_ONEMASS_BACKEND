@@ -18,10 +18,6 @@ builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
 
 
-
-
-
-
 //servicios de acceso a datos
 
 builder.Services.AddScoped<DAProveedor>();
