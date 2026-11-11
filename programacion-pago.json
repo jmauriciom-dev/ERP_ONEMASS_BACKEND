@@ -1,0 +1,13 @@
+﻿{
+  "fechaProgramacion": "2026-11-11",
+  "fechaPropuestaPago": "2026-12-10",
+  "monedaCodigo": "PEN",
+  "detalles": [
+    {
+      "cuotaCuentaPorPagarId": 1,
+      "importeProgramado": 247.80,
+      "prioridad": 1,
+      "descuentoProntoPago": 0
+    }
+  ]
+}

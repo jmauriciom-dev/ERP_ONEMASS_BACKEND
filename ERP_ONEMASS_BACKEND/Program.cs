@@ -5,6 +5,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
 using ERP_ONEMASS_BACKEND.Services.Comprobantes;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,6 +42,7 @@ builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
 builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DACuentaPorPagar>();
+builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
