@@ -13,7 +13,25 @@ var conexionBaseDatos =
         "No se encontró ConnectionStrings:DefaultConnection."
     );
 
-builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(conexionBaseDatos));  
+builder.Services.AddDbContext<ApplicationDbContext>(
+    options =>
+        options.UseSqlServer(
+            builder.Configuration.GetConnectionString(
+                "DefaultConnection"
+            ),
+            sqlOptions =>
+            {
+                sqlOptions.EnableRetryOnFailure(
+                    maxRetryCount: 6,
+                    maxRetryDelay:
+                        TimeSpan.FromSeconds(10),
+                    errorNumbersToAdd: null
+                );
+
+                sqlOptions.CommandTimeout(60);
+            }
+        )
+);
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 const string PoliticaCors = "FrontendOneMass";
