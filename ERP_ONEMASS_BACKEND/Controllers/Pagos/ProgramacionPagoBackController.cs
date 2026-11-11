@@ -66,6 +66,74 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
             return Ok(programacion);
         }
 
+        [HttpPost("{id:long}/enviar-autorizacion")]
+        [ProducesResponseType(
+            typeof(EnviarAutorizacionProgramacionPagoDto),
+            StatusCodes.Status200OK
+        )]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> EnviarAAutorizacion(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var respuesta = await _daProgramacionPago.EnviarAAutorizacionAsync(
+                    id,
+                    cancellationToken
+                );
+
+                return Ok(respuesta);
+            }
+            catch (ProgramacionPagoException ex)
+            {
+                var respuesta = new { mensaje = ex.Message };
+                return ex.Tipo switch
+                {
+                    TipoErrorProgramacionPago.NoEncontrado => NotFound(respuesta),
+                    TipoErrorProgramacionPago.Conflicto => Conflict(respuesta),
+                    _ => BadRequest(respuesta)
+                };
+            }
+        }
+
+        [HttpGet("{id:long}/autorizaciones")]
+        [ProducesResponseType(
+            typeof(List<AutorizacionPagoDto>),
+            StatusCodes.Status200OK
+        )]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ListarAutorizaciones(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje = "El identificador no es válido."
+                });
+            }
+
+            var autorizaciones = await _daProgramacionPago.ListarAutorizacionesAsync(
+                id,
+                cancellationToken
+            );
+
+            if (autorizaciones is null)
+            {
+                return NotFound(new
+                {
+                    mensaje = "Programación de pago no encontrada."
+                });
+            }
+
+            return Ok(autorizaciones);
+        }
+
         [HttpPost]
         [ProducesResponseType(
             typeof(ProgramacionPagoCreadaDto),
