@@ -6,10 +6,11 @@ using ERP_ONEMASS_BACKEND.Servicios;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+
 public class DARecepcionDocumental
 {
-   private static readonly string[] EstadosOCRecibibles =
-        { EstadoOC.Enviada, EstadoOC.RecibidaParcial };
+    private static readonly string[] EstadosOCRecibibles =
+         { EstadoOC.Enviada, EstadoOC.RecibidaParcial };
 
     private readonly ApplicationDbContext _db;
     private readonly DARecepcion _recepcion;
@@ -58,7 +59,7 @@ public class DARecepcionDocumental
     public async Task<RecepcionDto> RegistrarLlegadaAsync(
         RegistrarLlegadaDto dto, int? usuarioId = null)
     {
-        
+
         if (dto.FechaLlegada > DateTime.UtcNow.AddMinutes(5))
             throw new InvalidOperationException("La fecha de llegada no puede ser futura.");
 
@@ -111,7 +112,7 @@ public class DARecepcionDocumental
                 ConductorDocumento = dto.ConductorDocumento.Trim(),
                 EstadoGuia = EstadoGuia.Pendiente,
                 Estado = EstadoRecepcion.EnProceso,
-                CreadoPorUsuarioId = usuarioId 
+                CreadoPorUsuarioId = usuarioId
             };
 
             var numeroLinea = 1;
@@ -308,7 +309,7 @@ public class DARecepcionDocumental
     }
     private async Task<string> SiguienteNumeroAsync()
     {
-        var prefijo = $"REC-{DateTime.UtcNow.Year}-";
+        var prefijo = $"REC-{HoraPeru.Ahora().Year}-";
 
         var ultimo = await _db.Recepcion
             .Where(r => r.Numero.StartsWith(prefijo))
