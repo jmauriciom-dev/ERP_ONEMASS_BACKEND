@@ -1,0 +1,5 @@
+﻿{
+    "idempotencyKey":  "factura-prueba-001",
+    "nombreArchivo":  "factura-prueba.xml",
+    "contenidoXml":  "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cFacturaPrueba\u003e\n  \u003cRucEmisor\u003e20609988771\u003c/RucEmisor\u003e\n  \u003cSerie\u003eF001\u003c/Serie\u003e\n  \u003cNumero\u003e00000001\u003c/Numero\u003e\n  \u003cFechaEmision\u003e2026-11-10\u003c/FechaEmision\u003e\n  \u003cMoneda\u003ePEN\u003c/Moneda\u003e\n  \u003cSubtotal\u003e210.00\u003c/Subtotal\u003e\n  \u003cImpuesto\u003e37.80\u003c/Impuesto\u003e\n  \u003cImporteTotal\u003e247.80\u003c/ImporteTotal\u003e\n\u003c/FacturaPrueba\u003e"
+}

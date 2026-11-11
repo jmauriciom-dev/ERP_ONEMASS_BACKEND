@@ -18,7 +18,11 @@
 
   <ItemGroup>
     <Folder Include="Migrations\" />
+
     <Folder Include="Models\Entidades\Compras\" />
+
+    <Folder Include="Servicios\Almacenamiento\" />
+
   </ItemGroup>
 
 </Project>

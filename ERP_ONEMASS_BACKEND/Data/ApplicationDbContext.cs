@@ -1,11 +1,16 @@
 using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
+using ERP_ONEMASS_BACKEND.Data.Configuraciones;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Planeamiento;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data
@@ -46,6 +51,16 @@ namespace ERP_ONEMASS_BACKEND.Data
 
         public DbSet<OrdenCompra> OrdenCompra { get; set; } = null!;
         public DbSet<OrdenCompraDetalle> OrdenCompraDetalle { get; set; } = null!;
+
+        // Compras (PO.01)
+        public DbSet<SolicitudPedido> SolicitudPedido { get; set; } = null!;
+        public DbSet<SolicitudPedidoDetalle> SolicitudPedidoDetalle { get; set; } = null!;
+        public DbSet<SolicitudCotizacion> SolicitudCotizacion { get; set; } = null!;
+        public DbSet<SolicitudCotizacionItem> SolicitudCotizacionItem { get; set; } = null!;
+        public DbSet<SolicitudCotizacionSolicitud> SolicitudCotizacionSolicitud { get; set; } = null!;
+        public DbSet<SolicitudCotizacionProveedor> SolicitudCotizacionProveedor { get; set; } = null!;
+        public DbSet<Cotizacion> Cotizacion { get; set; } = null!;
+        public DbSet<CotizacionDetalle> CotizacionDetalle { get; set; } = null!;
 
         // =====================================================
         // CUENTAS POR PAGAR
@@ -89,6 +104,23 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Kardex> Kardex { get; set; } = null!;
 
         // =====================================================
+        // COSTOS Y VALORIZACIÓN
+        // =====================================================
+
+        public DbSet<CostoAdquisicion> CostoAdquisicion { get; set; } = null!;
+        public DbSet<CostoAdquisicionDetalle> CostoAdquisicionDetalle { get; set; } = null!;
+        public DbSet<KardexValorizado> KardexValorizado { get; set; } = null!;
+
+        // =====================================================
+        // ACTIVOS FIJOS
+        // =====================================================
+
+        public DbSet<ClaseActivo> ClaseActivo { get; set; } = null!;
+        public DbSet<ActivoFijo> ActivoFijo { get; set; } = null!;
+        public DbSet<DepreciacionActivo> DepreciacionActivo { get; set; } = null!;
+        public DbSet<MovimientoActivoFijo> MovimientoActivoFijo { get; set; } = null!;
+
+        // =====================================================
         // LOGÍSTICA Y TRANSPORTE
         // =====================================================
 
@@ -101,6 +133,28 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
         public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
         public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
+
+        // =====================================================
+        // PLANEAMIENTO Y DEMANDA LOGÍSTICA (PE.01)
+        // =====================================================
+
+        public DbSet<CicloPlaneamiento> CicloPlaneamiento { get; set; } = null!;
+        public DbSet<ObservacionCiclo> ObservacionCiclo { get; set; } = null!;
+        public DbSet<DatasetLogistico> DatasetLogistico { get; set; } = null!;
+        public DbSet<DimFecha> DimFecha { get; set; } = null!;
+        public DbSet<FactVentaDiaria> FactVentaDiaria { get; set; } = null!;
+        public DbSet<FactStockDiario> FactStockDiario { get; set; } = null!;
+        public DbSet<FeatureDemanda> FeatureDemanda { get; set; } = null!;
+        public DbSet<ModeloDemanda> ModeloDemanda { get; set; } = null!;
+        public DbSet<ValidacionModelo> ValidacionModelo { get; set; } = null!;
+        public DbSet<PronosticoDemanda> PronosticoDemanda { get; set; } = null!;
+        public DbSet<ClasificacionAbc> ClasificacionAbc { get; set; } = null!;
+        public DbSet<PoliticaStock> PoliticaStock { get; set; } = null!;
+        public DbSet<PoliticaStockDetalle> PoliticaStockDetalle { get; set; } = null!;
+        public DbSet<NecesidadReposicion> NecesidadReposicion { get; set; } = null!;
+        public DbSet<PlanReabastecimiento> PlanReabastecimiento { get; set; } = null!;
+        public DbSet<OrdenReposicion> OrdenReposicion { get; set; } = null!;
+        public DbSet<OrdenReposicionDetalle> OrdenReposicionDetalle { get; set; } = null!;
 
         // =====================================================
         // CONFIGURACIÓN GENERAL
@@ -116,7 +170,10 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarRecepciones(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
             ConfigurarInventario(modelBuilder);
+            ConfigurarCostos(modelBuilder);
+            ConfigurarActivosFijos(modelBuilder);
             ConfigurarLogistica(modelBuilder);
+            PlaneamientoConfiguracion.Configurar(modelBuilder);
         }
 
         // =====================================================
@@ -368,6 +425,78 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             ConfigurarOrdenCompra(modelBuilder);
             ConfigurarOrdenCompraDetalle(modelBuilder);
+
+            // Agregamos la llamada a las nuevas tablas de PO.01
+            ConfigurarSolicitudesCotizaciones(modelBuilder);
+        }
+
+        // Renombramos el método que te pasaron y le agregamos "static"
+        private static void ConfigurarSolicitudesCotizaciones(ModelBuilder modelBuilder)
+        {
+            // Solicitud de pedido
+            modelBuilder.Entity<SolicitudPedido>(e =>
+            {
+                e.HasOne(x => x.CentroCosto).WithMany()
+                    .HasForeignKey(x => x.CentroCostoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Detalles).WithOne(d => d.SolicitudPedido)
+                    .HasForeignKey(d => d.SolicitudPedidoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudPedidoDetalle>(e =>
+            {
+                e.HasOne(d => d.Producto).WithMany()
+                    .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Solicitud de cotización (consolidación)
+            modelBuilder.Entity<SolicitudCotizacion>(e =>
+            {
+                e.HasOne(x => x.OrdenCompra).WithMany()
+                    .HasForeignKey(x => x.OrdenCompraId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Items).WithOne(i => i.SolicitudCotizacion)
+                    .HasForeignKey(i => i.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Solicitudes).WithOne(s => s.SolicitudCotizacion)
+                    .HasForeignKey(s => s.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Proveedores).WithOne(p => p.SolicitudCotizacion)
+                    .HasForeignKey(p => p.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.Cotizaciones).WithOne(c => c.SolicitudCotizacion)
+                    .HasForeignKey(c => c.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionItem>(e =>
+            {
+                e.HasOne(i => i.Producto).WithMany()
+                    .HasForeignKey(i => i.ProductoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionSolicitud>(e =>
+            {
+                e.HasOne(s => s.SolicitudPedido).WithMany()
+                    .HasForeignKey(s => s.SolicitudPedidoId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<SolicitudCotizacionProveedor>(e =>
+            {
+                e.HasOne(p => p.Proveedor).WithMany()
+                    .HasForeignKey(p => p.ProveedorId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Cotizaciones
+            modelBuilder.Entity<Cotizacion>(e =>
+            {
+                e.HasOne(c => c.Proveedor).WithMany()
+                    .HasForeignKey(c => c.ProveedorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(c => c.Moneda).WithMany()
+                    .HasForeignKey(c => c.MonedaCodigo).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(c => c.Detalles).WithOne(d => d.Cotizacion)
+                    .HasForeignKey(d => d.CotizacionId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CotizacionDetalle>(e =>
+            {
+                e.HasOne(d => d.SolicitudCotizacionItem).WithMany()
+                    .HasForeignKey(d => d.SolicitudCotizacionItemId).OnDelete(DeleteBehavior.Restrict);
+            });
         }
 
         private static void ConfigurarOrdenCompra(
@@ -663,13 +792,16 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.Property(x => x.NombreArchivoOriginal)
                     .HasMaxLength(255)
                     .IsRequired();
-
                 entity.Property(x => x.NombreArchivoAlmacenado)
                     .HasMaxLength(255)
-                    .IsRequired();
+                    .IsRequired(false);
 
                 entity.Property(x => x.RutaAlmacenamientoXml)
                     .HasMaxLength(1000)
+                    .IsRequired(false);
+
+                entity.Property(x => x.ContenidoXml)
+                    .HasColumnType("nvarchar(max)")
                     .IsRequired();
 
                 entity.Property(x => x.RutaAlmacenamientoPdf)
@@ -790,10 +922,6 @@ namespace ERP_ONEMASS_BACKEND.Data
                 })
                 .IsUnique();
 
-                /*
-                 * Proveedor 1 -> muchos comprobantes.
-                 * Esta configuración evita ProveedorId1.
-                 */
                 entity.HasOne(x => x.Proveedor)
                     .WithMany(x => x.Comprobantes)
                     .HasForeignKey(x => x.ProveedorId)
@@ -851,20 +979,82 @@ namespace ERP_ONEMASS_BACKEND.Data
         }
 
         private static void ConfigurarComprobanteProveedorDetalle(
-            ModelBuilder modelBuilder)
+    ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<ComprobanteProveedorDetalle>(
                 entity =>
                 {
-                    entity.HasOne(
-                            x => x.ComprobanteProveedor)
+                    entity.HasKey(
+                        x => x.ComprobanteProveedorDetalleId
+                    );
+
+                    entity.Property(x => x.NumeroLinea)
+                        .IsRequired();
+
+                    entity.Property(x => x.CodigoProductoProveedor)
+                        .HasMaxLength(50)
+                        .IsRequired(false);
+
+                    entity.Property(x => x.Descripcion)
+                        .HasMaxLength(300)
+                        .IsRequired();
+
+                    entity.Property(x => x.Cantidad)
+                        .HasPrecision(18, 4);
+
+                    entity.Property(x => x.PrecioUnitario)
+                        .HasPrecision(18, 6);
+
+                    entity.Property(x => x.Subtotal)
+                        .HasPrecision(18, 2);
+
+                    entity.Property(x => x.PorcentajeImpuesto)
+                        .HasPrecision(9, 4)
+                        .HasDefaultValue(18m);
+
+                    entity.Property(x => x.ImporteImpuesto)
+                        .HasPrecision(18, 2);
+
+                    entity.Property(x => x.ImporteTotal)
+                        .HasPrecision(18, 2);
+
+                    entity.HasIndex(x => new
+                    {
+                        x.ComprobanteProveedorId,
+                        x.NumeroLinea
+                    })
+                    .IsUnique();
+
+                    entity.HasOne(x => x.ComprobanteProveedor)
                         .WithMany(x => x.Detalles)
                         .HasForeignKey(
                             x => x.ComprobanteProveedorId)
                         .OnDelete(DeleteBehavior.Cascade);
 
+                    entity.HasOne(x => x.Producto)
+                        .WithMany()
+                        .HasForeignKey(x => x.ProductoId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    entity.HasOne(x => x.OrdenCompraDetalle)
+                        .WithMany()
+                        .HasForeignKey(
+                            x => x.OrdenCompraDetalleId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    entity.HasOne(x => x.RecepcionDetalle)
+                        .WithMany()
+                        .HasForeignKey(
+                            x => x.RecepcionDetalleId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     entity.ToTable(table =>
                     {
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_NumeroLinea",
+                            "[NumeroLinea] > 0"
+                        );
+
                         table.HasCheckConstraint(
                             "CK_ComprobanteDetalle_Cantidad",
                             "[Cantidad] > 0"
@@ -873,6 +1063,16 @@ namespace ERP_ONEMASS_BACKEND.Data
                         table.HasCheckConstraint(
                             "CK_ComprobanteDetalle_Precio",
                             "[PrecioUnitario] >= 0"
+                        );
+
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_Subtotal",
+                            "[Subtotal] >= 0"
+                        );
+
+                        table.HasCheckConstraint(
+                            "CK_ComprobanteDetalle_Impuesto",
+                            "[ImporteImpuesto] >= 0"
                         );
 
                         table.HasCheckConstraint(
@@ -1117,6 +1317,82 @@ namespace ERP_ONEMASS_BACKEND.Data
                 .WithMany()
                 .HasForeignKey(x => x.ProductoId)
                 .OnDelete(DeleteBehavior.NoAction);
+        }
+
+        // =====================================================
+        // COSTOS Y ACTIVOS FIJOS
+        // =====================================================
+
+        private static void ConfigurarCostos(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CostoAdquisicion>(entity =>
+            {
+                entity.HasKey(x => x.CostoAdquisicionId);
+                entity.HasMany(x => x.Detalles)
+                    .WithOne(x => x.CostoAdquisicion)
+                    .HasForeignKey(x => x.CostoAdquisicionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<KardexValorizado>(entity =>
+            {
+                entity.HasKey(x => x.KardexValorizadoId);
+                entity.HasIndex(x => new { x.ProductoId, x.AlmacenId, x.FechaMovimiento });
+            });
+        }
+
+        private static void ConfigurarActivosFijos(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ClaseActivo>(entity =>
+            {
+                entity.HasIndex(x => x.Codigo).IsUnique();
+                entity.Property(x => x.PorcentajeDepreciacionAnual).HasPrecision(9, 4);
+            });
+
+            modelBuilder.Entity<ActivoFijo>(entity =>
+            {
+                entity.HasIndex(x => x.CodigoPatrimonial).IsUnique();
+                entity.Property(x => x.ValorAdquisicion).HasPrecision(18, 2);
+                entity.Property(x => x.ValorResidual).HasPrecision(18, 2);
+                entity.Property(x => x.DepreciacionAcumulada).HasPrecision(18, 2);
+                entity.Property(x => x.ValorNetoLibros).HasPrecision(18, 2);
+
+                entity.HasOne(x => x.ClaseActivo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ClaseActivoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Almacen)
+                    .WithMany()
+                    .HasForeignKey(x => x.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<DepreciacionActivo>(entity =>
+            {
+                entity.Property(x => x.ValorLibrosAnterior).HasPrecision(18, 2);
+                entity.Property(x => x.CuotaDepreciacionMes).HasPrecision(18, 2);
+                entity.Property(x => x.DepreciacionAcumuladaNueva).HasPrecision(18, 2);
+                entity.Property(x => x.ValorLibrosNuevo).HasPrecision(18, 2);
+
+                entity.HasOne(x => x.ActivoFijo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActivoFijoId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<MovimientoActivoFijo>(entity =>
+            {
+                entity.HasOne(x => x.ActivoFijo)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActivoFijoId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
         // =====================================================
