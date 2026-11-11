@@ -1,6 +1,8 @@
 ﻿using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -1019,6 +1021,610 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
                 lineas
             });
+        }
+
+
+        // =====================================================
+        // POST: APROBAR Y GENERAR CUENTA POR PAGAR
+        // =====================================================
+
+        [HttpPost(
+            "{id:long}/generar-cuenta-por-pagar"
+        )]
+        [ProducesResponseType(
+            StatusCodes.Status200OK
+        )]
+        [ProducesResponseType(
+            StatusCodes.Status400BadRequest
+        )]
+        [ProducesResponseType(
+            StatusCodes.Status404NotFound
+        )]
+        [ProducesResponseType(
+            StatusCodes.Status409Conflict
+        )]
+        public async Task<IActionResult>
+            GenerarCuentaPorPagar(
+                long id,
+                CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "El identificador del comprobante " +
+                        "no es válido."
+                });
+            }
+
+            var estrategia =
+                _context.Database.CreateExecutionStrategy();
+
+            object? resultadoOperacion = null;
+
+            try
+            {
+                await estrategia.ExecuteAsync(
+                    async () =>
+                    {
+                        await using var transaccion =
+                            await _context.Database
+                                .BeginTransactionAsync(
+                                    cancellationToken
+                                );
+
+                        try
+                        {
+                            // =========================================
+                            // COMPROBANTE
+                            // =========================================
+
+                            var comprobante =
+                                await _context
+                                    .ComprobanteProveedor
+                                    .FirstOrDefaultAsync(
+                                        x =>
+                                            x.ComprobanteProveedorId ==
+                                            id,
+                                        cancellationToken
+                                    );
+
+                            if (comprobante is null)
+                            {
+                                throw new InvalidOperationException(
+                                    "El comprobante del proveedor " +
+                                    "no existe."
+                                );
+                            }
+
+                            // =========================================
+                            // EVITAR CUENTAS DUPLICADAS
+                            // =========================================
+
+                            var cuentaExistente =
+                                await _context.CuentaPorPagar
+                                    .AsNoTracking()
+                                    .FirstOrDefaultAsync(
+                                        x =>
+                                            x.ComprobanteProveedorId ==
+                                            id,
+                                        cancellationToken
+                                    );
+
+                            if (cuentaExistente is not null)
+                            {
+                                resultadoOperacion = new
+                                {
+                                    tipo = "CONFLICTO",
+
+                                    mensaje =
+                                        "El comprobante ya tiene " +
+                                        "una cuenta por pagar.",
+
+                                    cuentaPorPagarId =
+                                        cuentaExistente
+                                            .CuentaPorPagarId,
+
+                                    codigo =
+                                        cuentaExistente.Codigo
+                                };
+
+                                await transaccion.RollbackAsync(
+                                    cancellationToken
+                                );
+
+                                return;
+                            }
+
+                            // =========================================
+                            // VALIDACIÓN DOCUMENTARIA
+                            // =========================================
+
+                            var validacion =
+                                await _context
+                                    .ValidacionDocumentaria
+                                    .AsNoTracking()
+                                    .OrderByDescending(
+                                        x => x.FechaValidacion
+                                    )
+                                    .FirstOrDefaultAsync(
+                                        x =>
+                                            x.ComprobanteProveedorId ==
+                                            id,
+                                        cancellationToken
+                                    );
+
+                            if (validacion is null)
+                            {
+                                throw new InvalidOperationException(
+                                    "El comprobante no tiene una " +
+                                    "validación documentaria."
+                                );
+                            }
+
+                            var validacionConforme =
+                                validacion.ResultadoCodigo ==
+                                    "CONFORME" &&
+                                validacion.ExpedienteCompleto &&
+                                validacion.ProveedorValido &&
+                                validacion.ComprobanteValido &&
+                                !validacion.ComprobanteDuplicado &&
+                                validacion.DocumentosCoincidentes;
+
+                            if (!validacionConforme)
+                            {
+                                throw new InvalidOperationException(
+                                    "La cuenta por pagar solo puede " +
+                                    "generarse cuando la validación " +
+                                    "documentaria está conforme."
+                                );
+                            }
+
+                            // =========================================
+                            // ORDEN Y CONDICIÓN DE PAGO
+                            // =========================================
+
+                            if (!comprobante.OrdenCompraId.HasValue)
+                            {
+                                throw new InvalidOperationException(
+                                    "El comprobante no tiene una " +
+                                    "orden de compra asociada."
+                                );
+                            }
+
+                            var ordenCompra =
+                                await _context.OrdenCompra
+                                    .AsNoTracking()
+                                    .FirstOrDefaultAsync(
+                                        x =>
+                                            x.Id ==
+                                            comprobante
+                                                .OrdenCompraId.Value,
+                                        cancellationToken
+                                    );
+
+                            if (ordenCompra is null)
+                            {
+                                throw new InvalidOperationException(
+                                    "La orden de compra asociada " +
+                                    "no existe."
+                                );
+                            }
+
+                            var condicionPago =
+                                await _context.CondicionPago
+                                    .AsNoTracking()
+                                    .FirstOrDefaultAsync(
+                                        x =>
+                                            x.CondicionPagoId ==
+                                            ordenCompra
+                                                .CondicionPagoId,
+                                        cancellationToken
+                                    );
+
+                            if (condicionPago is null)
+                            {
+                                throw new InvalidOperationException(
+                                    "La orden de compra no tiene " +
+                                    "una condición de pago válida."
+                                );
+                            }
+
+                            var diasCredito =
+    Math.Max(
+        (int)condicionPago.DiasCredito,
+        0
+    );
+
+                            var cantidadCuotas =
+                                condicionPago.CantidadCuotas
+                                ?? 1;
+
+                            if (cantidadCuotas <= 0)
+                            {
+                                cantidadCuotas = 1;
+                            }
+
+                            if (cantidadCuotas >
+                                short.MaxValue)
+                            {
+                                throw new InvalidOperationException(
+                                    "La cantidad de cuotas supera " +
+                                    "el límite permitido."
+                                );
+                            }
+
+                            // =========================================
+                            // IMPORTES Y FECHAS
+                            // =========================================
+
+                            var fechaRegistro =
+                                DateOnly.FromDateTime(
+                                    DateTime.UtcNow
+                                );
+
+                            /*
+                             * El vencimiento se calcula desde la
+                             * fecha de emisión del comprobante.
+                             *
+                             * 10/11/2026 + 30 días = 10/12/2026.
+                             */
+                            var fechaVencimiento =
+                                comprobante.FechaEmision
+                                    .AddDays(diasCredito);
+
+                            var tipoCambio =
+                                comprobante.MonedaCodigo == "PEN"
+                                    ? 1m
+                                    : 1m;
+
+                            /*
+                             * Para moneda extranjera debe recuperarse
+                             * el tipo de cambio registrado para la
+                             * fecha del comprobante.
+                             */
+                            var importeMonedaBase =
+                                Math.Round(
+                                    comprobante.ImporteTotal *
+                                    tipoCambio,
+                                    2
+                                );
+
+                            var ahoraUtc =
+                                DateTime.UtcNow;
+
+                            // =========================================
+                            // CREAR CUENTA POR PAGAR
+                            // =========================================
+
+                            var cuenta =
+                                new CuentaPorPagar
+                                {
+                                    /*
+                                     * Código temporal único.
+                                     * Se reemplaza después de obtener
+                                     * CuentaPorPagarId.
+                                     */
+                                    Codigo =
+                                        "TMP-" +
+                                        Guid.NewGuid()
+                                            .ToString("N")
+                                            .Substring(0, 20),
+
+                                    ProveedorId =
+                                        comprobante.ProveedorId,
+
+                                    ComprobanteProveedorId =
+                                        comprobante
+                                            .ComprobanteProveedorId,
+
+                                    FechaRegistro =
+                                        fechaRegistro,
+
+                                    FechaVencimiento =
+                                        fechaVencimiento,
+
+                                    MonedaCodigo =
+                                        comprobante.MonedaCodigo,
+
+                                    TipoCambio =
+                                        tipoCambio,
+
+                                    ImporteOriginal =
+                                        comprobante.ImporteTotal,
+
+                                    ImporteMonedaBase =
+                                        importeMonedaBase,
+
+                                    SaldoPendiente =
+                                        comprobante.ImporteTotal,
+
+                                    Estado =
+                                        EstadoCuentaPorPagar
+                                            .Pendiente,
+
+                                    Bloqueada =
+                                        false,
+
+                                    MotivoBloqueo =
+                                        null,
+
+                                    FechaBloqueo =
+                                        null,
+
+                                    BloqueadaPorUsuarioId =
+                                        null,
+
+                                    FechaCreacion =
+                                        ahoraUtc,
+
+                                    FechaModificacion =
+                                        null,
+
+                                    Habilitado =
+                                        true
+                                };
+
+                            _context.CuentaPorPagar.Add(
+                                cuenta
+                            );
+
+                            /*
+                             * Primer guardado para obtener
+                             * CuentaPorPagarId.
+                             */
+                            await _context.SaveChangesAsync(
+                                cancellationToken
+                            );
+
+                            cuenta.Codigo =
+                                $"CXP-" +
+                                $"{fechaRegistro.Year}-" +
+                                $"{cuenta.CuentaPorPagarId:D6}";
+
+                            // =========================================
+                            // CREAR CUOTAS
+                            // =========================================
+
+                            var importeTotal =
+                                Math.Round(
+                                    comprobante.ImporteTotal,
+                                    2
+                                );
+
+                            var importeBaseCuota =
+                                Math.Floor(
+                                    importeTotal /
+                                    cantidadCuotas *
+                                    100m
+                                ) / 100m;
+
+                            var totalCuotasGenerado = 0m;
+
+                            for (
+    var numeroCuota = 1;
+    numeroCuota <= cantidadCuotas;
+    numeroCuota++
+)
+                            {
+                                var esUltimaCuota =
+                                    numeroCuota == cantidadCuotas;
+
+                                var importeCuota =
+                                    esUltimaCuota
+                                        ? importeTotal - totalCuotasGenerado
+                                        : importeBaseCuota;
+
+                                var diasVencimientoCuota =
+                                    cantidadCuotas == 1
+                                        ? diasCredito
+                                        : (int)Math.Round(
+                                            diasCredito *
+                                            numeroCuota /
+                                            (decimal)cantidadCuotas,
+                                            MidpointRounding.AwayFromZero
+                                        );
+
+                                var cuota =
+                                    new CuotaCuentaPorPagar
+                                    {
+                                        CuentaPorPagarId =
+                                            cuenta.CuentaPorPagarId,
+
+                                        NumeroCuota =
+                                            checked((short)numeroCuota),
+
+                                        FechaVencimiento =
+                                            comprobante.FechaEmision.AddDays(
+                                                diasVencimientoCuota
+                                            ),
+
+                                        ImporteCuota =
+                                            importeCuota,
+
+                                        SaldoCuota =
+                                            importeCuota,
+
+                                        FechaCreacion =
+                                            ahoraUtc,
+
+                                        FechaModificacion =
+                                            null,
+
+                                        Habilitado =
+                                            true
+                                    };
+
+                                _context.CuotaCuentaPorPagar.Add(
+                                    cuota
+                                );
+
+                                totalCuotasGenerado += importeCuota;
+                            }
+
+                            // =========================================
+                            // MOVIMIENTO INICIAL
+                            // =========================================
+
+                            var movimiento =
+                                new MovimientoCuentaPorPagar
+                                {
+                                    CuentaPorPagarId =
+                                        cuenta.CuentaPorPagarId,
+
+                                    TipoMovimiento =
+                                        TipoMovimientoCuentaPorPagar
+                                            .RegistroInicial,
+
+                                    FechaMovimiento =
+                                        DateTimeOffset.UtcNow,
+
+                                    Importe =
+                                        comprobante.ImporteTotal,
+
+                                    SaldoAnterior =
+                                        0m,
+
+                                    SaldoPosterior =
+                                        comprobante.ImporteTotal,
+
+                                    Descripcion =
+                                        "Registro inicial de la " +
+                                        "cuenta por pagar generada " +
+                                        "desde la validación de tres " +
+                                        "vías.",
+
+                                    DocumentoReferencia =
+                                        $"{comprobante.Serie}-" +
+                                        $"{comprobante.Numero}",
+
+                                    FechaCreacion =
+                                        ahoraUtc,
+
+                                    FechaModificacion =
+                                        null,
+
+                                    Habilitado =
+                                        true
+                                };
+
+                            _context
+                                .MovimientoCuentaPorPagar
+                                .Add(movimiento);
+
+                            await _context.SaveChangesAsync(
+                                cancellationToken
+                            );
+
+                            await transaccion.CommitAsync(
+                                cancellationToken
+                            );
+
+                            resultadoOperacion = new
+                            {
+                                tipo = "CREADO",
+
+                                mensaje =
+                                    "Cuenta por pagar generada " +
+                                    "correctamente.",
+
+                                cuentaPorPagarId =
+                                    cuenta.CuentaPorPagarId,
+
+                                codigo =
+                                    cuenta.Codigo,
+
+                                comprobanteProveedorId =
+                                    cuenta
+                                        .ComprobanteProveedorId,
+
+                                proveedorId =
+                                    cuenta.ProveedorId,
+
+                                monedaCodigo =
+                                    cuenta.MonedaCodigo,
+
+                                importeOriginal =
+                                    cuenta.ImporteOriginal,
+
+                                saldoPendiente =
+                                    cuenta.SaldoPendiente,
+
+                                fechaRegistro =
+                                    cuenta.FechaRegistro,
+
+                                fechaVencimiento =
+                                    cuenta.FechaVencimiento,
+
+                                cantidadCuotas,
+
+                                estado =
+                                    cuenta.Estado.ToString()
+                            };
+                        }
+                        catch
+                        {
+                            await transaccion.RollbackAsync(
+                                cancellationToken
+                            );
+
+                            throw;
+                        }
+                    }
+                );
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    mensaje = ex.Message
+                });
+            }
+            catch (DbUpdateException ex)
+            {
+                return Conflict(new
+                {
+                    mensaje =
+                        "No fue posible generar la cuenta por pagar. " +
+                        "Verifica que el comprobante no tenga ya " +
+                        "una obligación registrada.",
+
+                    detalle =
+                        ex.InnerException?.Message ??
+                        ex.Message
+                });
+            }
+
+            if (resultadoOperacion is null)
+            {
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new
+                    {
+                        mensaje =
+                            "No se obtuvo un resultado al generar " +
+                            "la cuenta por pagar."
+                    }
+                );
+            }
+
+            var propiedadTipo =
+                resultadoOperacion
+                    .GetType()
+                    .GetProperty("tipo");
+
+            var tipoResultado =
+                propiedadTipo?
+                    .GetValue(resultadoOperacion)?
+                    .ToString();
+
+            if (tipoResultado == "CONFLICTO")
+            {
+                return Conflict(resultadoOperacion);
+            }
+
+            return Ok(resultadoOperacion);
         }
     }
 }
