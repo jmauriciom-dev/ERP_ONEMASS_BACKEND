@@ -230,6 +230,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 nullable: false,
                 defaultValue: false);
 
+            migrationBuilder.DropPrimaryKey(
+                name: "PK_OrdenIngreso",
+                table: "OrdenIngreso");
+
             migrationBuilder.AlterColumn<long>(
                 name: "Id",
                 table: "OrdenIngreso",
@@ -239,6 +243,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "int")
                 .Annotation("SqlServer:Identity", "1, 1")
                 .OldAnnotation("SqlServer:Identity", "1, 1");
+
+            migrationBuilder.AddPrimaryKey(
+                name: "PK_OrdenIngreso",
+                table: "OrdenIngreso",
+                column: "Id");
 
             migrationBuilder.AddColumn<int>(
                 name: "AlmacenId",
@@ -342,6 +351,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldClrType: typeof(int),
                 oldType: "int");
 
+            migrationBuilder.DropPrimaryKey(
+                name: "PK_InspeccionLote",
+                table: "InspeccionLote");
+
             migrationBuilder.AlterColumn<long>(
                 name: "Id",
                 table: "InspeccionLote",
@@ -351,6 +364,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "int")
                 .Annotation("SqlServer:Identity", "1, 1")
                 .OldAnnotation("SqlServer:Identity", "1, 1");
+
+            migrationBuilder.AddPrimaryKey(
+                name: "PK_InspeccionLote",
+                table: "InspeccionLote",
+                column: "Id");
 
             migrationBuilder.AddColumn<decimal>(
                 name: "CantidadDanada",
@@ -1460,6 +1478,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "int",
                 oldNullable: true);
 
+            migrationBuilder.DropPrimaryKey(
+                name: "PK_OrdenIngreso",
+                table: "OrdenIngreso");
+
             migrationBuilder.AlterColumn<int>(
                 name: "Id",
                 table: "OrdenIngreso",
@@ -1469,6 +1491,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "bigint")
                 .Annotation("SqlServer:Identity", "1, 1")
                 .OldAnnotation("SqlServer:Identity", "1, 1");
+
+            migrationBuilder.AddPrimaryKey(
+                name: "PK_OrdenIngreso",
+                table: "OrdenIngreso",
+                column: "Id");
 
             migrationBuilder.AddColumn<string>(
                 name: "AlmacenDestino",
@@ -1487,6 +1514,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "nvarchar(20)",
                 oldMaxLength: 20);
 
+            migrationBuilder.DropPrimaryKey(
+                name: "PK_InspeccionLote",
+                table: "InspeccionLote");
+
             migrationBuilder.AlterColumn<int>(
                 name: "Id",
                 table: "InspeccionLote",
@@ -1496,6 +1527,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 oldType: "bigint")
                 .Annotation("SqlServer:Identity", "1, 1")
                 .OldAnnotation("SqlServer:Identity", "1, 1");
+
+            migrationBuilder.AddPrimaryKey(
+                name: "PK_InspeccionLote",
+                table: "InspeccionLote",
+                column: "Id");
 
             migrationBuilder.AddColumn<string>(
                 name: "Lote",
