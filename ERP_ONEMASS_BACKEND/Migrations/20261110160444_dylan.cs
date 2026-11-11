@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ERP_ONEMASS_BACKEND.Migrations
 {
     /// <inheritdoc />
-    public partial class dylan : Migration
+    public partial class Dylan : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
