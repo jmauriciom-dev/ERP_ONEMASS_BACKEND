@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
 using ERP_ONEMASS_BACKEND.Services.Comprobantes;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,6 +48,8 @@ builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
+builder.Services.AddScoped<DAPedidoReposicion>();
+builder.Services.AddScoped<DADespacho>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";
