@@ -1,7 +1,7 @@
-using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
-using ERP_ONEMASS_BACKEND.Models.Enumeraciones;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion

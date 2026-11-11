@@ -1,3 +1,4 @@
+﻿using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
@@ -100,12 +101,14 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Recepcion> Recepcion { get; set; } = null!;
         public DbSet<RecepcionDetalle> RecepcionDetalle { get; set; } = null!;
         public DbSet<OrdenIngreso> OrdenIngreso { get; set; } = null!;
+        public DbSet<OrdenIngresoDetalle> OrdenIngresoDetalle { get; set; } = null!;
+        public DbSet<ControlComprobante> ControlComprobante { get; set; } = null!;
+        public DbSet<ActividadRecepcion> ActividadRecepcion { get; set; } = null!;
+        public DbSet<BitacoraRecepcion> BitacoraRecepcion { get; set; } = null!;
         public DbSet<RecepcionEvidencia> RecepcionEvidencia { get; set; } = null!;
         public DbSet<InspeccionLote> InspeccionLote { get; set; } = null!;
-        public DbSet<Discrepancias> Discrepancias { get; set; } = null!;
+        public DbSet<Discrepancia> Discrepancia { get; set; } = null!;
 
-        // Documento logístico. No confundir con ComprobanteProveedor.
-        public DbSet<Comprobante> Comprobante { get; set; } = null!;
 
         // =====================================================
         // INVENTARIO Y PRODUCTOS
@@ -877,117 +880,540 @@ namespace ERP_ONEMASS_BACKEND.Data
         // =====================================================
 
         private static void ConfigurarRecepciones(
-            ModelBuilder modelBuilder)
+     ModelBuilder modelBuilder)
         {
-            ConfigurarRecepcion(modelBuilder);
-            ConfigurarRecepcionDetalle(modelBuilder);
-            ConfigurarOrdenIngreso(modelBuilder);
-            ConfigurarComprobanteLogistico(modelBuilder);
-            ConfigurarInspeccionLote(modelBuilder);
-            ConfigurarDiscrepancias(modelBuilder);
-            ConfigurarRecepcionEvidencia(modelBuilder);
-        }
+            // Recepcion 1 --- 0..1 OrdenIngreso
+            modelBuilder.Entity<OrdenIngreso>(entity =>
+            {
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
 
-        private static void ConfigurarRecepcion(
-            ModelBuilder modelBuilder)
-        {
+                entity.HasIndex(o => o.Numero).IsUnique();
+                entity.HasIndex(o => new { o.AlmacenId, o.Estado });
+
+                entity.HasOne(o => o.Recepcion)
+                    .WithOne(r => r.OrdenIngreso)
+                    .HasForeignKey<OrdenIngreso>(o => o.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.Almacen)
+                    .WithMany()
+                    .HasForeignKey(o => o.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.AutorizadaPor)
+                    .WithMany()
+                    .HasForeignKey(o => o.AutorizadaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint("CK_OrdenIngreso_Total", "[TotalAceptado] >= 0"));
+            });
+
+            // OrdenIngreso -> OrdenIngresoDetalle
+            modelBuilder.Entity<OrdenIngresoDetalle>(entity =>
+            {
+                entity.HasIndex(x => new { x.OrdenIngresoId, x.NumeroLinea }).IsUnique();
+
+                entity.HasOne(x => x.OrdenIngreso)
+                    .WithMany(o => o.Detalles)
+                    .HasForeignKey(x => x.OrdenIngresoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Producto)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Lote)
+                    .WithMany()
+                    .HasForeignKey(x => x.LoteId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Linea", "[NumeroLinea] > 0");
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Cantidad", "[CantidadAceptada] > 0");
+                    t.HasCheckConstraint("CK_OrdenIngresoDetalle_Costo", "[CostoUnitario] >= 0");
+                });
+            });
+
+            // Recepcion (cabecera)
             modelBuilder.Entity<Recepcion>(entity =>
             {
-                entity.HasIndex(x => x.Numero)
-                    .IsUnique();
+                entity.Property(x => x.EstadoGuia).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => x.Numero).IsUnique();
+                entity.HasIndex(x => x.OrdenCompraId);
+                entity.HasIndex(x => new { x.Estado, x.FechaLlegada });
+
+                // Una guía válida solo puede usarse en una recepción
+                entity.HasIndex(x => new { x.ProveedorId, x.SerieGuia, x.NumeroGuia })
+                    .IsUnique()
+                    .HasFilter("[EstadoGuia] = 'Valida'");
 
                 entity.HasOne(x => x.OrdenCompra)
                     .WithMany()
                     .HasForeignKey(x => x.OrdenCompraId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
-        }
 
-        private static void ConfigurarRecepcionDetalle(
-            ModelBuilder modelBuilder)
-        {
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Almacen)
+                    .WithMany()
+                    .HasForeignKey(x => x.AlmacenId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<Usuario>()
+                    .WithMany()
+                    .HasForeignKey(x => x.CerradaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Bultos",
+                        "[Bultos] IS NULL OR [Bultos] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Descarga",
+                        "[InicioDescarga] IS NULL OR [FinDescarga] IS NULL OR " +
+                        "[FinDescarga] > [InicioDescarga]");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Temperatura",
+                        "[Temperatura] IS NULL OR " +
+                        "([Temperatura] >= -40 AND [Temperatura] <= 60)");
+
+                    t.HasCheckConstraint(
+                        "CK_Recepcion_Cierre",
+                        "[Estado] IN ('EnProceso', 'Anulada') OR [FechaCierre] IS NOT NULL");
+                });
+            });
+
+            // Recepcion -> RecepcionDetalle
+            // OrdenCompraDetalle -> RecepcionDetalle
             modelBuilder.Entity<RecepcionDetalle>(entity =>
             {
+                entity.Property(x => x.EstadoConteo).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.NumeroLinea }).IsUnique();
+                entity.HasIndex(x => x.OrdenCompraDetalleId);
+
+                entity.HasOne(d => d.Recepcion)
+                    .WithMany(r => r.Detalles)
+                    .HasForeignKey(d => d.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.OrdenCompraDetalle)
+                    .WithMany()
+                    .HasForeignKey(d => d.OrdenCompraDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(d => d.Producto)
+                    .WithMany()
+                    .HasForeignKey(d => d.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_RecepcionDetalle_Linea", "[NumeroLinea] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_RecepcionDetalle_Cantidades",
+                        "[CantidadOC] >= 0 AND [CantidadGuia] >= 0 AND " +
+                        "([CantidadContada] IS NULL OR [CantidadContada] >= 0) AND " +
+                        "([CantidadAceptada] IS NULL OR [CantidadAceptada] >= 0) AND " +
+                        "([CantidadRechazada] IS NULL OR [CantidadRechazada] >= 0) AND " +
+                        "[PrecioUnitarioOC] >= 0");
+                });
+            });
+
+            // Recepcion -> ControlComprobante -> ComprobanteProveedor
+            modelBuilder.Entity<ControlComprobante>(entity =>
+            {
+                entity.Property(x => x.Resultado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.Secuencia }).IsUnique();
+                entity.HasIndex(x => x.ComprobanteProveedorId);
+
                 entity.HasOne(x => x.Recepcion)
-                    .WithMany(x => x.Detalles)
+                    .WithMany(r => r.ControlesComprobante)
                     .HasForeignKey(x => x.RecepcionId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasOne(x => x.OrdenCompraDetalle)
+                entity.HasOne(x => x.ComprobanteProveedor)
                     .WithMany()
-                    .HasForeignKey(
-                        x => x.OrdenCompraDetalleId)
-                    .OnDelete(DeleteBehavior.Restrict);
-            });
-        }
-
-        private static void ConfigurarOrdenIngreso(
-            ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<OrdenIngreso>(entity =>
-            {
-                entity.HasOne(x => x.Recepcion)
-                    .WithOne(x => x.OrdenIngreso)
-                    .HasForeignKey<OrdenIngreso>(
-                        x => x.RecepcionId)
+                    .HasForeignKey(x => x.ComprobanteProveedorId)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                entity.HasIndex(x => x.Numero)
-                    .IsUnique();
-            });
-        }
-
-        private static void ConfigurarComprobanteLogistico(
-            ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<Comprobante>(entity =>
-            {
-                entity.Property(x => x.Importe)
-                    .HasPrecision(18, 2);
-
-                entity.HasOne(x => x.Recepcion)
+                entity.HasOne(x => x.ValidadoPor)
                     .WithMany()
-                    .HasForeignKey(x => x.RecepcionId)
+                    .HasForeignKey(x => x.ValidadoPorUsuarioId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
-        }
 
-        private static void ConfigurarInspeccionLote(
-            ModelBuilder modelBuilder)
-        {
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_ControlComprobante_Secuencia", "[Secuencia] > 0");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Importes",
+                        "[ImporteFacturado] >= 0 AND [ImporteEsperado] >= 0");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Observacion",
+                        "[Resultado] IN ('Pendiente', 'Conforme') OR [Observacion] IS NOT NULL");
+
+                    t.HasCheckConstraint(
+                        "CK_ControlComprobante_Refacturacion",
+                        "[RefacturacionSolicitada] = 0 OR [FechaSolicitudRefacturacion] IS NOT NULL");
+                });
+            });
+            // RecepcionDetalle -> InspeccionLote (1 a muchos)
             modelBuilder.Entity<InspeccionLote>(entity =>
             {
-                entity.Property(x => x.VidaUtilPct)
-                    .HasPrecision(5, 2);
+                entity.Property(x => x.Resultado)
+                    .HasConversion<string>()
+                    .HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionDetalleId, x.CodigoLote })
+                    .IsUnique();
+
+                entity.HasIndex(x => x.FechaVencimiento);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany(d => d.Inspecciones)
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Lote)
+                    .WithMany()
+                    .HasForeignKey(x => x.LoteId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.InspeccionadoPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.InspeccionadoPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_Cantidades",
+                        "[CantidadLote] > 0 AND [CantidadDanada] >= 0 AND " +
+                        "[CantidadDanada] <= [CantidadLote]");
+
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_Fechas",
+                        "[FechaFabricacion] IS NULL OR " +
+                        "[FechaVencimiento] >= [FechaFabricacion]");
+
+                    t.HasCheckConstraint(
+                        "CK_InspeccionLote_VidaUtil",
+                        "[VidaUtilPct] IS NULL OR " +
+                        "([VidaUtilPct] >= 0 AND [VidaUtilPct] <= 100)");
+                });
+            });
+
+            // Recepcion -> Discrepancia
+            modelBuilder.Entity<Discrepancia>(entity =>
+            {
+                entity.Property(x => x.Tipo).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Origen).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Estado).HasConversion<string>().HasMaxLength(20);
+                entity.Property(x => x.Accion).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.Estado });
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany(r => r.Discrepancias)
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasOne(x => x.RecepcionDetalle)
                     .WithMany()
-                    .HasForeignKey(
-                        x => x.RecepcionDetalleId)
+                    .HasForeignKey(x => x.RecepcionDetalleId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
-        }
 
-        private static void ConfigurarDiscrepancias(
-            ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<Discrepancias>(entity =>
-            {
-                entity.HasOne(x => x.Recepcion)
+                entity.HasOne(x => x.InspeccionLote)
                     .WithMany()
-                    .HasForeignKey(x => x.RecepcionId)
+                    .HasForeignKey(x => x.InspeccionLoteId)
                     .OnDelete(DeleteBehavior.Restrict);
-            });
-        }
 
-        private static void ConfigurarRecepcionEvidencia(
-            ModelBuilder modelBuilder)
-        {
+                entity.HasOne(x => x.Producto)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.ResueltaPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ResueltaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_Discrepancia_Cantidad", "[Cantidad] >= 0");
+
+                    t.HasCheckConstraint(
+                        "CK_Discrepancia_Resolucion",
+                        "[Estado] NOT IN ('Resuelta', 'Cerrada') OR [FechaResolucion] IS NOT NULL");
+                });
+            });
+            // Recepcion -> RecepcionEvidencia
             modelBuilder.Entity<RecepcionEvidencia>(entity =>
             {
+                entity.Property(x => x.Tipo).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.CodigoActividad });
+
                 entity.HasOne(x => x.Recepcion)
-                    .WithMany()
+                    .WithMany(r => r.Evidencias)
                     .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.RecepcionDetalle)
+                    .WithMany()
+                    .HasForeignKey(x => x.RecepcionDetalleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Discrepancia)
+                    .WithMany()
+                    .HasForeignKey(x => x.DiscrepanciaId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CapturadaPor)
+                    .WithMany()
+                    .HasForeignKey(x => x.CapturadaPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint("CK_RecepcionEvidencia_Tamano", "[TamanoBytes] >= 0"));
+            });
+            // Catálogo de actividades de PO.02 (15 filas fijas)
+            modelBuilder.Entity<ActividadRecepcion>(entity =>
+            {
+                entity.HasKey(x => x.Codigo);
+                entity.Property(x => x.Codigo).HasMaxLength(12).IsUnicode(false);
+                entity.Property(x => x.Modalidad).HasConversion<string>().HasMaxLength(20);
+                entity.HasIndex(x => x.Orden).IsUnique();
+
+                static ActividadRecepcion A(
+                    string codigo, string nombre, string subCodigo, string subNombre,
+                    ModalidadActividad modalidad, int orden) => new()
+                    {
+                        Codigo = codigo,
+                        Nombre = nombre,
+                        SubprocesoCodigo = subCodigo,
+                        SubprocesoNombre = subNombre,
+                        Modalidad = modalidad,
+                        Orden = orden
+                    };
+
+                const string s1 = "Recepción y validación documental";
+                const string s2 = "Conteo y verificación física";
+                const string s3 = "Inspección de calidad y vencimiento";
+                const string s4 = "Validación del comprobante de pago";
+                const string s5 = "Registro y cierre de recepción";
+
+                entity.HasData(
+                    A("PO.02.01.01", "Recibir transporte", "PO.02.01", s1, ModalidadActividad.Manual, 1),
+                    A("PO.02.01.02", "Verificar guía", "PO.02.01", s1, ModalidadActividad.Automatica, 2),
+                    A("PO.02.01.03", "Cotejar documentos", "PO.02.01", s1, ModalidadActividad.Automatica, 3),
+                    A("PO.02.02.01", "Descargar mercadería", "PO.02.02", s2, ModalidadActividad.Manual, 4),
+                    A("PO.02.02.02", "Contar unidades", "PO.02.02", s2, ModalidadActividad.Semiautomatica, 5),
+                    A("PO.02.02.03", "Contrastar conteo", "PO.02.02", s2, ModalidadActividad.Automatica, 6),
+                    A("PO.02.03.01", "Inspeccionar calidad", "PO.02.03", s3, ModalidadActividad.Semiautomatica, 7),
+                    A("PO.02.03.02", "Verificar vencimiento", "PO.02.03", s3, ModalidadActividad.Semiautomatica, 8),
+                    A("PO.02.03.03", "Clasificar lote", "PO.02.03", s3, ModalidadActividad.Automatica, 9),
+                    A("PO.02.04.01", "Recibir comprobante", "PO.02.04", s4, ModalidadActividad.Semiautomatica, 10),
+                    A("PO.02.04.02", "Cotejar comprobante", "PO.02.04", s4, ModalidadActividad.Automatica, 11),
+                    A("PO.02.04.03", "Verificar facturación", "PO.02.04", s4, ModalidadActividad.Automatica, 12),
+                    A("PO.02.05.01", "Registrar discrepancias", "PO.02.05", s5, ModalidadActividad.Semiautomatica, 13),
+                    A("PO.02.05.02", "Emitir orden de ingreso", "PO.02.05", s5, ModalidadActividad.Semiautomatica, 14),
+                    A("PO.02.05.03", "Notificar recepción", "PO.02.05", s5, ModalidadActividad.Automatica, 15));
+            });
+
+            // Recepcion -> BitacoraRecepcion
+            modelBuilder.Entity<BitacoraRecepcion>(entity =>
+            {
+                entity.Property(x => x.ActividadCodigo).HasMaxLength(12).IsUnicode(false);
+                entity.Property(x => x.Resultado).HasConversion<string>().HasMaxLength(20);
+
+                entity.HasIndex(x => new { x.RecepcionId, x.FechaRegistro });
+                entity.HasIndex(x => x.ActividadCodigo);
+
+                entity.HasOne(x => x.Recepcion)
+                    .WithMany(r => r.Bitacora)
+                    .HasForeignKey(x => x.RecepcionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Actividad)
+                    .WithMany()
+                    .HasForeignKey(x => x.ActividadCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Usuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(t =>
+                    t.HasCheckConstraint(
+                        "CK_BitacoraRecepcion_Duracion",
+                        "[DuracionSegundos] IS NULL OR [DuracionSegundos] >= 0"));
+            });
+            // OrdenCompra -> OrdenCompra
+
+
+            modelBuilder.Entity<OrdenCompra>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                modelBuilder.Entity<OrdenCompra>()
+                    .Property(x => x.Habilitado)
+                    .HasDefaultValue(true);
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .HasDefaultValue("BORRADOR")
+                    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6)
+                    .HasDefaultValue(1m);
+                entity.HasIndex(x => x.Numero)
+                    .IsUnique();
+
+                entity.Property(x => x.Numero)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.DescuentoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImpuestoTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(500);
+
+                entity.Property(x => x.MotivoAnulacion)
+                    .HasMaxLength(500);
+
+                entity.HasOne(x => x.Proveedor)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProveedorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CondicionPago)
+                    .WithMany()
+                    .HasForeignKey(x => x.CondicionPagoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Detalles)
+                    .WithOne(x => x.OrdenCompra)
+                    .HasForeignKey(x => x.OrdenCompraId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // OrdenCompraDetalle 
+
+            modelBuilder.Entity<OrdenCompraDetalle>(entity =>
+            {
+                entity.Property(x => x.Estado)
+       .HasMaxLength(30)
+       .HasDefaultValue("PENDIENTE")
+       .IsRequired();
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4)
+                    .HasDefaultValue(18m);
+
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.NumeroLinea
+                })
+                .IsUnique();
+
+                entity.HasIndex(x => new
+                {
+                    x.OrdenCompraId,
+                    x.ProductoId
+                });
+
+                entity.Property(x => x.CantidadOrdenada)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.CantidadRecibida)
+                    .HasPrecision(18, 4);
+
+                entity.Property(x => x.PrecioUnitario)
+                    .HasPrecision(18, 6);
+
+                entity.Property(x => x.PorcentajeDescuento)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteDescuento)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Subtotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.PorcentajeImpuesto)
+                    .HasPrecision(9, 4);
+
+                entity.Property(x => x.ImporteImpuesto)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.ImporteTotal)
+                    .HasPrecision(18, 2);
+
+                entity.Property(x => x.Estado)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.Observacion)
+                    .HasMaxLength(300);
+
+                entity.HasOne(x => x.Producto)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductoId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
         }

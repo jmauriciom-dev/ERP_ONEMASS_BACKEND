@@ -1,4 +1,4 @@
-using ERP_ONEMASS_BACKEND.Data;
+﻿using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
@@ -7,6 +7,8 @@ using ERP_ONEMASS_BACKEND.Services.Comprobantes;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using Microsoft.EntityFrameworkCore;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+using ERP_ONEMASS_BACKEND.Servicios;
 
 var builder = WebApplication.CreateBuilder(args);
 var conexionBaseDatos =
@@ -44,6 +46,15 @@ builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DACuentaPorPagar>();
 builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenCompra>();
+builder.Services.AddScoped<DARecepcion>();
+builder.Services.AddScoped<ISunatService, SunatSimulado>();
+builder.Services.AddScoped<DARecepcionDocumental>();
+builder.Services.AddScoped<DAConteoRecepcion>();
+builder.Services.AddScoped<DAInspeccionCalidad>();
+builder.Services.AddScoped<DAComprobanteRecepcion>();
+builder.Services.AddScoped<DACierreRecepcion>();
+
+
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<DACatalogosCompartidos>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
