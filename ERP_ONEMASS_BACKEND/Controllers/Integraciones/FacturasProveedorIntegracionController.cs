@@ -801,6 +801,32 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
     long id,
     CancellationToken cancellationToken)
         {
+            var strategy = _context.Database.CreateExecutionStrategy();
+            object resultado;
+
+            static InvalidOperationException CrearErrorHttp(
+                int statusCode,
+                string mensaje,
+                object respuesta)
+            {
+                var exception = new InvalidOperationException(mensaje);
+                exception.Data["StatusCode"] = statusCode;
+                exception.Data["Respuesta"] = respuesta;
+                return exception;
+            }
+
+            try
+            {
+                resultado = await strategy.ExecuteAsync<object>(async () =>
+                {
+                    _context.ChangeTracker.Clear();
+
+                    await using var transaccion =
+                        await _context.Database
+                            .BeginTransactionAsync(cancellationToken);
+
+                    try
+                    {
             var documento =
                 await _context.DocumentoProveedorRecibido
                     .FirstOrDefaultAsync(
@@ -811,37 +837,39 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (documento is null)
             {
-                return NotFound(new
+                throw CrearErrorHttp(
+                    StatusCodes.Status404NotFound,
+                    "El documento recibido no existe.",
+                    new
                 {
                     mensaje = "El documento recibido no existe."
-                });
+                    });
             }
 
             if (documento.ComprobanteProveedorId.HasValue)
             {
-                return Conflict(new
+                throw CrearErrorHttp(
+                    StatusCodes.Status409Conflict,
+                    "La factura ya fue confirmada anteriormente.",
+                    new
                 {
                     mensaje =
                         "La factura ya fue confirmada anteriormente.",
                     comprobanteProveedorId =
                         documento.ComprobanteProveedorId
-                });
+                    });
             }
 
             if (documento.EstadoProcesamiento !=
                 EstadoProcesamientoDocumento.PendienteAsociacion)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        "La factura no está pendiente de asociación."
-                });
+                throw new InvalidOperationException(
+                    "La factura no está pendiente de asociación."
+                );
             }
 
             FacturaXmlExtraida factura;
 
-            try
-            {
                 await using var streamXml =
                     new MemoryStream(
                         Encoding.UTF8.GetBytes(
@@ -853,14 +881,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                     streamXml,
                     cancellationToken
                 );
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new
-                {
-                    mensaje = ex.Message
-                });
-            }
 
             var proveedor =
                 await _context.Proveedor
@@ -873,12 +893,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (proveedor is null)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        $"No existe un proveedor habilitado " +
-                        $"con RUC {factura.RucEmisor}."
-                });
+                throw new InvalidOperationException(
+                    $"No existe un proveedor habilitado con RUC {factura.RucEmisor}."
+                );
             }
 
             var ordenCompra =
@@ -894,12 +911,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (ordenCompra is null)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        "La orden de compra indicada en el XML " +
-                        "no existe o no pertenece al proveedor."
-                });
+                throw new InvalidOperationException(
+                    "La orden de compra indicada en el XML no existe o no pertenece al proveedor."
+                );
             }
 
             var recepcion =
@@ -917,12 +931,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (recepcion is null)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        "La recepción indicada no corresponde " +
-                        "a la orden y al proveedor."
-                });
+                throw new InvalidOperationException(
+                    "La recepción indicada no corresponde a la orden y al proveedor."
+                );
             }
 
             var tipoComprobanteExiste =
@@ -937,11 +948,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (!tipoComprobanteExiste)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        "El tipo de comprobante no está habilitado."
-                });
+                throw new InvalidOperationException(
+                    "El tipo de comprobante no está habilitado."
+                );
             }
 
             var monedaExiste =
@@ -955,11 +964,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (!monedaExiste)
             {
-                return BadRequest(new
-                {
-                    mensaje =
-                        "La moneda del XML no está registrada."
-                });
+                throw new InvalidOperationException(
+                    "La moneda del XML no está registrada."
+                );
             }
 
             var comprobanteDuplicado =
@@ -979,11 +986,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
             if (comprobanteDuplicado)
             {
-                return Conflict(new
-                {
-                    mensaje =
-                        "El comprobante ya está registrado."
-                });
+                throw CrearErrorHttp(
+                    StatusCodes.Status409Conflict,
+                    "El comprobante ya está registrado.",
+                    new { mensaje = "El comprobante ya está registrado." }
+                );
             }
 
             var detallesNuevos =
@@ -1005,12 +1012,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
                 if (producto is null)
                 {
-                    return BadRequest(new
-                    {
-                        mensaje =
-                            $"No existe el producto " +
-                            $"{detalleXml.CodigoProducto}."
-                    });
+                    throw new InvalidOperationException(
+                        $"No existe el producto {detalleXml.CodigoProducto}."
+                    );
                 }
 
                 var ordenDetalle =
@@ -1026,12 +1030,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
                 if (ordenDetalle is null)
                 {
-                    return BadRequest(new
-                    {
-                        mensaje =
-                            $"El producto {producto.SKU} " +
-                            "no pertenece a la orden."
-                    });
+                    throw new InvalidOperationException(
+                        $"El producto {producto.SKU} no pertenece a la orden."
+                    );
                 }
 
                 var recepcionDetalle =
@@ -1047,12 +1048,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
                 if (recepcionDetalle is null)
                 {
-                    return BadRequest(new
-                    {
-                        mensaje =
-                            $"El producto {producto.SKU} " +
-                            "no figura en la recepción."
-                    });
+                    throw new InvalidOperationException(
+                        $"El producto {producto.SKU} no figura en la recepción."
+                    );
                 }
 
                 var subtotalLinea =
@@ -1108,14 +1106,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                 numeroLinea++;
             }
 
-            await using var transaccion =
-                await _context.Database
-                    .BeginTransactionAsync(
-                        cancellationToken
-                    );
-
-            try
-            {
                 var ahoraUtc = DateTime.UtcNow;
 
                 var comprobante =
@@ -1212,7 +1202,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                     cancellationToken
                 );
 
-                return Ok(new
+                return new
                 {
                     mensaje =
                         "Factura asociada y enviada " +
@@ -1227,14 +1217,32 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                         documento.EstadoProcesamiento.ToString(),
                     resultadoValidacion =
                         validacion.ResultadoCodigo
+                };
+            }
+                    catch
+                    {
+                        await transaccion.RollbackAsync(cancellationToken);
+                        throw;
+                    }
+                });
+
+                return Ok(resultado);
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (ex.Data["StatusCode"] is int statusCode &&
+                    ex.Data["Respuesta"] is object respuesta)
+                {
+                    return StatusCode(statusCode, respuesta);
+                }
+
+                return BadRequest(new
+                {
+                    mensaje = ex.Message
                 });
             }
             catch (Exception ex)
             {
-                await transaccion.RollbackAsync(
-                    cancellationToken
-                );
-
                 return StatusCode(
                     StatusCodes.Status500InternalServerError,
                     new
