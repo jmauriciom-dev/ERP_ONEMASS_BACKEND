@@ -1023,6 +1023,104 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             });
         }
 
+        // =====================================================
+        // GET: CONSULTAR CUENTA POR PAGAR DEL COMPROBANTE
+        // =====================================================
+
+        [HttpGet("{id:long}/cuenta-por-pagar")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ObtenerCuentaPorPagar(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje =
+                        "El identificador del comprobante no es válido."
+                });
+            }
+
+            var comprobanteExiste =
+                await _context.ComprobanteProveedor
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.ComprobanteProveedorId == id,
+                        cancellationToken
+                    );
+
+            if (!comprobanteExiste)
+            {
+                return NotFound(new
+                {
+                    mensaje =
+                        "El comprobante del proveedor no existe."
+                });
+            }
+
+            var cuenta =
+                await _context.CuentaPorPagar
+                    .AsNoTracking()
+                    .Where(
+                        x =>
+                            x.ComprobanteProveedorId == id &&
+                            x.Habilitado
+                    )
+                    .Select(x => new
+                    {
+                        x.CuentaPorPagarId,
+                        x.Codigo,
+                        x.ProveedorId,
+                        x.ComprobanteProveedorId,
+                        x.FechaRegistro,
+                        x.FechaVencimiento,
+                        x.MonedaCodigo,
+                        x.TipoCambio,
+                        x.ImporteOriginal,
+                        x.ImporteMonedaBase,
+                        x.SaldoPendiente,
+
+                        estado =
+                            x.Estado.ToString(),
+
+                        x.Bloqueada,
+
+                        cantidadCuotas =
+                            x.Cuotas.Count,
+
+                        cuotas = x.Cuotas
+                            .OrderBy(c => c.NumeroCuota)
+                            .Select(c => new
+                            {
+                                c.CuotaCuentaPorPagarId,
+                                c.NumeroCuota,
+                                c.FechaVencimiento,
+                                c.ImporteCuota,
+                                c.SaldoCuota
+                            })
+                            .ToList()
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+            if (cuenta is null)
+            {
+                return Ok(new
+                {
+                    existe = false,
+                    cuenta = (object?)null
+                });
+            }
+
+            return Ok(new
+            {
+                existe = true,
+                cuenta
+            });
+        }
+
 
         // =====================================================
         // POST: APROBAR Y GENERAR CUENTA POR PAGAR
