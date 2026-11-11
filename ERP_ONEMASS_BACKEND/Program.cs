@@ -18,11 +18,15 @@ var conexionBaseDatos =
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
         conexionBaseDatos,
-        sqlOptions => sqlOptions.EnableRetryOnFailure(
-            maxRetryCount: 5,
-            maxRetryDelay: TimeSpan.FromSeconds(10),
-            errorNumbersToAdd: null
-        )
+        sqlOptions =>
+        {
+            sqlOptions.EnableRetryOnFailure(
+                maxRetryCount: 6,
+                maxRetryDelay: TimeSpan.FromSeconds(10),
+                errorNumbersToAdd: null
+            );
+            sqlOptions.CommandTimeout(60);
+        }
     ));
 
 builder.Services.AddControllersWithViews();
