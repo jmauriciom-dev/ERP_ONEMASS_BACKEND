@@ -132,36 +132,44 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var tipo = await ValidarCabeceraAsync(dto);
             var detalles = await ConstruirDetallesAsync(dto, tipo);
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            await estrategia.ExecuteAsync(async () =>
             {
-                await _context.SolicitudPedidoDetalle
-                    .Where(d => d.SolicitudPedidoId == id)
-                    .ExecuteDeleteAsync();
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba el estado de la solicitud antes de reintentar.");
 
-                solicitud.AreaSolicitante = dto.AreaSolicitante.Trim();
-                solicitud.CentroCostoId = dto.CentroCostoId;
-                solicitud.Tipo = tipo;
-                solicitud.Observacion = ComprasUtil.Normalizar(dto.Observacion);
-                solicitud.Estado = EstadoSolicitudPedido.PendienteAutorizacion;
-                solicitud.MotivoRechazo = null;
-                solicitud.FechaDecision = null;
-                solicitud.FechaModificacion = DateTime.UtcNow;
-
-                foreach (var d in detalles)
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    solicitud.Detalles.Add(d);
-                }
+                    await _context.SolicitudPedidoDetalle
+                        .Where(d => d.SolicitudPedidoId == id)
+                        .ExecuteDeleteAsync();
 
-                await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
-            }
-            catch (DbUpdateException)
-            {
-                await transaccion.RollbackAsync();
-                throw new InvalidOperationException(
-                    "No se pudo corregir la solicitud. Revisa los datos e inténtalo de nuevo.");
-            }
+                    solicitud.AreaSolicitante = dto.AreaSolicitante.Trim();
+                    solicitud.CentroCostoId = dto.CentroCostoId;
+                    solicitud.Tipo = tipo;
+                    solicitud.Observacion = ComprasUtil.Normalizar(dto.Observacion);
+                    solicitud.Estado = EstadoSolicitudPedido.PendienteAutorizacion;
+                    solicitud.MotivoRechazo = null;
+                    solicitud.FechaDecision = null;
+                    solicitud.FechaModificacion = DateTime.UtcNow;
+
+                    foreach (var d in detalles)
+                    {
+                        solicitud.Detalles.Add(d);
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaccion.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    await transaccion.RollbackAsync();
+                    throw new InvalidOperationException(
+                        "No se pudo corregir la solicitud. Revisa los datos e inténtalo de nuevo.");
+                }
+            });
 
             return await ObtenerAsync(id);
         }
