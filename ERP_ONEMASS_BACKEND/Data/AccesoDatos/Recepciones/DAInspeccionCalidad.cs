@@ -345,13 +345,13 @@ public class DAInspeccionCalidad
         _recepcion.RegistrarBitacora(
             recepcion, "PO.02.03.03",
             resultado.TodosAprobados ? ResultadoActividad.Completada : ResultadoActividad.ConObservaciones,
-            resultado.Mensaje);
+            resultado.Mensaje,
+            usuarioId);
 
         await _db.SaveChangesAsync();
         return resultado;
     }
 
-    // ---------- Utilitarios ----------
 
     private List<InspeccionLote> Vigentes(RecepcionDetalle d)
         => d.Inspecciones.Where(x => _db.Entry(x).State != EntityState.Deleted).ToList();

@@ -7,11 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 
-/// <summary>
-/// PO.02.05 Registro y cierre de recepción:
-/// registrar discrepancias (.01), emitir la orden de ingreso (.02) y notificar (.03).
-/// También entrega la bitácora y los almacenes de destino.
-/// </summary>
 public class DACierreRecepcion
 {
     private const string ActividadDiscrepancias = "PO.02.05.01";
@@ -312,7 +307,8 @@ public class DACierreRecepcion
 
             _recepcion.RegistrarBitacora(
                 recepcion, "PO.02.05.03", ResultadoActividad.Completada,
-                $"Notificada a: {string.Join(", ", notificaciones.Select(n => n.Destino))}.");
+                $"Notificada a: {string.Join(", ", notificaciones.Select(n => n.Destino))}.",
+                usuarioId);
 
             await _db.SaveChangesAsync();
 
@@ -538,7 +534,7 @@ public class DACierreRecepcion
     /// <summary>OI-2026-000001. Se llama dentro de la transacción, con el candado tomado.</summary>
     private async Task<string> SiguienteNumeroAsync()
     {
-        var prefijo = $"OI-{DateTime.UtcNow.Year}-";
+        var prefijo = $"OI-{HoraPeru.Ahora().Year}-";
 
         var ultimo = await _db.OrdenIngreso
             .Where(o => o.Numero.StartsWith(prefijo))

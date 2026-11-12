@@ -25,6 +25,7 @@ public class DARecepcionDocumental
         _recepcion = recepcion;
         _sunat = sunat;
     }
+
     public async Task<List<OrdenPendienteDto>> ListarOrdenesPendientesAsync()
     {
         return await _db.OrdenCompra
@@ -55,11 +56,9 @@ public class DARecepcionDocumental
             .ToListAsync();
     }
 
-
     public async Task<RecepcionDto> RegistrarLlegadaAsync(
         RegistrarLlegadaDto dto, int? usuarioId = null)
     {
-
         if (dto.FechaLlegada > DateTime.UtcNow.AddMinutes(5))
             throw new InvalidOperationException("La fecha de llegada no puede ser futura.");
 
@@ -145,6 +144,7 @@ public class DARecepcionDocumental
 
         return (await _recepcion.ObtenerAsync(recepcionId))!;
     }
+
     public async Task<GuiaVerificadaDto> VerificarGuiaAsync(
         long recepcionId, VerificarGuiaDto dto, int? usuarioId = null)
     {
@@ -203,7 +203,7 @@ public class DARecepcionDocumental
                 : "SUNAT no reconoce la guía de remisión electrónica. Sin guía válida no se recepciona.";
 
             _recepcion.RegistrarBitacora(
-                recepcion, "PO.02.01.02", ResultadoActividad.Rechazada, resultado.Mensaje);
+                recepcion, "PO.02.01.02", ResultadoActividad.Rechazada, resultado.Mensaje, usuarioId);
 
             await _db.SaveChangesAsync();
             return resultado;
@@ -214,7 +214,7 @@ public class DARecepcionDocumental
 
         _recepcion.RegistrarBitacora(
             recepcion, "PO.02.01.02", ResultadoActividad.Completada,
-            $"Guía {resultado.Guia} válida en SUNAT.");
+            $"Guía {resultado.Guia} válida en SUNAT.", usuarioId);
 
         var conformes = true;
 
@@ -302,11 +302,13 @@ public class DARecepcionDocumental
         _recepcion.RegistrarBitacora(
             recepcion, "PO.02.01.03",
             conformes ? ResultadoActividad.Completada : ResultadoActividad.ConObservaciones,
-            conformes ? "Guía y OC coinciden." : "Se encontraron diferencias entre la guía y la OC.");
+            conformes ? "Guía y OC coinciden." : "Se encontraron diferencias entre la guía y la OC.",
+            usuarioId);
 
         await _db.SaveChangesAsync();
         return resultado;
     }
+
     private async Task<string> SiguienteNumeroAsync()
     {
         var prefijo = $"REC-{HoraPeru.Ahora().Year}-";
