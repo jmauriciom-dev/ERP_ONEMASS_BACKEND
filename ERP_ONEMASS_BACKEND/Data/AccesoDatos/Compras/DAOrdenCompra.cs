@@ -142,25 +142,33 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             await ValidarAsync(dto);
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            await estrategia.ExecuteAsync(async () =>
             {
-                await _context.OrdenCompraDetalle
-                    .Where(d => d.OrdenCompraId == id)
-                    .ExecuteDeleteAsync();
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba el estado de la orden antes de reintentar.");
 
-                Aplicar(oc, dto);
-                oc.FechaModificacion = DateTime.UtcNow;
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    await _context.OrdenCompraDetalle
+                        .Where(d => d.OrdenCompraId == id)
+                        .ExecuteDeleteAsync();
 
-                await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
-            }
-            catch (DbUpdateException)
-            {
-                await transaccion.RollbackAsync();
-                throw new InvalidOperationException(
-                    "No se pudo actualizar la orden de compra. Revisa los datos e inténtalo de nuevo.");
-            }
+                    Aplicar(oc, dto);
+                    oc.FechaModificacion = DateTime.UtcNow;
+
+                    await _context.SaveChangesAsync();
+                    await transaccion.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    await transaccion.RollbackAsync();
+                    throw new InvalidOperationException(
+                        "No se pudo actualizar la orden de compra. Revisa los datos e inténtalo de nuevo.");
+                }
+            });
 
             return await ObtenerAsync(id);
         }

@@ -349,68 +349,76 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 })
                 .ToList();
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            await estrategia.ExecuteAsync(async () =>
             {
-                var cotizacion = solicitud.Cotizaciones.FirstOrDefault(c => c.ProveedorId == proveedorId);
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba si se registró la cotización antes de reintentar.");
 
-                if (cotizacion is null)
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    cotizacion = new Cotizacion
+                    var cotizacion = solicitud.Cotizaciones.FirstOrDefault(c => c.ProveedorId == proveedorId);
+
+                    if (cotizacion is null)
                     {
-                        SolicitudCotizacionId = solicitud.Id,
-                        ProveedorId = proveedorId,
-                        Habilitado = true,
-                        FechaCreacion = DateTime.UtcNow
-                    };
-                    _context.Cotizacion.Add(cotizacion);
-                }
-                else
-                {
-                    // El proveedor corrige su cotización: se reemplazan sus precios.
-                    await _context.CotizacionDetalle
-                        .Where(d => d.CotizacionId == cotizacion.Id)
-                        .ExecuteDeleteAsync();
+                        cotizacion = new Cotizacion
+                        {
+                            SolicitudCotizacionId = solicitud.Id,
+                            ProveedorId = proveedorId,
+                            Habilitado = true,
+                            FechaCreacion = DateTime.UtcNow
+                        };
+                        _context.Cotizacion.Add(cotizacion);
+                    }
+                    else
+                    {
+                        // El proveedor corrige su cotización: se reemplazan sus precios.
+                        await _context.CotizacionDetalle
+                            .Where(d => d.CotizacionId == cotizacion.Id)
+                            .ExecuteDeleteAsync();
 
-                    cotizacion.FechaModificacion = DateTime.UtcNow;
-                }
+                        cotizacion.FechaModificacion = DateTime.UtcNow;
+                    }
 
-                cotizacion.FechaCotizacion = ComprasUtil.HoyPeru();
-                cotizacion.PlazoEntregaDias = dto.PlazoEntregaDias;
-                cotizacion.MonedaCodigo = moneda;
-                cotizacion.Total = detalles.Sum(d => d.Importe);
-                cotizacion.Estado = EstadoCotizacion.Registrada;
+                    cotizacion.FechaCotizacion = ComprasUtil.HoyPeru();
+                    cotizacion.PlazoEntregaDias = dto.PlazoEntregaDias;
+                    cotizacion.MonedaCodigo = moneda;
+                    cotizacion.Total = detalles.Sum(d => d.Importe);
+                    cotizacion.Estado = EstadoCotizacion.Registrada;
 
-                foreach (var d in detalles)
-                {
-                    cotizacion.Detalles.Add(d);
-                }
+                    foreach (var d in detalles)
+                    {
+                        cotizacion.Detalles.Add(d);
+                    }
 
-                await _context.SaveChangesAsync();
-
-                // Con 3 o más cotizaciones registradas, la solicitud pasa a COTIZADA.
-                var registradas = await _context.Cotizacion.CountAsync(c =>
-                    c.SolicitudCotizacionId == solicitud.Id && c.Estado == EstadoCotizacion.Registrada);
-
-                var nuevoEstado = registradas >= MinimoProveedores
-                    ? EstadoSolicitudCotizacion.Cotizada
-                    : EstadoSolicitudCotizacion.Abierta;
-
-                if (solicitud.Estado != nuevoEstado)
-                {
-                    solicitud.Estado = nuevoEstado;
-                    solicitud.FechaModificacion = DateTime.UtcNow;
                     await _context.SaveChangesAsync();
-                }
 
-                await transaccion.CommitAsync();
-            }
-            catch (DbUpdateException)
-            {
-                await transaccion.RollbackAsync();
-                throw new InvalidOperationException(
-                    "No se pudo registrar la cotización. Revisa los datos e inténtalo de nuevo.");
-            }
+                    // Con 3 o más cotizaciones registradas, la solicitud pasa a COTIZADA.
+                    var registradas = await _context.Cotizacion.CountAsync(c =>
+                        c.SolicitudCotizacionId == solicitud.Id && c.Estado == EstadoCotizacion.Registrada);
+
+                    var nuevoEstado = registradas >= MinimoProveedores
+                        ? EstadoSolicitudCotizacion.Cotizada
+                        : EstadoSolicitudCotizacion.Abierta;
+
+                    if (solicitud.Estado != nuevoEstado)
+                    {
+                        solicitud.Estado = nuevoEstado;
+                        solicitud.FechaModificacion = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                    }
+
+                    await transaccion.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    await transaccion.RollbackAsync();
+                    throw new InvalidOperationException(
+                        "No se pudo registrar la cotización. Revisa los datos e inténtalo de nuevo.");
+                }
+            });
 
             return await ObtenerAsync(id);
         }
@@ -603,37 +611,45 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     .ToList()
             };
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            return await estrategia.ExecuteAsync(async () =>
             {
-                var orden = await _daOrdenCompra.CrearAsync(guardar);
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba si se generó la orden antes de reintentar.");
 
-                solicitud.OrdenCompraId = orden.OrdenCompraId;
-                solicitud.Estado = EstadoSolicitudCotizacion.ConOrdenCompra;
-                solicitud.FechaModificacion = DateTime.UtcNow;
-
-                var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
-
-                var pedidos = await _context.SolicitudPedido
-                    .Where(s => pedidoIds.Contains(s.Id))
-                    .ToListAsync();
-
-                foreach (var p in pedidos)
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    p.Estado = EstadoSolicitudPedido.ConOrdenCompra;
-                    p.FechaModificacion = DateTime.UtcNow;
+                    var orden = await _daOrdenCompra.CrearAsync(guardar);
+
+                    solicitud.OrdenCompraId = orden.OrdenCompraId;
+                    solicitud.Estado = EstadoSolicitudCotizacion.ConOrdenCompra;
+                    solicitud.FechaModificacion = DateTime.UtcNow;
+
+                    var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
+
+                    var pedidos = await _context.SolicitudPedido
+                        .Where(s => pedidoIds.Contains(s.Id))
+                        .ToListAsync();
+
+                    foreach (var p in pedidos)
+                    {
+                        p.Estado = EstadoSolicitudPedido.ConOrdenCompra;
+                        p.FechaModificacion = DateTime.UtcNow;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaccion.CommitAsync();
+
+                    return orden;
                 }
-
-                await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
-
-                return orden;
-            }
-            catch
-            {
-                await transaccion.RollbackAsync();
-                throw;
-            }
+                catch
+                {
+                    await transaccion.RollbackAsync();
+                    throw;
+                }
+            });
         }
 
         // ---------- Auxiliares ----------
