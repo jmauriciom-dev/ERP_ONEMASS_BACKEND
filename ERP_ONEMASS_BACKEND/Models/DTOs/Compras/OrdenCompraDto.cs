@@ -16,7 +16,7 @@
     public record OrdenCompraDetalleDto(
         long OrdenCompraDetalleId,
         int NumeroLinea,
-        int ProductoId,
+        int? ProductoId,
         string ProductoSku,
         string ProductoNombre,
         decimal CantidadOrdenada,
@@ -55,6 +55,10 @@
         List<OrdenCompraDetalleDto> Detalles
     )
     {
+        public string TipoCompra { get; init; } = "MATERIAL";
+        public long? SolicitudCotizacionId { get; init; }
+        public DateTime? FechaConformidadServicio { get; init; }
+        public string? ObservacionConformidadServicio { get; init; }
         public string? SolicitudCotizacionNumero { get; init; }
         public List<string> SolicitudesPedido { get; init; } = [];
     }
