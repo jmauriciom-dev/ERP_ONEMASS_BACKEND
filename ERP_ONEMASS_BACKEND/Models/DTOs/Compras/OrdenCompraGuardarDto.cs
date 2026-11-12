@@ -7,6 +7,10 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona un proveedor.")]
         public int ProveedorId { get; set; }
 
+        public string TipoCompra { get; set; } = "MATERIAL";
+
+        public long? SolicitudCotizacionId { get; set; }
+
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona una condición de pago.")]
         public int CondicionPagoId { get; set; }
 
@@ -33,8 +37,15 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
 
     public class OrdenCompraDetalleGuardarDto
     {
-        [Range(1, int.MaxValue, ErrorMessage = "Selecciona un producto.")]
-        public int ProductoId { get; set; }
+        public int? ProductoId { get; set; }
+
+        public long? SolicitudCotizacionItemId { get; set; }
+
+        [StringLength(200)]
+        public string? Descripcion { get; set; }
+
+        [StringLength(30)]
+        public string? Unidad { get; set; }
 
         [Range(0.0001, 999999999, ErrorMessage = "La cantidad debe ser mayor que cero.")]
         public decimal CantidadOrdenada { get; set; }
@@ -58,5 +69,11 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         [StringLength(500, MinimumLength = 10,
             ErrorMessage = "El motivo debe tener entre 10 y 500 caracteres.")]
         public string Motivo { get; set; } = string.Empty;
+    }
+
+    public class ConformidadServicioDto
+    {
+        [Required, StringLength(500, MinimumLength = 10)]
+        public string Observacion { get; set; } = string.Empty;
     }
 }

@@ -35,24 +35,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             return Ok(orden);
         }
 
-        [HttpPost]
-        public async Task<IActionResult> Crear([FromBody] OrdenCompraGuardarDto dto)
-        {
-            try
-            {
-                var orden = await _daOrdenCompra.CrearAsync(dto);
-
-                return CreatedAtAction(
-                    nameof(Obtener),
-                    new { id = orden.OrdenCompraId },
-                    orden);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { mensaje = ex.Message });
-            }
-        }
-
         [HttpPut("{id:long}")]
         public Task<IActionResult> Actualizar(long id, [FromBody] OrdenCompraGuardarDto dto)
             => Ejecutar(() => _daOrdenCompra.ActualizarAsync(id, dto));
@@ -64,6 +46,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         [HttpPost("{id:long}/enviar")]
         public Task<IActionResult> Enviar(long id)
             => Ejecutar(() => _daOrdenCompra.EnviarAsync(id));
+
+        [HttpPost("{id:long}/conformidad-servicio")]
+        public Task<IActionResult> RegistrarConformidadServicio(long id, [FromBody] ConformidadServicioDto dto)
+            => Ejecutar(() => _daOrdenCompra.RegistrarConformidadServicioAsync(id, dto.Observacion));
 
         [HttpPost("{id:long}/anular")]
         public Task<IActionResult> Anular(long id, [FromBody] AnularOrdenCompraDto dto)
