@@ -642,7 +642,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     await _context.SaveChangesAsync();
                     await transaccion.CommitAsync();
 
-                    return orden;
+                    return (await _daOrdenCompra.ObtenerAsync(orden.OrdenCompraId))!;
                 }
                 catch
                 {

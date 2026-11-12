@@ -51,7 +51,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         public async Task<OrdenCompraDto?> ObtenerAsync(long id)
         {
-            return await _context.OrdenCompra
+            var orden = await _context.OrdenCompra
                 .AsNoTracking()
                 .Where(o => o.Id == id && o.Habilitado)
                 .Select(o => new OrdenCompraDto(
@@ -60,6 +60,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     o.ProveedorId,
                     o.Proveedor.RazonSocial,
                     o.Proveedor.Ruc,
+                    o.Proveedor.Direccion,
                     o.CondicionPagoId,
                     o.MonedaCodigo,
                     o.TipoCambio,
@@ -94,6 +95,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                             d.Estado))
                         .ToList()))
                 .FirstOrDefaultAsync();
+
+            if (orden is null) return null;
+
+            var origen = await _context.SolicitudCotizacion
+                .AsNoTracking()
+                .Where(s => s.OrdenCompraId == id)
+                .Select(s => new
+                {
+                    s.Numero,
+                    Solicitudes = s.Solicitudes
+                        .Select(x => x.SolicitudPedido.Numero)
+                        .ToList()
+                })
+                .FirstOrDefaultAsync();
+
+            return orden with
+            {
+                SolicitudCotizacionNumero = origen?.Numero,
+                SolicitudesPedido = origen?.Solicitudes ?? []
+            };
         }
 
         // ---------- Crear / Actualizar ----------
