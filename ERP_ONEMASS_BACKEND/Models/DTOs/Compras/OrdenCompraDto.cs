@@ -36,6 +36,7 @@
         int ProveedorId,
         string ProveedorRazonSocial,
         string ProveedorRuc,
+        string? ProveedorDireccion,
         int CondicionPagoId,
         string MonedaCodigo,
         decimal TipoCambio,
@@ -52,5 +53,9 @@
         DateTime? FechaCierre,
         string? MotivoAnulacion,
         List<OrdenCompraDetalleDto> Detalles
-    );
+    )
+    {
+        public string? SolicitudCotizacionNumero { get; init; }
+        public List<string> SolicitudesPedido { get; init; } = [];
+    }
 }
