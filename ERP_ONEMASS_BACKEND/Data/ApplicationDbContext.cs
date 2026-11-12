@@ -59,6 +59,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<SolicitudPedido> SolicitudPedido { get; set; } = null!;
         public DbSet<SolicitudPedidoDetalle> SolicitudPedidoDetalle { get; set; } = null!;
         public DbSet<SolicitudCotizacion> SolicitudCotizacion { get; set; } = null!;
+        public DbSet<CatalogoServicio> CatalogoServicio { get; set; } = null!;
         public DbSet<SolicitudCotizacionItem> SolicitudCotizacionItem { get; set; } = null!;
         public DbSet<SolicitudCotizacionSolicitud> SolicitudCotizacionSolicitud { get; set; } = null!;
         public DbSet<SolicitudCotizacionProveedor> SolicitudCotizacionProveedor { get; set; } = null!;
@@ -534,6 +535,10 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .HasMaxLength(30)
                     .IsRequired();
 
+                entity.Property(x => x.TipoCompra).HasMaxLength(10).HasDefaultValue("MATERIAL").IsRequired();
+                entity.HasOne<SolicitudCotizacion>().WithMany()
+                    .HasForeignKey(x => x.SolicitudCotizacionId).OnDelete(DeleteBehavior.Restrict);
+
                 entity.HasIndex(x => x.Numero)
                     .IsUnique();
 
@@ -605,6 +610,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             modelBuilder.Entity<OrdenCompraDetalle>(entity =>
             {
+                entity.HasOne<SolicitudCotizacionItem>().WithMany()
+                    .HasForeignKey(x => x.SolicitudCotizacionItemId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasKey(x => x.Id);
 
                 entity.Property(x => x.Estado)

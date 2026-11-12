@@ -5,6 +5,7 @@
     public static class TipoSolicitudPedido
     {
         public const string Material = "MATERIAL";
+        public const string Activo = "ACTIVO";
         public const string Servicio = "SERVICIO";
     }
 
