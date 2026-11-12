@@ -272,7 +272,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 throw new InvalidOperationException("La llegada estimada no puede ser anterior a la salida.");
             }
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
             try
             {
                 var solicitud = new SolicitudTransporte
@@ -303,8 +302,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 };
                 _context.ProgramacionTransporte.Add(programacion);
 
-                await _context.SaveChangesAsync();
-
                 // Completa los datos de transporte de la guía.
                 guia.VehiculoId = vehiculo.IdVehiculo;
                 guia.Placa = vehiculo.Placa;
@@ -313,15 +310,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 guia.ConductorLicencia = conductor.NumeroLicencia;
                 guia.FechaModificacion = DateTime.UtcNow;
 
-                pedido.ProgramacionTransporteId = programacion.IdProgramacionTransporte;
+                // Una sola operación de guardado permite que EF aplique la transacción
+                // implícita y sea compatible con EnableRetryOnFailure.
+                pedido.ProgramacionTransporte = programacion;
                 pedido.FechaModificacion = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
             }
             catch (DbUpdateException)
             {
-                await transaccion.RollbackAsync();
                 throw new InvalidOperationException("No se pudo asignar el camión. Inténtalo de nuevo.");
             }
 
