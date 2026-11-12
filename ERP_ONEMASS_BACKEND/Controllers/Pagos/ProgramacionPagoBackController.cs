@@ -10,13 +10,16 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
     public class ProgramacionPagoBackController : ControllerBase
     {
         private readonly DAProgramacionPago _daProgramacionPago;
+        private readonly DAOrdenPago _daOrdenPago;
         private readonly ILogger<ProgramacionPagoBackController> _logger;
 
         public ProgramacionPagoBackController(
             DAProgramacionPago daProgramacionPago,
+            DAOrdenPago daOrdenPago,
             ILogger<ProgramacionPagoBackController> logger)
         {
             _daProgramacionPago = daProgramacionPago;
+            _daOrdenPago = daOrdenPago;
             _logger = logger;
         }
 
@@ -226,6 +229,101 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                     TipoErrorProgramacionPago.Conflicto => Conflict(respuesta),
                     _ => BadRequest(respuesta)
                 };
+            }
+        }
+
+        // =====================================================
+        // GENERACIÓN DE ORDEN DE PAGO
+        // =====================================================
+
+        /// <summary>
+        /// Genera una OrdenPago a partir de una ProgramacionPago
+        /// en estado Autorizada.
+        /// Si ya existe una OrdenPago en estado Generada para esta
+        /// programación, la devuelve sin crear un duplicado (HTTP 200,
+        /// TipoResultado = "EXISTENTE").
+        /// </summary>
+        [HttpPost("{programacionId:long}/generar-orden-pago")]
+        [ProducesResponseType(
+            typeof(OrdenPagoGeneradaDto),
+            StatusCodes.Status201Created
+        )]
+        [ProducesResponseType(
+            typeof(OrdenPagoGeneradaDto),
+            StatusCodes.Status200OK
+        )]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GenerarOrdenPago(
+            long programacionId,
+            [FromBody] GenerarOrdenPagoDto solicitud,
+            CancellationToken cancellationToken)
+        {
+            // Validación básica de la ruta
+            if (programacionId <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje = "El identificador de programación de pago no es válido."
+                });
+            }
+
+            // Validación del modelo (DataAnnotations)
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            try
+            {
+                var resultado = await _daOrdenPago.GenerarAsync(
+                    programacionId,
+                    solicitud,
+                    cancellationToken
+                );
+
+                // Idempotencia: orden ya existía
+                if (resultado.TipoResultado == "EXISTENTE")
+                {
+                    return Ok(resultado);
+                }
+
+                // Nueva orden creada
+                return StatusCode(StatusCodes.Status201Created, resultado);
+            }
+            catch (OrdenPagoException ex)
+            {
+                var cuerpo = new { mensaje = ex.Message };
+
+                return ex.Tipo switch
+                {
+                    TipoErrorOrdenPago.NoEncontrado =>
+                        NotFound(cuerpo),
+
+                    TipoErrorOrdenPago.Conflicto =>
+                        Conflict(cuerpo),
+
+                    TipoErrorOrdenPago.EntidadInactiva =>
+                        UnprocessableEntity(cuerpo),
+
+                    _ => BadRequest(cuerpo)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Error inesperado al generar OrdenPago para " +
+                    "ProgramacionPago {ProgramacionId}.",
+                    programacionId);
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new { mensaje = "No fue posible generar la orden de pago." }
+                );
             }
         }
     }
