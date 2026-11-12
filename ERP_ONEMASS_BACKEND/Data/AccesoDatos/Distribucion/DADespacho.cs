@@ -1,8 +1,11 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 {
@@ -272,7 +275,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 throw new InvalidOperationException("La llegada estimada no puede ser anterior a la salida.");
             }
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
             try
             {
                 var solicitud = new SolicitudTransporte
@@ -303,8 +305,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 };
                 _context.ProgramacionTransporte.Add(programacion);
 
-                await _context.SaveChangesAsync();
-
                 // Completa los datos de transporte de la guía.
                 guia.VehiculoId = vehiculo.IdVehiculo;
                 guia.Placa = vehiculo.Placa;
@@ -313,15 +313,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 guia.ConductorLicencia = conductor.NumeroLicencia;
                 guia.FechaModificacion = DateTime.UtcNow;
 
-                pedido.ProgramacionTransporteId = programacion.IdProgramacionTransporte;
+                // Una sola operación de guardado permite que EF aplique la transacción
+                // implícita y sea compatible con EnableRetryOnFailure.
+                pedido.ProgramacionTransporte = programacion;
                 pedido.FechaModificacion = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
             }
             catch (DbUpdateException)
             {
-                await transaccion.RollbackAsync();
                 throw new InvalidOperationException("No se pudo asignar el camión. Inténtalo de nuevo.");
             }
 
@@ -332,28 +332,146 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
         public async Task<TransporteDto?> DespacharAsync(long pedidoId)
         {
-            var pedido = await _context.PedidoReposicion
-                .Include(p => p.ProgramacionTransporte)
-                .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
-
-            if (pedido is null) return null;
-
-            if (pedido.Estado != EstadoPedidoReposicion.PorDespachar)
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var encontrado = await estrategia.ExecuteAsync(async () =>
             {
-                throw new InvalidOperationException("Solo se despacha un pedido POR_DESPACHAR.");
-            }
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-            var programacion = pedido.ProgramacionTransporte
-                ?? throw new InvalidOperationException("Primero asigna un camión al pedido.");
+                var pedido = await _context.PedidoReposicion
+                    .Include(p => p.ProgramacionTransporte)
+                    .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
 
-            programacion.FechaSalidaReal = DateTime.UtcNow;
-            programacion.Estado = EstadoTransporte.EnRuta;
-            programacion.FechaModificacion = DateTime.UtcNow;
+                if (pedido is null) return false;
+                if (pedido.Estado != EstadoPedidoReposicion.PorDespachar)
+                    throw new InvalidOperationException("Solo se despacha un pedido POR_DESPACHAR.");
 
-            pedido.Estado = EstadoPedidoReposicion.EnRuta;
-            pedido.FechaModificacion = DateTime.UtcNow;
+                var programacion = pedido.ProgramacionTransporte
+                    ?? throw new InvalidOperationException("Primero asigna un camión al pedido.");
+                var guia = await _context.GuiaRemision
+                    .AsNoTracking()
+                    .Include(g => g.Detalles)
+                    .FirstOrDefaultAsync(g => g.PedidoReposicionId == pedidoId && g.Habilitado)
+                    ?? throw new InvalidOperationException("Primero emite la guía de remisión.");
+                var hoja = await _context.HojaPicking.AsNoTracking()
+                    .Include(h => h.Detalles)
+                    .FirstOrDefaultAsync(h => h.PedidoReposicionId == pedidoId && h.Habilitado)
+                    ?? throw new InvalidOperationException("El pedido no tiene hoja de picking.");
 
-            await _context.SaveChangesAsync();
+                var almacenId = pedido.AlmacenOrigenId;
+                var referencia = $"{guia.Serie}-{guia.Numero}";
+                var fecha = DateTime.UtcNow;
+                var movimientos = new List<(MovimientoInventario Movimiento, int Saldo, decimal Costo, string? Lote)>();
+
+                foreach (var linea in guia.Detalles.OrderBy(d => d.NumeroLinea))
+                {
+                    if (linea.Cantidad <= 0 || linea.Cantidad != decimal.Truncate(linea.Cantidad)
+                        || linea.Cantidad > int.MaxValue)
+                        throw new InvalidOperationException("El inventario solo admite cantidades enteras positivas para el despacho.");
+
+                    var cantidad = (int)linea.Cantidad;
+                    var ubicaciones = await _context.StockUbicacion
+                        .Include(s => s.Lote)
+                        .Where(s => s.AlmacenId == almacenId && s.ProductoId == linea.ProductoId)
+                        .OrderBy(s => s.Lote == null ? DateTime.MaxValue : s.Lote.FechaVencimiento)
+                        .ThenBy(s => s.Id)
+                        .ToListAsync();
+
+                    var asignaciones = hoja.Detalles.Where(d => d.ProductoId == linea.ProductoId)
+                        .OrderBy(d => d.NumeroLinea).ToList();
+                    if (asignaciones.Sum(d => d.CantidadRecolectada) != linea.Cantidad)
+                        throw new InvalidOperationException("La guía no coincide con la cantidad recolectada en picking.");
+
+                    var lotesUsados = new HashSet<int?>();
+                    string? codigoLote = null;
+                    foreach (var asignacion in asignaciones)
+                    {
+                        if (asignacion.CantidadRecolectada < 0
+                            || asignacion.CantidadRecolectada != decimal.Truncate(asignacion.CantidadRecolectada))
+                            throw new InvalidOperationException("Las cantidades recolectadas deben ser enteras.");
+                        var pendiente = (int)asignacion.CantidadRecolectada;
+                        foreach (var ubicacion in ubicaciones.Where(s => s.UbicacionAnaquelId == asignacion.UbicacionAnaquelId
+                                     && s.CantidadDisponible > 0 && s.CantidadFisica > 0
+                                     && (s.Lote is null || (s.Lote.Activo && !s.Lote.Bloqueado))))
+                        {
+                            if (pendiente == 0) break;
+                            var tomar = Math.Min(pendiente, Math.Min(ubicacion.CantidadDisponible, ubicacion.CantidadFisica));
+                            ubicacion.CantidadDisponible -= tomar;
+                            ubicacion.CantidadFisica -= tomar;
+                            pendiente -= tomar;
+                            lotesUsados.Add(ubicacion.LoteId);
+                            codigoLote ??= ubicacion.Lote?.CodigoLote;
+                        }
+                        if (pendiente > 0)
+                            throw new InvalidOperationException($"El stock de la ubicación de picking cambió para {linea.Descripcion}.");
+                    }
+                    var loteId = lotesUsados.Count == 1 ? lotesUsados.Single() : null;
+                    if (lotesUsados.Count != 1) codigoLote = null;
+
+                    var saldo = ubicaciones.Sum(s => s.CantidadFisica);
+                    var ultimoKardex = await _context.Kardex.AsNoTracking()
+                        .Where(k => k.AlmacenId == almacenId && k.ProductoId == linea.ProductoId)
+                        .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
+                        .FirstOrDefaultAsync();
+                    var costo = ultimoKardex?.CostoUnitario ?? 0m;
+                    var movimiento = new MovimientoInventario
+                    {
+                        ProductoId = linea.ProductoId,
+                        AlmacenId = almacenId,
+                        LoteId = loteId,
+                        TipoMovimiento = "SALIDA",
+                        Cantidad = cantidad,
+                        DocumentoReferencia = referencia,
+                        FechaMovimiento = fecha,
+                        Observacion = $"Despacho de pedido {pedido.Numero}"
+                    };
+                    _context.MovimientoInventario.Add(movimiento);
+                    _context.Kardex.Add(new Kardex
+                    {
+                        ProductoId = linea.ProductoId,
+                        AlmacenId = almacenId,
+                        MovimientoInventario = movimiento,
+                        FechaTransaccion = fecha,
+                        TipoOperacionSunat = "11",
+                        CantidadSalida = cantidad,
+                        SaldoFisico = saldo,
+                        CostoUnitario = costo,
+                        CostoTotal = Math.Round(saldo * costo, 4)
+                    });
+                    movimientos.Add((movimiento, saldo, costo, codigoLote));
+                }
+
+                programacion.FechaSalidaReal = fecha;
+                programacion.Estado = EstadoTransporte.EnRuta;
+                programacion.FechaModificacion = fecha;
+                pedido.Estado = EstadoPedidoReposicion.EnRuta;
+                pedido.FechaModificacion = fecha;
+
+                await _context.SaveChangesAsync();
+
+                foreach (var (movimiento, saldo, costo, lote) in movimientos)
+                {
+                    _context.KardexValorizado.Add(new KardexValorizado
+                    {
+                        MovimientoInventarioId = movimiento.Id,
+                        ProductoId = movimiento.ProductoId,
+                        AlmacenId = almacenId,
+                        Lote = lote,
+                        FechaMovimiento = new DateTimeOffset(fecha, TimeSpan.Zero),
+                        TipoMovimientoCodigo = "SALIDA_DESPACHO",
+                        CantidadSalida = movimiento.Cantidad,
+                        CostoUnitario = costo,
+                        ValorMovimiento = Math.Round(movimiento.Cantidad * costo, 2),
+                        CantidadSaldo = saldo,
+                        ValorSaldo = Math.Round(saldo * costo, 2)
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
+                return true;
+            });
+
+            if (!encontrado) return null;
             return await ObtenerTransporteAsync(pedidoId);
         }
 
@@ -420,82 +538,148 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
         public async Task<RecepcionTiendaDto?> RegistrarRecepcionAsync(long pedidoId, RecepcionTiendaGuardarDto dto)
         {
-            var pedido = await _context.PedidoReposicion
-                .Include(p => p.ProgramacionTransporte)
-                .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
-
-            if (pedido is null) return null;
-
-            if (pedido.Estado != EstadoPedidoReposicion.EnRuta)
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var encontrado = await estrategia.ExecuteAsync(async () =>
             {
-                throw new InvalidOperationException("Solo se recibe un pedido EN_RUTA.");
-            }
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                var pedido = await _context.PedidoReposicion
+                    .Include(p => p.ProgramacionTransporte)
+                    .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
+                if (pedido is null) return false;
 
-            if (pedido.ProgramacionTransporte?.FechaLlegadaReal is null)
-            {
-                throw new InvalidOperationException("Registra primero la llegada del camión a la tienda.");
-            }
+                if (pedido.Estado != EstadoPedidoReposicion.EnRuta)
+                    throw new InvalidOperationException("Solo se recibe un pedido EN_RUTA.");
+                if (pedido.ProgramacionTransporte?.FechaLlegadaReal is null)
+                    throw new InvalidOperationException("Registra primero la llegada del camión a la tienda.");
 
-            var guia = await _context.GuiaRemision
-                .Include(g => g.Detalles)
-                .FirstOrDefaultAsync(g => g.PedidoReposicionId == pedidoId)
-                ?? throw new InvalidOperationException("El pedido no tiene guía de remisión.");
+                var guia = await _context.GuiaRemision.Include(g => g.Detalles)
+                    .FirstOrDefaultAsync(g => g.PedidoReposicionId == pedidoId && g.Habilitado)
+                    ?? throw new InvalidOperationException("El pedido no tiene guía de remisión.");
+                var enviados = guia.Detalles.ToDictionary(d => d.ProductoId, d => d.Cantidad);
+                var contados = dto.Lineas.Select(l => l.ProductoId).ToList();
+                if (contados.Count != enviados.Count || contados.Distinct().Count() != enviados.Count
+                    || contados.Any(id => !enviados.ContainsKey(id)))
+                    throw new InvalidOperationException("Registra el conteo de todos los productos de la guía, una sola vez cada uno.");
 
-            var enviados = guia.Detalles.ToDictionary(d => d.ProductoId, d => d.Cantidad);
-            var contados = dto.Lineas.Select(l => l.ProductoId).ToList();
+                var hayDiferencias = dto.Lineas.Any(l => l.CantidadRecibida != enviados[l.ProductoId]);
+                if (hayDiferencias && (string.IsNullOrWhiteSpace(dto.Observacion) || dto.Observacion.Trim().Length < 10))
+                    throw new InvalidOperationException("Hay diferencias con la guía: la observación es obligatoria (mínimo 10 caracteres).");
 
-            if (contados.Count != enviados.Count
-                || contados.Distinct().Count() != enviados.Count
-                || contados.Any(id => !enviados.ContainsKey(id)))
-            {
-                throw new InvalidOperationException(
-                    "Registra el conteo de todos los productos de la guía, una sola vez cada uno.");
-            }
+                var ubicacionId = await _context.UbicacionAnaquel.AsNoTracking()
+                    .Where(u => u.ZonaAlmacen != null && u.ZonaAlmacen.AlmacenId == pedido.AlmacenDestinoId
+                                && u.ZonaAlmacen.Activo && u.Activo && !u.BloqueadoParaConteo)
+                    .OrderBy(u => u.Id).Select(u => (int?)u.Id).FirstOrDefaultAsync();
+                if (ubicacionId is null)
+                    throw new InvalidOperationException("La tienda destino necesita una ubicación de almacén activa para recibir stock.");
 
-            var hayDiferencias = dto.Lineas.Any(l => l.CantidadRecibida != enviados[l.ProductoId]);
-
-            if (hayDiferencias
-                && (string.IsNullOrWhiteSpace(dto.Observacion) || dto.Observacion.Trim().Length < 10))
-            {
-                throw new InvalidOperationException(
-                    "Hay diferencias con la guía: la observación es obligatoria (mínimo 10 caracteres).");
-            }
-
-            var recepcion = new RecepcionTienda
-            {
-                PedidoReposicionId = pedidoId,
-                GuiaRemisionId = guia.Id,
-                FechaRecepcion = DateTime.UtcNow,
-                Estado = hayDiferencias ? EstadoRecepcionTienda.ConObservaciones : EstadoRecepcionTienda.Conforme,
-                Observacion = DistribucionUtil.Normalizar(dto.Observacion),
-                Habilitado = true,
-                FechaCreacion = DateTime.UtcNow
-            };
-
-            foreach (var l in dto.Lineas)
-            {
-                recepcion.Detalles.Add(new RecepcionTiendaDetalle
+                var fecha = DateTime.UtcNow;
+                var referencia = $"{guia.Serie}-{guia.Numero}";
+                var recepcion = new RecepcionTienda
                 {
-                    ProductoId = l.ProductoId,
-                    CantidadEnviada = enviados[l.ProductoId],
-                    CantidadRecibida = l.CantidadRecibida
-                });
-            }
+                    PedidoReposicionId = pedidoId,
+                    GuiaRemisionId = guia.Id,
+                    FechaRecepcion = fecha,
+                    Estado = hayDiferencias ? EstadoRecepcionTienda.ConObservaciones : EstadoRecepcionTienda.Conforme,
+                    Observacion = DistribucionUtil.Normalizar(dto.Observacion),
+                    Habilitado = true,
+                    FechaCreacion = fecha
+                };
+                var movimientos = new List<(MovimientoInventario Movimiento, int Saldo, decimal Costo)>();
 
-            _context.RecepcionTienda.Add(recepcion);
+                foreach (var linea in dto.Lineas)
+                {
+                    if (linea.CantidadRecibida < 0 || linea.CantidadRecibida != decimal.Truncate(linea.CantidadRecibida)
+                        || linea.CantidadRecibida > int.MaxValue)
+                        throw new InvalidOperationException("El inventario solo admite cantidades enteras no negativas en la recepción.");
 
-            pedido.Estado = EstadoPedidoReposicion.Entregado;
-            pedido.FechaModificacion = DateTime.UtcNow;
+                    recepcion.Detalles.Add(new RecepcionTiendaDetalle
+                    {
+                        ProductoId = linea.ProductoId,
+                        CantidadEnviada = enviados[linea.ProductoId],
+                        CantidadRecibida = linea.CantidadRecibida
+                    });
+                    var cantidad = (int)linea.CantidadRecibida;
+                    if (cantidad == 0) continue;
 
-            try
-            {
+                    var stock = await _context.StockUbicacion
+                        .FirstOrDefaultAsync(s => s.AlmacenId == pedido.AlmacenDestinoId
+                            && s.ProductoId == linea.ProductoId && s.UbicacionAnaquelId == ubicacionId
+                            && s.LoteId == null);
+                    if (stock is null)
+                    {
+                        stock = new StockUbicacion
+                        {
+                            AlmacenId = pedido.AlmacenDestinoId,
+                            ProductoId = linea.ProductoId,
+                            UbicacionAnaquelId = ubicacionId.Value,
+                            Habilitado = true,
+                            FechaCreacion = fecha
+                        };
+                        _context.StockUbicacion.Add(stock);
+                    }
+                    stock.CantidadFisica += cantidad;
+                    stock.CantidadDisponible += cantidad;
+                    var saldo = await _context.StockUbicacion.AsNoTracking()
+                        .Where(s => s.AlmacenId == pedido.AlmacenDestinoId && s.ProductoId == linea.ProductoId)
+                        .SumAsync(s => (int?)s.CantidadFisica) ?? 0;
+                    saldo += cantidad;
+
+                    var costo = await _context.Kardex.AsNoTracking()
+                        .Where(k => k.AlmacenId == pedido.AlmacenOrigenId && k.ProductoId == linea.ProductoId
+                                    && k.MovimientoInventario != null
+                                    && k.MovimientoInventario.DocumentoReferencia == referencia)
+                        .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
+                        .Select(k => (decimal?)k.CostoUnitario).FirstOrDefaultAsync() ?? 0m;
+                    var movimiento = new MovimientoInventario
+                    {
+                        ProductoId = linea.ProductoId,
+                        AlmacenId = pedido.AlmacenDestinoId,
+                        TipoMovimiento = "ENTRADA",
+                        Cantidad = cantidad,
+                        DocumentoReferencia = referencia,
+                        FechaMovimiento = fecha,
+                        Observacion = $"Recepción de pedido {pedido.Numero}"
+                    };
+                    _context.MovimientoInventario.Add(movimiento);
+                    _context.Kardex.Add(new Kardex
+                    {
+                        ProductoId = linea.ProductoId,
+                        AlmacenId = pedido.AlmacenDestinoId,
+                        MovimientoInventario = movimiento,
+                        FechaTransaccion = fecha,
+                        TipoOperacionSunat = "11",
+                        CantidadEntrada = cantidad,
+                        SaldoFisico = saldo,
+                        CostoUnitario = costo,
+                        CostoTotal = Math.Round(saldo * costo, 4)
+                    });
+                    movimientos.Add((movimiento, saldo, costo));
+                }
+
+                _context.RecepcionTienda.Add(recepcion);
+                pedido.Estado = EstadoPedidoReposicion.Entregado;
+                pedido.FechaModificacion = fecha;
                 await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                throw new InvalidOperationException("No se pudo registrar la recepción. Inténtalo de nuevo.");
-            }
+                foreach (var (movimiento, saldo, costo) in movimientos)
+                    _context.KardexValorizado.Add(new KardexValorizado
+                    {
+                        MovimientoInventarioId = movimiento.Id,
+                        ProductoId = movimiento.ProductoId,
+                        AlmacenId = movimiento.AlmacenId,
+                        FechaMovimiento = new DateTimeOffset(fecha, TimeSpan.Zero),
+                        TipoMovimientoCodigo = "ENTRADA_TRASLADO",
+                        CantidadEntrada = movimiento.Cantidad,
+                        CostoUnitario = costo,
+                        ValorMovimiento = Math.Round(movimiento.Cantidad * costo, 2),
+                        CantidadSaldo = saldo,
+                        ValorSaldo = Math.Round(saldo * costo, 2)
+                    });
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
+                return true;
+            });
 
+            if (!encontrado) return null;
             return await ObtenerRecepcionAsync(pedidoId);
         }
 

@@ -9,7 +9,15 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades
 
         public long OrdenCompraId { get; set; }
 
-        public int ProductoId { get; set; }
+        public long? SolicitudCotizacionItemId { get; set; }
+
+        public int? ProductoId { get; set; }
+
+        [MaxLength(200)]
+        public string? Descripcion { get; set; }
+
+        [MaxLength(30)]
+        public string? Unidad { get; set; }
 
         // Orden de la línea dentro del documento
         public int NumeroLinea { get; set; }
@@ -53,6 +61,6 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades
         // Navegaciones
         public OrdenCompra OrdenCompra { get; set; } = null!;
 
-        public Producto Producto { get; set; } = null!;
+        public Producto? Producto { get; set; }
     }
 }

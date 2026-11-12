@@ -7,6 +7,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 {
@@ -14,13 +15,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
     {
         private readonly ApplicationDbContext _context;
         private readonly PaymentsOptions _paymentsOptions;
+        private readonly ILogger<DAProgramacionPago> _logger;
 
         public DAProgramacionPago(
             ApplicationDbContext context,
-            IOptions<PaymentsOptions> paymentsOptions)
+            IOptions<PaymentsOptions> paymentsOptions,
+            ILogger<DAProgramacionPago> logger)
         {
             _context = context;
             _paymentsOptions = paymentsOptions.Value;
+            _logger = logger;
         }
 
         public async Task<List<ProgramacionPagoListaDto>> ListarAsync(
@@ -194,6 +198,262 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     x.Habilitado
                 ))
                 .ToListAsync(cancellationToken);
+        }
+
+        public async Task<DecisionAutorizacionPagoRespuestaDto> DecidirAutorizacionAsync(
+            long programacionId,
+            long autorizacionId,
+            DecidirAutorizacionPagoDto solicitud,
+            CancellationToken cancellationToken = default)
+        {
+            if (solicitud is null)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "Debe proporcionar una decisión de autorización."
+                );
+            }
+
+            if (programacionId <= 0 || autorizacionId <= 0)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "Los identificadores deben ser mayores que cero."
+                );
+            }
+
+            if (solicitud.Decision is null ||
+                solicitud.Decision is not DecisionAutorizacionPago.Aprobada and
+                not DecisionAutorizacionPago.Rechazada and
+                not DecisionAutorizacionPago.Observada)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "La decisión debe ser Aprobada, Rechazada u Observada."
+                );
+            }
+
+            var comentario = string.IsNullOrWhiteSpace(solicitud.Comentario)
+                ? null
+                : solicitud.Comentario.Trim();
+            if (comentario?.Length > 500)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "El comentario no puede superar los 500 caracteres."
+                );
+            }
+
+            if ((solicitud.Decision is DecisionAutorizacionPago.Rechazada or
+                 DecisionAutorizacionPago.Observada) &&
+                string.IsNullOrWhiteSpace(comentario))
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "El comentario es obligatorio para rechazar u observar."
+                );
+            }
+
+            byte[]? rowVersionSolicitada = null;
+            if (solicitud.RowVersion is not null)
+            {
+                if (string.IsNullOrWhiteSpace(solicitud.RowVersion))
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.DatosInvalidos,
+                        "RowVersion debe ser un valor Base64 válido."
+                    );
+                }
+
+                try
+                {
+                    rowVersionSolicitada = Convert.FromBase64String(
+                        solicitud.RowVersion
+                    );
+                }
+                catch (FormatException)
+                {
+                    throw new ProgramacionPagoException(
+                        TipoErrorProgramacionPago.DatosInvalidos,
+                        "RowVersion debe ser un valor Base64 válido."
+                    );
+                }
+            }
+
+            var usuarioAutorizadorId = _paymentsOptions.DefaultAuthorizerUserId;
+            if (usuarioAutorizadorId <= 0)
+            {
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.DatosInvalidos,
+                    "La configuración del autorizador predeterminado no es válida."
+                );
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var decision = solicitud.Decision.Value;
+
+            try
+            {
+                return await strategy.ExecuteAsync(async () =>
+                {
+                    _context.ChangeTracker.Clear();
+
+                    await using var transaction = await _context.Database
+                        .BeginTransactionAsync(cancellationToken);
+
+                    try
+                    {
+                        var programacion = await _context.ProgramacionPago
+                            .FirstOrDefaultAsync(
+                                x => x.ProgramacionPagoId == programacionId &&
+                                     x.Habilitado,
+                                cancellationToken
+                            );
+
+                        if (programacion is null)
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.NoEncontrado,
+                                "Programación de pago no encontrada."
+                            );
+                        }
+
+                        var autorizacion = await _context.AutorizacionPago
+                            .FirstOrDefaultAsync(
+                                x => x.AutorizacionPagoId == autorizacionId &&
+                                     x.Habilitado,
+                                cancellationToken
+                            );
+
+                        if (autorizacion is null ||
+                            autorizacion.ProgramacionPagoId != programacionId)
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.NoEncontrado,
+                                "Autorización de pago no encontrada para esta programación."
+                            );
+                        }
+
+                        // Sustituir esta validación por la identidad JWT antes de producción.
+                        if (autorizacion.UsuarioAutorizadorId != usuarioAutorizadorId)
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.NoAutorizado,
+                                "La autorización no corresponde al usuario autorizador configurado."
+                            );
+                        }
+
+                        if (autorizacion.Decision != DecisionAutorizacionPago.Pendiente)
+                        {
+                            if (autorizacion.Decision == decision)
+                            {
+                                return CrearRespuestaDecision(
+                                    autorizacion,
+                                    programacion,
+                                    "La autorización ya tenía esta decisión registrada."
+                                );
+                            }
+
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.Conflicto,
+                                "La autorización ya fue decidida con un resultado diferente."
+                            );
+                        }
+
+                        if (programacion.Estado != EstadoProgramacionPago.EnAutorizacion)
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.Conflicto,
+                                "La programación ya no está en estado EnAutorizacion."
+                            );
+                        }
+
+                        if (rowVersionSolicitada is not null &&
+                            !CryptographicOperations.FixedTimeEquals(
+                                autorizacion.RowVersion,
+                                rowVersionSolicitada
+                            ))
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.Conflicto,
+                                "La autorización fue modificada. Recargue los datos e inténtelo de nuevo."
+                            );
+                        }
+
+                        var fechaDecision = DateTimeOffset.UtcNow;
+                        autorizacion.Decision = decision;
+                        autorizacion.FechaDecision = fechaDecision;
+                        autorizacion.Comentario = comentario;
+                        autorizacion.FechaModificacion = fechaDecision.UtcDateTime;
+                        autorizacion.ModificadoPorUsuarioId = usuarioAutorizadorId;
+
+                        // El flujo actual configura un único nivel y pasa directamente al estado final.
+                        programacion.Estado = decision switch
+                        {
+                            DecisionAutorizacionPago.Aprobada =>
+                                EstadoProgramacionPago.Autorizada,
+                            DecisionAutorizacionPago.Rechazada =>
+                                EstadoProgramacionPago.Rechazada,
+                            DecisionAutorizacionPago.Observada =>
+                                EstadoProgramacionPago.Observada,
+                            _ => throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.DatosInvalidos,
+                                "La decisión final no es válida."
+                            )
+                        };
+                        programacion.FechaModificacion = fechaDecision.UtcDateTime;
+                        programacion.ModificadoPorUsuarioId = usuarioAutorizadorId;
+
+                        await _context.SaveChangesAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+
+                        return CrearRespuestaDecision(
+                            autorizacion,
+                            programacion,
+                            "La decisión de autorización se registró correctamente."
+                        );
+                    }
+                    catch
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        throw;
+                    }
+                });
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Conflicto de concurrencia al decidir la autorización {AutorizacionId} de la programación {ProgramacionId}",
+                    autorizacionId,
+                    programacionId);
+
+                throw new ProgramacionPagoException(
+                    TipoErrorProgramacionPago.Conflicto,
+                    "La autorización o programación fue modificada concurrentemente. Recargue los datos e inténtelo de nuevo."
+                );
+            }
+        }
+
+        private static DecisionAutorizacionPagoRespuestaDto CrearRespuestaDecision(
+            AutorizacionPago autorizacion,
+            ProgramacionPago programacion,
+            string mensaje)
+        {
+            return new DecisionAutorizacionPagoRespuestaDto(
+                autorizacion.AutorizacionPagoId,
+                autorizacion.ProgramacionPagoId,
+                autorizacion.UsuarioAutorizadorId,
+                autorizacion.NivelAutorizacion,
+                autorizacion.Decision,
+                autorizacion.FechaDecision,
+                autorizacion.Comentario,
+                programacion.Estado.ToString(),
+                autorizacion.RowVersion is not null
+                    ? Convert.ToBase64String(autorizacion.RowVersion)
+                    : string.Empty,
+                mensaje
+            );
         }
 
         public async Task<EnviarAutorizacionProgramacionPagoDto> EnviarAAutorizacionAsync(
@@ -606,7 +866,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
     {
         DatosInvalidos,
         NoEncontrado,
-        Conflicto
+        Conflicto,
+        NoAutorizado
     }
 
     public sealed class ProgramacionPagoException : Exception

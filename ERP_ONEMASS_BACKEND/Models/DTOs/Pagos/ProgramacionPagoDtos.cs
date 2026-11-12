@@ -1,4 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 
 namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
 {
@@ -190,4 +193,129 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
         string? Comentario,
         bool Habilitado
     );
+
+    public sealed class DecidirAutorizacionPagoDto
+    {
+        [JsonConverter(typeof(DecisionAutorizacionPagoNullableJsonConverter))]
+        public DecisionAutorizacionPago? Decision { get; init; }
+
+        [StringLength(500)]
+        public string? Comentario { get; init; }
+
+        public string? RowVersion { get; init; }
+    }
+
+    public sealed record DecisionAutorizacionPagoRespuestaDto(
+        long AutorizacionPagoId,
+        long ProgramacionPagoId,
+        int UsuarioAutorizadorId,
+        short NivelAutorizacion,
+        [property: JsonConverter(typeof(DecisionAutorizacionPagoJsonConverter))]
+        DecisionAutorizacionPago Decision,
+        DateTimeOffset? FechaDecision,
+        string? Comentario,
+        string EstadoProgramacion,
+        string RowVersion,
+        string Mensaje
+    );
+
+    public sealed class DecisionAutorizacionPagoJsonConverter
+        : JsonConverter<DecisionAutorizacionPago>
+    {
+        public override DecisionAutorizacionPago Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException(
+                    "Decision debe ser Aprobada, Rechazada u Observada."
+                );
+            }
+
+            return reader.GetString() switch
+            {
+                nameof(DecisionAutorizacionPago.Aprobada) =>
+                    DecisionAutorizacionPago.Aprobada,
+                nameof(DecisionAutorizacionPago.Rechazada) =>
+                    DecisionAutorizacionPago.Rechazada,
+                nameof(DecisionAutorizacionPago.Observada) =>
+                    DecisionAutorizacionPago.Observada,
+                _ => throw new JsonException(
+                    "Decision debe ser Aprobada, Rechazada u Observada."
+                )
+            };
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer,
+            DecisionAutorizacionPago value,
+            JsonSerializerOptions options)
+        {
+            if (value is not DecisionAutorizacionPago.Aprobada and
+                not DecisionAutorizacionPago.Rechazada and
+                not DecisionAutorizacionPago.Observada)
+            {
+                throw new JsonException(
+                    "Solo se pueden serializar decisiones finales."
+                );
+            }
+
+            writer.WriteStringValue(value.ToString());
+        }
+    }
+
+    public sealed class DecisionAutorizacionPagoNullableJsonConverter
+        : JsonConverter<DecisionAutorizacionPago?>
+    {
+        public override DecisionAutorizacionPago? Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException(
+                    "Decision debe ser Aprobada, Rechazada u Observada."
+                );
+            }
+
+            return reader.GetString() switch
+            {
+                nameof(DecisionAutorizacionPago.Aprobada) =>
+                    DecisionAutorizacionPago.Aprobada,
+                nameof(DecisionAutorizacionPago.Rechazada) =>
+                    DecisionAutorizacionPago.Rechazada,
+                nameof(DecisionAutorizacionPago.Observada) =>
+                    DecisionAutorizacionPago.Observada,
+                _ => throw new JsonException(
+                    "Decision debe ser Aprobada, Rechazada u Observada."
+                )
+            };
+        }
+
+        public override void Write(
+            Utf8JsonWriter writer,
+            DecisionAutorizacionPago? value,
+            JsonSerializerOptions options)
+        {
+            if (value is null)
+            {
+                writer.WriteNullValue();
+                return;
+            }
+
+            if (value is not DecisionAutorizacionPago.Aprobada and
+                not DecisionAutorizacionPago.Rechazada and
+                not DecisionAutorizacionPago.Observada)
+            {
+                throw new JsonException(
+                    "Solo se pueden serializar decisiones finales."
+                );
+            }
+
+            writer.WriteStringValue(value.Value.ToString());
+        }
+    }
 }

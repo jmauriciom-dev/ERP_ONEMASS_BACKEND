@@ -2,6 +2,7 @@
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 {
@@ -349,68 +350,76 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 })
                 .ToList();
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            await estrategia.ExecuteAsync(async () =>
             {
-                var cotizacion = solicitud.Cotizaciones.FirstOrDefault(c => c.ProveedorId == proveedorId);
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba si se registró la cotización antes de reintentar.");
 
-                if (cotizacion is null)
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    cotizacion = new Cotizacion
+                    var cotizacion = solicitud.Cotizaciones.FirstOrDefault(c => c.ProveedorId == proveedorId);
+
+                    if (cotizacion is null)
                     {
-                        SolicitudCotizacionId = solicitud.Id,
-                        ProveedorId = proveedorId,
-                        Habilitado = true,
-                        FechaCreacion = DateTime.UtcNow
-                    };
-                    _context.Cotizacion.Add(cotizacion);
-                }
-                else
-                {
-                    // El proveedor corrige su cotización: se reemplazan sus precios.
-                    await _context.CotizacionDetalle
-                        .Where(d => d.CotizacionId == cotizacion.Id)
-                        .ExecuteDeleteAsync();
+                        cotizacion = new Cotizacion
+                        {
+                            SolicitudCotizacionId = solicitud.Id,
+                            ProveedorId = proveedorId,
+                            Habilitado = true,
+                            FechaCreacion = DateTime.UtcNow
+                        };
+                        _context.Cotizacion.Add(cotizacion);
+                    }
+                    else
+                    {
+                        // El proveedor corrige su cotización: se reemplazan sus precios.
+                        await _context.CotizacionDetalle
+                            .Where(d => d.CotizacionId == cotizacion.Id)
+                            .ExecuteDeleteAsync();
 
-                    cotizacion.FechaModificacion = DateTime.UtcNow;
-                }
+                        cotizacion.FechaModificacion = DateTime.UtcNow;
+                    }
 
-                cotizacion.FechaCotizacion = ComprasUtil.HoyPeru();
-                cotizacion.PlazoEntregaDias = dto.PlazoEntregaDias;
-                cotizacion.MonedaCodigo = moneda;
-                cotizacion.Total = detalles.Sum(d => d.Importe);
-                cotizacion.Estado = EstadoCotizacion.Registrada;
+                    cotizacion.FechaCotizacion = ComprasUtil.HoyPeru();
+                    cotizacion.PlazoEntregaDias = dto.PlazoEntregaDias;
+                    cotizacion.MonedaCodigo = moneda;
+                    cotizacion.Total = detalles.Sum(d => d.Importe);
+                    cotizacion.Estado = EstadoCotizacion.Registrada;
 
-                foreach (var d in detalles)
-                {
-                    cotizacion.Detalles.Add(d);
-                }
+                    foreach (var d in detalles)
+                    {
+                        cotizacion.Detalles.Add(d);
+                    }
 
-                await _context.SaveChangesAsync();
-
-                // Con 3 o más cotizaciones registradas, la solicitud pasa a COTIZADA.
-                var registradas = await _context.Cotizacion.CountAsync(c =>
-                    c.SolicitudCotizacionId == solicitud.Id && c.Estado == EstadoCotizacion.Registrada);
-
-                var nuevoEstado = registradas >= MinimoProveedores
-                    ? EstadoSolicitudCotizacion.Cotizada
-                    : EstadoSolicitudCotizacion.Abierta;
-
-                if (solicitud.Estado != nuevoEstado)
-                {
-                    solicitud.Estado = nuevoEstado;
-                    solicitud.FechaModificacion = DateTime.UtcNow;
                     await _context.SaveChangesAsync();
-                }
 
-                await transaccion.CommitAsync();
-            }
-            catch (DbUpdateException)
-            {
-                await transaccion.RollbackAsync();
-                throw new InvalidOperationException(
-                    "No se pudo registrar la cotización. Revisa los datos e inténtalo de nuevo.");
-            }
+                    // Con 3 o más cotizaciones registradas, la solicitud pasa a COTIZADA.
+                    var registradas = await _context.Cotizacion.CountAsync(c =>
+                        c.SolicitudCotizacionId == solicitud.Id && c.Estado == EstadoCotizacion.Registrada);
+
+                    var nuevoEstado = registradas >= MinimoProveedores
+                        ? EstadoSolicitudCotizacion.Cotizada
+                        : EstadoSolicitudCotizacion.Abierta;
+
+                    if (solicitud.Estado != nuevoEstado)
+                    {
+                        solicitud.Estado = nuevoEstado;
+                        solicitud.FechaModificacion = DateTime.UtcNow;
+                        await _context.SaveChangesAsync();
+                    }
+
+                    await transaccion.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    await transaccion.RollbackAsync();
+                    throw new InvalidOperationException(
+                        "No se pudo registrar la cotización. Revisa los datos e inténtalo de nuevo.");
+                }
+            });
 
             return await ObtenerAsync(id);
         }
@@ -492,6 +501,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Solicitudes)
+                .ThenInclude(x => x.SolicitudPedido)
                 .Include(s => s.Cotizaciones)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -536,14 +546,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Items)
-                .Include(s => s.Solicitudes)
+                .Include(s => s.Solicitudes).ThenInclude(x => x.SolicitudPedido)
                 .Include(s => s.Cotizaciones).ThenInclude(c => c.Detalles)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
 
-            if (solicitud.Estado != EstadoSolicitudCotizacion.Adjudicada)
+            if (solicitud.Estado != EstadoSolicitudCotizacion.Adjudicada
+                && solicitud.Estado != EstadoSolicitudCotizacion.ConOrdenCompra)
             {
                 throw new InvalidOperationException(
                     "Solo se puede generar la orden de compra cuando el comité aprobó al proveedor (estado ADJUDICADA).");
@@ -555,12 +566,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             if (ganadora is null)
             {
                 throw new InvalidOperationException("No hay una cotización ganadora seleccionada.");
-            }
-
-            if (solicitud.Items.Any(i => i.ProductoId is null))
-            {
-                throw new InvalidOperationException(
-                    "La orden de compra solo admite productos del catálogo; esta solicitud incluye servicios.");
             }
 
             decimal tipoCambio;
@@ -582,6 +587,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             var guardar = new OrdenCompraGuardarDto
             {
+                TipoCompra = solicitud.Solicitudes.First().SolicitudPedido.Tipo,
+                SolicitudCotizacionId = id,
                 ProveedorId = ganadora.ProveedorId,
                 CondicionPagoId = dto.CondicionPagoId,
                 MonedaCodigo = ganadora.MonedaCodigo,
@@ -593,7 +600,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     .OrderBy(i => i.NumeroLinea)
                     .Select(i => new OrdenCompraDetalleGuardarDto
                     {
-                        ProductoId = i.ProductoId!.Value,
+                        ProductoId = i.ProductoId,
+                        SolicitudCotizacionItemId = i.Id,
+                        Descripcion = i.Descripcion,
+                        Unidad = i.Unidad,
                         CantidadOrdenada = i.CantidadTotal,
                         PrecioUnitario = ganadora.Detalles
                             .First(d => d.SolicitudCotizacionItemId == i.Id).PrecioUnitario,
@@ -603,37 +613,121 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     .ToList()
             };
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-            try
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            return await estrategia.ExecuteAsync(async () =>
             {
-                var orden = await _daOrdenCompra.CrearAsync(guardar);
+                if (++intentos > 1)
+                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba si se generó la orden antes de reintentar.");
 
-                solicitud.OrdenCompraId = orden.OrdenCompraId;
-                solicitud.Estado = EstadoSolicitudCotizacion.ConOrdenCompra;
-                solicitud.FechaModificacion = DateTime.UtcNow;
-
-                var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
-
-                var pedidos = await _context.SolicitudPedido
-                    .Where(s => pedidoIds.Contains(s.Id))
-                    .ToListAsync();
-
-                foreach (var p in pedidos)
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                try
                 {
-                    p.Estado = EstadoSolicitudPedido.ConOrdenCompra;
-                    p.FechaModificacion = DateTime.UtcNow;
+                    var estadoActual = await _context.SolicitudCotizacion.AsNoTracking()
+                        .Where(s => s.Id == id).Select(s => s.Estado).FirstAsync();
+                    if (estadoActual != EstadoSolicitudCotizacion.Adjudicada
+                        && estadoActual != EstadoSolicitudCotizacion.ConOrdenCompra)
+                        throw new InvalidOperationException("La solicitud de cotización ya no permite generar órdenes.");
+
+                    var previas = await _context.OrdenCompra.AsNoTracking().Include(o => o.Detalles)
+                        .Where(o => (o.SolicitudCotizacionId == id || o.Id == solicitud.OrdenCompraId)
+                                    && o.Estado != EstadoOC.Anulada)
+                        .ToListAsync();
+                    if (dto.Lineas is not null
+                        && dto.Lineas.Select(x => x.SolicitudCotizacionItemId).Distinct().Count() != dto.Lineas.Count)
+                        throw new InvalidOperationException("No repitas un ítem en la orden parcial.");
+                    var seleccionadas = dto.Lineas?.ToDictionary(x => x.SolicitudCotizacionItemId, x => x.Cantidad);
+                    if (seleccionadas is not null && (seleccionadas.Count == 0
+                        || seleccionadas.Keys.Any(itemId => solicitud.Items.All(i => i.Id != itemId))))
+                        throw new InvalidOperationException("Selecciona líneas válidas de la solicitud de cotización.");
+
+                    var nuevas = new List<OrdenCompraDetalleGuardarDto>();
+                    var pendienteTotal = false;
+                    foreach (var item in solicitud.Items.OrderBy(i => i.NumeroLinea))
+                    {
+                        var comprado = previas.SelectMany(o => o.Detalles)
+                            .Where(d => d.SolicitudCotizacionItemId == item.Id
+                                || (d.SolicitudCotizacionItemId is null
+                                    && (item.ProductoId is not null && d.ProductoId == item.ProductoId
+                                        || item.ProductoId is null && d.Descripcion == item.Descripcion)))
+                            .Sum(d => d.CantidadOrdenada);
+                        var saldo = item.CantidadTotal - comprado;
+                        if (saldo < 0) throw new InvalidOperationException("Las órdenes existentes exceden la cantidad solicitada.");
+                        var cantidad = seleccionadas is null ? saldo : seleccionadas.GetValueOrDefault(item.Id);
+                        if (cantidad < 0 || cantidad > saldo)
+                            throw new InvalidOperationException($"La cantidad de {item.Descripcion} excede el saldo pendiente ({saldo}).");
+                        if (cantidad > 0)
+                        {
+                            var detalle = guardar.Detalles.First(d => d.SolicitudCotizacionItemId == item.Id);
+                            detalle.CantidadOrdenada = cantidad;
+                            nuevas.Add(detalle);
+                        }
+                        if (cantidad < saldo) pendienteTotal = true;
+                    }
+                    if (nuevas.Count == 0)
+                        throw new InvalidOperationException("La cotización no tiene cantidades pendientes para la nueva orden.");
+                    guardar.Detalles = nuevas;
+                    var orden = await _daOrdenCompra.CrearAsync(guardar);
+
+                    solicitud.OrdenCompraId ??= orden.OrdenCompraId;
+                    solicitud.Estado = pendienteTotal
+                        ? EstadoSolicitudCotizacion.Adjudicada : EstadoSolicitudCotizacion.ConOrdenCompra;
+                    solicitud.FechaModificacion = DateTime.UtcNow;
+
+                    var pedidoIds = solicitud.Solicitudes.Select(b => b.SolicitudPedidoId).ToList();
+
+                    var pedidos = await _context.SolicitudPedido
+                        .Where(s => pedidoIds.Contains(s.Id))
+                        .ToListAsync();
+
+                    foreach (var p in pedidos.Where(_ => !pendienteTotal))
+                    {
+                        p.Estado = EstadoSolicitudPedido.ConOrdenCompra;
+                        p.FechaModificacion = DateTime.UtcNow;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaccion.CommitAsync();
+
+                    return (await _daOrdenCompra.ObtenerAsync(orden.OrdenCompraId))!;
                 }
+                catch
+                {
+                    await transaccion.RollbackAsync();
+                    throw;
+                }
+            });
+        }
 
-                await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
-
-                return orden;
-            }
-            catch
+        public async Task<object?> ObtenerSaldoOrdenAsync(long id)
+        {
+            var solicitud = await _context.SolicitudCotizacion.AsNoTracking()
+                .Include(s => s.Items).Include(s => s.Solicitudes).ThenInclude(x => x.SolicitudPedido)
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+            if (solicitud is null) return null;
+            var previas = await _context.OrdenCompra.AsNoTracking().Include(o => o.Detalles)
+                .Where(o => (o.SolicitudCotizacionId == id || o.Id == solicitud.OrdenCompraId)
+                            && o.Estado != EstadoOC.Anulada).ToListAsync();
+            return new
             {
-                await transaccion.RollbackAsync();
-                throw;
-            }
+                solicitud.Id,
+                solicitud.Numero,
+                solicitud.Estado,
+                TipoCompra = solicitud.Solicitudes.FirstOrDefault()?.SolicitudPedido.Tipo,
+                Lineas = solicitud.Items.OrderBy(i => i.NumeroLinea).Select(i => new
+                {
+                    SolicitudCotizacionItemId = i.Id,
+                    i.Descripcion,
+                    i.Unidad,
+                    i.CantidadTotal,
+                    CantidadPendiente = i.CantidadTotal - previas.SelectMany(o => o.Detalles)
+                        .Where(d => d.SolicitudCotizacionItemId == i.Id
+                            || d.SolicitudCotizacionItemId == null && (
+                                i.ProductoId != null && d.ProductoId == i.ProductoId
+                                || i.ProductoId == null && d.Descripcion == i.Descripcion))
+                        .Sum(d => d.CantidadOrdenada)
+                }).ToList()
+            };
         }
 
         // ---------- Auxiliares ----------
