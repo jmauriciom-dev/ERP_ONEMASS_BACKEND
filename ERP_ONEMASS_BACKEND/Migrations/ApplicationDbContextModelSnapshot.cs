@@ -613,6 +613,56 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.CatalogoServicio", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.ToTable("CatalogoServicio");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
                 {
                     b.Property<long>("Id")
@@ -4611,6 +4661,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<DateTime?>("FechaCierre")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("FechaConformidadServicio")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime2");
 
@@ -4662,6 +4715,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("ObservacionConformidadServicio")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<int>("ProveedorId")
                         .HasColumnType("int");
 
@@ -4670,6 +4727,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<long?>("SolicitudCotizacionId")
+                        .HasColumnType("bigint");
 
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(18, 2)
@@ -4680,6 +4740,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)")
                         .HasDefaultValue(1m);
+
+                    b.Property<string>("TipoCompra")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("MATERIAL");
 
                     b.HasKey("Id");
 
@@ -4693,6 +4760,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsUnique();
 
                     b.HasIndex("ProveedorId");
+
+                    b.HasIndex("SolicitudCotizacionId");
 
                     b.ToTable("OrdenCompra");
                 });
@@ -4712,6 +4781,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<decimal>("CantidadRecibida")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("Estado")
                         .IsRequired()
@@ -4756,16 +4829,25 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 
-                    b.Property<int>("ProductoId")
+                    b.Property<int?>("ProductoId")
                         .HasColumnType("int");
+
+                    b.Property<long?>("SolicitudCotizacionItemId")
+                        .HasColumnType("bigint");
 
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Unidad")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProductoId");
+
+                    b.HasIndex("SolicitudCotizacionItemId");
 
                     b.HasIndex("OrdenCompraId", "NumeroLinea")
                         .IsUnique();
@@ -7986,6 +8068,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.SolicitudCotizacion", null)
+                        .WithMany()
+                        .HasForeignKey("SolicitudCotizacionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CentroCosto");
 
                     b.Navigation("CondicionPago");
@@ -8006,8 +8093,12 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
                         .WithMany()
                         .HasForeignKey("ProductoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.SolicitudCotizacionItem", null)
+                        .WithMany()
+                        .HasForeignKey("SolicitudCotizacionItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("OrdenCompra");
 

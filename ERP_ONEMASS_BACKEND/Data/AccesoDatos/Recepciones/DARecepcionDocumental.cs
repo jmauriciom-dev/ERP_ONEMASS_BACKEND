@@ -29,6 +29,7 @@ public class DARecepcionDocumental
         return await _db.OrdenCompra
             .AsNoTracking()
             .Where(o => o.Habilitado
+                && o.TipoCompra != "SERVICIO"
                 && EstadosOCRecibibles.Contains(o.Estado)
                 && o.Detalles.Any(d => d.CantidadOrdenada > d.CantidadRecibida)
                 && !_db.Recepcion.Any(r => r.OrdenCompraId == o.Id
@@ -68,6 +69,9 @@ public class DARecepcionDocumental
             .Include(o => o.Detalles)
             .FirstOrDefaultAsync(o => o.Numero == numeroOc && o.Habilitado)
             ?? throw new InvalidOperationException($"No existe la orden de compra {numeroOc}.");
+
+        if (oc.TipoCompra == "SERVICIO")
+            throw new InvalidOperationException("Las OC de servicios se confirman por conformidad, sin recepción física.");
 
         if (!EstadosOCRecibibles.Contains(oc.Estado))
             throw new InvalidOperationException(
@@ -121,7 +125,7 @@ public class DARecepcionDocumental
                 {
                     NumeroLinea = numeroLinea++,
                     OrdenCompraDetalleId = d.Id,
-                    ProductoId = d.ProductoId,
+                    ProductoId = d.ProductoId!.Value,
                     CantidadOC = d.CantidadOrdenada - d.CantidadRecibida,
                     CantidadGuia = 0,
                     EstadoConteo = EstadoConteo.Pendiente,
