@@ -1,6 +1,7 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
 {
@@ -9,11 +10,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
     public class ProgramacionPagoBackController : ControllerBase
     {
         private readonly DAProgramacionPago _daProgramacionPago;
+        private readonly ILogger<ProgramacionPagoBackController> _logger;
 
         public ProgramacionPagoBackController(
-            DAProgramacionPago daProgramacionPago)
+            DAProgramacionPago daProgramacionPago,
+            ILogger<ProgramacionPagoBackController> logger)
         {
             _daProgramacionPago = daProgramacionPago;
+            _logger = logger;
         }
 
         [HttpGet]
@@ -132,6 +136,60 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
             }
 
             return Ok(autorizaciones);
+        }
+
+        [HttpPatch("{programacionId:long}/autorizaciones/{autorizacionId:long}/decision")]
+        [ProducesResponseType(
+            typeof(DecisionAutorizacionPagoRespuestaDto),
+            StatusCodes.Status200OK
+        )]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> DecidirAutorizacion(
+            long programacionId,
+            long autorizacionId,
+            [FromBody] DecidirAutorizacionPagoDto solicitud,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var respuesta = await _daProgramacionPago.DecidirAutorizacionAsync(
+                    programacionId,
+                    autorizacionId,
+                    solicitud,
+                    cancellationToken
+                );
+
+                return Ok(respuesta);
+            }
+            catch (ProgramacionPagoException ex)
+            {
+                var respuesta = new { mensaje = ex.Message };
+                return ex.Tipo switch
+                {
+                    TipoErrorProgramacionPago.NoEncontrado => NotFound(respuesta),
+                    TipoErrorProgramacionPago.Conflicto => Conflict(respuesta),
+                    TipoErrorProgramacionPago.NoAutorizado =>
+                        StatusCode(StatusCodes.Status403Forbidden, respuesta),
+                    _ => BadRequest(respuesta)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Error inesperado al decidir la autorización {AutorizacionId} de la programación {ProgramacionId}",
+                    autorizacionId,
+                    programacionId);
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new { mensaje = "No fue posible registrar la decisión de autorización." }
+                );
+            }
         }
 
         [HttpPost]
