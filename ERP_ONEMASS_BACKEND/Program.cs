@@ -51,6 +51,8 @@ builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DACuentaPorPagar>();
 builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenPago>();
+builder.Services.AddScoped<DASolicitudPedido>();
+builder.Services.AddScoped<DASolicitudCotizacion>();
 builder.Services.AddScoped<DAOrdenCompra>();
 builder.Services.AddScoped<DARecepcion>();
 builder.Services.AddScoped<ISunatService, SunatSimulado>();
