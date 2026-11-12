@@ -253,7 +253,8 @@ public class DAConteoRecepcion
             contraste.HayDiferencias ? ResultadoActividad.ConObservaciones : ResultadoActividad.Completada,
             contraste.HayDiferencias
                 ? $"Faltante {contraste.TotalFaltante:0.###}, sobrante {contraste.TotalSobrante:0.###}."
-                : "Conteo coincide con la guía.");
+                : "Conteo coincide con la guía.",
+            usuarioId);
 
         return contraste;
     }

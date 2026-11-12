@@ -1,4 +1,5 @@
-﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
+﻿using System.Text.RegularExpressions;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Enums;
@@ -7,15 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 
-/// <summary>
-/// PO.02.04 Validación del comprobante de pago:
-/// recibir comprobante (.01), cotejarlo (.02) y verificar la facturación contra la OC (.03).
-/// Logística no paga: solo valida. El comprobante queda en la tabla de Cuentas por Pagar.
-/// </summary>
 public class DAComprobanteRecepcion
 {
     private const string EtapaComprobante = "PO.02.04";
-    private const decimal Tolerancia = 1.00m; // diferencia de importe aceptable (redondeos)
+    private const decimal Tolerancia = 1.00m;
+    private static readonly Regex RegexSerieNumeroSunat = new(@"^[A-Za-z][A-Za-z0-9]{3}-\d{1,8}$", RegexOptions.Compiled);
 
     private readonly ApplicationDbContext _db;
     private readonly DARecepcion _recepcion;
@@ -26,31 +23,32 @@ public class DAComprobanteRecepcion
         _recepcion = recepcion;
     }
 
-    // ---------- PO.02.04.01 Recibir comprobante ----------
-
     public async Task<ComprobanteRegistradoDto> RegistrarComprobanteAsync(
         long recepcionId, RegistrarComprobanteDto dto, int? usuarioId = null)
     {
+        if (dto is null)
+            throw new InvalidOperationException("Los datos del comprobante son obligatorios.");
+
+        if (string.IsNullOrWhiteSpace(dto.RucProveedor))
+            throw new InvalidOperationException("Ingrese el RUC del proveedor.");
+
+        if (string.IsNullOrWhiteSpace(dto.SerieNumero))
+            throw new InvalidOperationException("Ingrese la serie y número del comprobante.");
+
+        if (dto.Importe is null || dto.Importe <= 0)
+            throw new InvalidOperationException("El importe total del comprobante debe ser mayor a cero.");
+
+        if (dto.Items is null || dto.Items.Count == 0)
+            throw new InvalidOperationException("El comprobante debe contener al menos un producto facturado.");
+
         var recepcion = await _recepcion.CargarAsync(recepcionId);
         DARecepcion.ExigirEnProceso(recepcion);
         DARecepcion.ExigirGuiaValida(recepcion);
 
-        var detalles = await _recepcion.CargarDetallesAsync(recepcionId);
+        var detalles = await _recepcion.CargarDetallesAsync(recepcionId, conLineaOC: true);
 
         if (detalles.Any(d => d.CantidadContada is null))
             throw new InvalidOperationException("Complete el conteo antes de registrar el comprobante.");
-
-        var ultimo = await _db.ControlComprobante
-            .AsNoTracking()
-            .Where(c => c.RecepcionId == recepcionId)
-            .OrderByDescending(c => c.Secuencia)
-            .FirstOrDefaultAsync();
-
-        if (ultimo?.Resultado == ResultadoComprobante.Pendiente)
-            throw new InvalidOperationException("Valide el comprobante ya registrado antes de registrar otro.");
-
-        if (ultimo?.Resultado == ResultadoComprobante.Conforme)
-            throw new InvalidOperationException("El comprobante de esta recepción ya fue validado como conforme.");
 
         var proveedor = await _db.Proveedor.AsNoTracking()
             .FirstAsync(p => p.ProveedorId == recepcion.ProveedorId);
@@ -72,7 +70,12 @@ public class DAComprobanteRecepcion
             throw new InvalidOperationException(mensaje);
         }
 
-        var partes = dto.SerieNumero.Trim().ToUpperInvariant().Split('-', 2);
+        var serieNumeroNormalizado = dto.SerieNumero.Trim().ToUpperInvariant();
+        if (!RegexSerieNumeroSunat.IsMatch(serieNumeroNormalizado))
+            throw new InvalidOperationException(
+                $"El formato de serie y número '{serieNumeroNormalizado}' no es válido. Use el formato SUNAT (ej. F001-0000014).");
+
+        var partes = serieNumeroNormalizado.Split('-', 2);
         var serie = partes[0];
         var numero = partes[1];
 
@@ -84,23 +87,18 @@ public class DAComprobanteRecepcion
         if (emision > hoy)
             throw new InvalidOperationException("La fecha de emisión no puede ser futura.");
 
-        var duplicado = await _db.ComprobanteProveedor.AnyAsync(c =>
-            c.ProveedorId == recepcion.ProveedorId
-            && c.TipoComprobanteCodigo == tipo
-            && c.Serie == serie
-            && c.Numero == numero);
-
-        if (duplicado)
-            throw new InvalidOperationException(
-                $"El comprobante {serie}-{numero} ya está registrado para este proveedor.");
-
-        var total = Math.Round(dto.Importe!.Value, 2);
+        var total = Math.Round(dto.Importe.Value, 2);
         var subtotal = Math.Round(dto.Subtotal ?? total / 1.18m, 2);
 
         if (subtotal > total)
             throw new InvalidOperationException("El subtotal no puede ser mayor que el importe total.");
 
-        // Productos facturados
+        if (dto.Items.Any(i => string.IsNullOrWhiteSpace(i.Sku)))
+            throw new InvalidOperationException("Todos los ítems del comprobante deben indicar su SKU.");
+
+        if (dto.Items.Any(i => i.Cantidad is null || i.Cantidad <= 0))
+            throw new InvalidOperationException("Las cantidades facturadas deben ser mayores a cero.");
+
         var skus = dto.Items.Select(i => i.Sku.Trim()).ToList();
 
         if (skus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != skus.Count)
@@ -118,81 +116,139 @@ public class DAComprobanteRecepcion
         if (noRegistrados.Count > 0)
             throw new InvalidOperationException($"SKU no registrados: {string.Join(", ", noRegistrados)}.");
 
-        var comprobante = new ComprobanteProveedor
+        return await _recepcion.EjecutarEnTransaccionAsync(async () =>
         {
-            ProveedorId = recepcion.ProveedorId,
-            TipoComprobanteCodigo = tipo,
-            Serie = serie,
-            Numero = numero,
-            FechaEmision = emision,
-            FechaRecepcionDocumento = DateTime.UtcNow,
-            MonedaCodigo = oc.MonedaCodigo,
-            Subtotal = subtotal,
-            Impuesto = total - subtotal,
-            ImporteTotal = total,
-            OrdenCompraId = recepcion.OrdenCompraId,
-            RecepcionId = recepcion.Id,
-            CreadoPorUsuarioId = usuarioId
-        };
+            var controlExistente = await _db.ControlComprobante
+                .Include(c => c.ComprobanteProveedor)
+                .ThenInclude(cp => cp.Detalles)
+                .Where(c => c.RecepcionId == recepcionId && c.Resultado == ResultadoComprobante.Pendiente)
+                .OrderByDescending(c => c.Secuencia)
+                .FirstOrDefaultAsync();
 
-        var respuesta = new ComprobanteRegistradoDto
-        {
-            RecepcionId = recepcion.Id,
-            SerieNumero = $"{serie}-{numero}",
-            RucProveedor = ruc,
-            FechaEmision = UtilTexto.Fecha(emision),
-            Importe = total
-        };
+            ComprobanteProveedor comprobante;
 
-        foreach (var item in dto.Items)
-        {
-            var sku = item.Sku.Trim();
-            var producto = productos.First(p => string.Equals(p.SKU, sku, StringComparison.OrdinalIgnoreCase));
-            var linea = detalles.FirstOrDefault(d => d.ProductoId == producto.Id);
-
-            var cantidad = Math.Round(item.Cantidad!.Value, 4);
-            var precio = item.PrecioUnitario
-                         ?? linea?.PrecioUnitarioOC
-                         ?? throw new InvalidOperationException($"Indique el precio unitario de {sku}.");
-
-            comprobante.Detalles.Add(new ComprobanteProveedorDetalle
+            if (controlExistente != null)
             {
-                ProductoId = producto.Id,
-                Cantidad = cantidad,
-                PrecioUnitario = precio,
-                ImporteTotal = Math.Round(cantidad * precio, 2)
-            });
+                comprobante = controlExistente.ComprobanteProveedor;
+                comprobante.TipoComprobanteCodigo = tipo;
+                comprobante.Serie = serie;
+                comprobante.Numero = numero;
+                comprobante.FechaEmision = emision;
+                comprobante.Subtotal = subtotal;
+                comprobante.Impuesto = total - subtotal;
+                comprobante.ImporteTotal = total;
 
-            respuesta.Items.Add(new ComprobanteRegistradoDto.ItemDto
+                _db.ComprobanteProveedorDetalle.RemoveRange(comprobante.Detalles);
+                comprobante.Detalles.Clear();
+
+                controlExistente.ImporteFacturado = total;
+                controlExistente.FechaModificacion = DateTime.UtcNow;
+                controlExistente.ModificadoPorUsuarioId = usuarioId;
+            }
+            else
             {
-                Sku = producto.SKU,
-                Producto = producto.Nombre,
-                CantidadFacturada = cantidad
-            });
-        }
+                var ultimo = await _db.ControlComprobante
+                    .AsNoTracking()
+                    .Where(c => c.RecepcionId == recepcionId)
+                    .OrderByDescending(c => c.Secuencia)
+                    .FirstOrDefaultAsync();
 
-        var control = new ControlComprobante
-        {
-            ComprobanteProveedor = comprobante,
-            Secuencia = (ultimo?.Secuencia ?? 0) + 1,
-            RucCoincide = true,
-            SerieNumeroUnico = true,
-            ImporteFacturado = total,
-            Resultado = ResultadoComprobante.Pendiente,
-            CreadoPorUsuarioId = usuarioId
-        };
+                if (ultimo?.Resultado == ResultadoComprobante.Conforme)
+                    throw new InvalidOperationException("El comprobante de esta recepción ya fue validado como conforme.");
 
-        recepcion.ControlesComprobante.Add(control);
+                comprobante = new ComprobanteProveedor
+                {
+                    ProveedorId = recepcion.ProveedorId,
+                    TipoComprobanteCodigo = tipo,
+                    Serie = serie,
+                    Numero = numero,
+                    FechaEmision = emision,
+                    FechaRecepcionDocumento = DateTime.UtcNow,
+                    MonedaCodigo = oc.MonedaCodigo,
+                    Subtotal = subtotal,
+                    Impuesto = total - subtotal,
+                    ImporteTotal = total,
+                    OrdenCompraId = recepcion.OrdenCompraId,
+                    RecepcionId = recepcion.Id,
+                    CreadoPorUsuarioId = usuarioId
+                };
 
-        _recepcion.RegistrarBitacora(
-            recepcion, "PO.02.04.01", ResultadoActividad.Completada,
-            $"Comprobante {serie}-{numero} por {total:0.00} registrado.", usuarioId);
+                var control = new ControlComprobante
+                {
+                    RecepcionId = recepcion.Id,
+                    ComprobanteProveedor = comprobante,
+                    Secuencia = (ultimo?.Secuencia ?? 0) + 1,
+                    RucCoincide = true,
+                    SerieNumeroUnico = true,
+                    ImporteFacturado = total,
+                    Resultado = ResultadoComprobante.Pendiente,
+                    CreadoPorUsuarioId = usuarioId
+                };
 
-        await _db.SaveChangesAsync();
+                recepcion.ControlesComprobante.Add(control);
+            }
 
-        respuesta.ComprobanteProveedorId = comprobante.ComprobanteProveedorId;
-        respuesta.Mensaje = "Comprobante registrado. Falta validarlo contra la guía, el conteo y la OC.";
-        return respuesta;
+            var respuesta = new ComprobanteRegistradoDto
+            {
+                RecepcionId = recepcion.Id,
+                SerieNumero = $"{serie}-{numero}",
+                RucProveedor = ruc,
+                FechaEmision = UtilTexto.Fecha(emision),
+                Importe = total
+            };
+
+            var numeroLinea = 1;
+
+            foreach (var item in dto.Items)
+            {
+                var sku = item.Sku.Trim();
+                var producto = productos.First(p => string.Equals(p.SKU, sku, StringComparison.OrdinalIgnoreCase));
+                var linea = detalles.FirstOrDefault(d => d.ProductoId == producto.Id);
+
+                var cantidad = Math.Round(item.Cantidad!.Value, 4);
+                var precio = item.PrecioUnitario
+                             ?? linea?.PrecioUnitarioOC
+                             ?? throw new InvalidOperationException($"Indique el precio unitario de {sku}.");
+
+                var pctIgv = linea?.OrdenCompraDetalle?.PorcentajeImpuesto ?? 18m;
+                var subLinea = Math.Round(cantidad * precio, 2);
+                var igvLinea = Math.Round(subLinea * (pctIgv / 100m), 2);
+                var totalLinea = subLinea + igvLinea;
+
+                comprobante.Detalles.Add(new ComprobanteProveedorDetalle
+                {
+                    NumeroLinea = numeroLinea++,
+                    ProductoId = producto.Id,
+                    CodigoProductoProveedor = producto.SKU,
+                    Descripcion = UtilTexto.Recortar(producto.Nombre, 300)!,
+                    Cantidad = cantidad,
+                    PrecioUnitario = precio,
+                    Subtotal = subLinea,
+                    PorcentajeImpuesto = pctIgv,
+                    ImporteImpuesto = igvLinea,
+                    ImporteTotal = totalLinea,
+                    OrdenCompraDetalleId = linea?.OrdenCompraDetalleId,
+                    RecepcionDetalleId = linea?.Id
+                });
+
+                respuesta.Items.Add(new ComprobanteRegistradoDto.ItemDto
+                {
+                    Sku = producto.SKU,
+                    Producto = producto.Nombre,
+                    CantidadFacturada = cantidad
+                });
+            }
+
+            _recepcion.RegistrarBitacora(
+                recepcion, "PO.02.04.01", ResultadoActividad.Completada,
+                $"Comprobante {serie}-{numero} por {total:0.00} registrado.", usuarioId);
+
+            await _db.SaveChangesAsync();
+
+            respuesta.ComprobanteProveedorId = comprobante.ComprobanteProveedorId;
+            respuesta.Mensaje = "Comprobante registrado. Falta validarlo contra la guía, el conteo y la OC.";
+            return respuesta;
+        });
     }
 
     // ---------- PO.02.04.02 Cotejar y PO.02.04.03 Verificar facturación ----------
@@ -220,7 +276,8 @@ public class DAComprobanteRecepcion
         var fechaValida = comprobante.FechaEmision >= oc.FechaEmision;
 
         var repetidos = await _db.ComprobanteProveedor.CountAsync(c =>
-            c.ProveedorId == comprobante.ProveedorId
+            c.Habilitado
+            && c.ProveedorId == comprobante.ProveedorId
             && c.TipoComprobanteCodigo == comprobante.TipoComprobanteCodigo
             && c.Serie == comprobante.Serie
             && c.Numero == comprobante.Numero);
@@ -321,105 +378,107 @@ public class DAComprobanteRecepcion
             ? ResultadoComprobante.Rechazado
             : observaciones.Count > 0 ? ResultadoComprobante.Observado : ResultadoComprobante.Conforme;
 
-        control.FechaValida = fechaValida;
-        control.SerieNumeroUnico = serieNumeroUnico;
-        control.CantidadesCoincidenConGuia = coincideGuia;
-        control.CantidadesCoincidenConConteo = coincideConteo;
-        control.ImporteFacturado = importeFacturado;
-        control.ImporteEsperado = esperado;
-        control.Diferencia = diferencia;
-        control.ExcedeOC = excedeOC;
-        control.Resultado = resultado;
-        control.Observacion = resultado == ResultadoComprobante.Conforme
-            ? null
-            : UtilTexto.Recortar(string.Join(" ", observaciones), 500);
-        control.FechaValidacion = DateTime.UtcNow;
-        control.ValidadoPorUsuarioId = usuarioId;
-        control.FechaModificacion = DateTime.UtcNow;
-        control.ModificadoPorUsuarioId = usuarioId;
-
-        if (resultado == ResultadoComprobante.Rechazado)
+        return await _recepcion.EjecutarEnTransaccionAsync(async () =>
         {
-            control.RefacturacionSolicitada = true;
-            control.FechaSolicitudRefacturacion = DateTime.UtcNow;
+            control.FechaValida = fechaValida;
+            control.SerieNumeroUnico = serieNumeroUnico;
+            control.CantidadesCoincidenConGuia = coincideGuia;
+            control.CantidadesCoincidenConConteo = coincideConteo;
+            control.ImporteFacturado = importeFacturado;
+            control.ImporteEsperado = esperado;
+            control.Diferencia = diferencia;
+            control.ExcedeOC = excedeOC;
+            control.Resultado = resultado;
+            control.Observacion = resultado == ResultadoComprobante.Conforme
+                ? null
+                : UtilTexto.Recortar(string.Join(" ", observaciones), 500);
+            control.FechaValidacion = DateTime.UtcNow;
+            control.ValidadoPorUsuarioId = usuarioId;
+            control.FechaModificacion = DateTime.UtcNow;
+            control.ModificadoPorUsuarioId = usuarioId;
 
-            // Un comprobante rechazado no debe llegar a Cuentas por Pagar
-            comprobante.Habilitado = false;
-        }
-
-        // Discrepancias de facturación: se rehacen con cada validación
-        var previas = await _db.Discrepancia
-            .Where(x => x.RecepcionId == recepcionId
-                && x.Etapa == EtapaComprobante
-                && x.Origen == OrigenDiscrepancia.Sistema
-                && x.Estado == EstadoDiscrepancia.Abierta)
-            .ToListAsync();
-
-        _db.Discrepancia.RemoveRange(previas);
-
-        foreach (var f in filas.Where(x => x.Exceso > 0))
-        {
-            var d = detalles.FirstOrDefault(x => x.Producto.SKU == f.Sku);
-
-            recepcion.Discrepancias.Add(new Discrepancia
+            if (resultado == ResultadoComprobante.Rechazado)
             {
-                RecepcionDetalleId = d?.Id,
-                ProductoId = d?.ProductoId,
-                Etapa = EtapaComprobante,
-                Tipo = TipoDiscrepancia.ExcesoSobreOC,
-                Origen = OrigenDiscrepancia.Sistema,
-                Cantidad = f.Exceso,
-                Accion = AccionDiscrepancia.Refacturar,
-                Detalle = UtilTexto.Recortar(
-                    $"Comprobante {comprobante.Serie}-{comprobante.Numero}: {f.Producto} factura " +
-                    $"{f.CantidadFacturada:0.###} y la OC autoriza {f.CantidadOC:0.###}.", 300),
-                CreadoPorUsuarioId = usuarioId
-            });
-        }
+                control.RefacturacionSolicitada = true;
+                control.FechaSolicitudRefacturacion = DateTime.UtcNow;
 
-        var cotejoOk = control.RucCoincide && fechaValida && serieNumeroUnico && coincideConteo;
+                // Un comprobante rechazado no debe llegar a Cuentas por Pagar
+                comprobante.Habilitado = false;
+            }
 
-        _recepcion.RegistrarBitacora(
-            recepcion, "PO.02.04.02",
-            cotejoOk ? ResultadoActividad.Completada : ResultadoActividad.ConObservaciones,
-            cotejoOk ? "Comprobante cotejado sin observaciones." : "Comprobante cotejado con observaciones.");
+            // Discrepancias de facturación: se rehacen con cada validación
+            var previas = await _db.Discrepancia
+                .Where(x => x.RecepcionId == recepcionId
+                    && x.Etapa == EtapaComprobante
+                    && x.Origen == OrigenDiscrepancia.Sistema
+                    && x.Estado == EstadoDiscrepancia.Abierta)
+                .ToListAsync();
 
-        _recepcion.RegistrarBitacora(
-            recepcion, "PO.02.04.03",
-            resultado == ResultadoComprobante.Conforme ? ResultadoActividad.Completada
-                : resultado == ResultadoComprobante.Rechazado ? ResultadoActividad.Rechazada
-                : ResultadoActividad.ConObservaciones,
-            $"Facturado {importeFacturado:0.00} vs esperado {esperado:0.00}. Resultado: {resultado}.");
+            _db.Discrepancia.RemoveRange(previas);
 
-        await _db.SaveChangesAsync();
-
-        return new ComprobanteValidadoDto
-        {
-            RecepcionId = recepcion.Id,
-            Secuencia = control.Secuencia,
-            Resultado = resultado.ToString(),
-            Mensaje = resultado switch
+            foreach (var f in filas.Where(x => x.Exceso > 0))
             {
-                ResultadoComprobante.Conforme => "Comprobante conforme con la guía, el conteo y la OC.",
-                ResultadoComprobante.Observado => "Comprobante observado: " + control.Observacion,
-                _ => "Comprobante rechazado: " + control.Observacion + " Se solicitó la refacturación al proveedor."
-            },
-            RucCoincide = control.RucCoincide,
-            FechaValida = fechaValida,
-            SerieNumeroUnico = serieNumeroUnico,
-            ImporteFacturado = importeFacturado,
-            ImporteEsperado = esperado,
-            Diferencia = diferencia,
-            ExcedeOC = excedeOC,
-            TotalExceso = totalExceso,
-            RefacturacionSolicitada = control.RefacturacionSolicitada,
-            Filas = filas
-        };
+                var d = detalles.FirstOrDefault(x => x.Producto.SKU == f.Sku);
+
+                recepcion.Discrepancias.Add(new Discrepancia
+                {
+                    RecepcionDetalleId = d?.Id,
+                    ProductoId = d?.ProductoId,
+                    Etapa = EtapaComprobante,
+                    Tipo = TipoDiscrepancia.ExcesoSobreOC,
+                    Origen = OrigenDiscrepancia.Sistema,
+                    Cantidad = f.Exceso,
+                    Accion = AccionDiscrepancia.Refacturar,
+                    Detalle = UtilTexto.Recortar(
+                        $"Comprobante {comprobante.Serie}-{comprobante.Numero}: {f.Producto} factura " +
+                        $"{f.CantidadFacturada:0.###} y la OC autoriza {f.CantidadOC:0.###}.", 300),
+                    CreadoPorUsuarioId = usuarioId
+                });
+            }
+
+            var cotejoOk = control.RucCoincide && fechaValida && serieNumeroUnico && coincideConteo;
+
+            _recepcion.RegistrarBitacora(
+                recepcion, "PO.02.04.02",
+                cotejoOk ? ResultadoActividad.Completada : ResultadoActividad.ConObservaciones,
+                cotejoOk ? "Comprobante cotejado sin observaciones." : "Comprobante cotejado con observaciones.",
+                usuarioId);
+
+            _recepcion.RegistrarBitacora(
+                recepcion, "PO.02.04.03",
+                resultado == ResultadoComprobante.Conforme ? ResultadoActividad.Completada
+                    : resultado == ResultadoComprobante.Rechazado ? ResultadoActividad.Rechazada
+                    : ResultadoActividad.ConObservaciones,
+                $"Facturado {importeFacturado:0.00} vs esperado {esperado:0.00}. Resultado: {resultado}.",
+                usuarioId);
+
+            await _db.SaveChangesAsync();
+
+            return new ComprobanteValidadoDto
+            {
+                RecepcionId = recepcion.Id,
+                Secuencia = control.Secuencia,
+                Resultado = resultado.ToString(),
+                Mensaje = resultado switch
+                {
+                    ResultadoComprobante.Conforme => "Comprobante conforme con la guía, el conteo y la OC.",
+                    ResultadoComprobante.Observado => "Comprobante observado: " + control.Observacion,
+                    _ => "Comprobante rechazado: " + control.Observacion + " Se solicitó la refacturación al proveedor."
+                },
+                RucCoincide = control.RucCoincide,
+                FechaValida = fechaValida,
+                SerieNumeroUnico = serieNumeroUnico,
+                ImporteFacturado = importeFacturado,
+                ImporteEsperado = esperado,
+                Diferencia = diferencia,
+                ExcedeOC = excedeOC,
+                TotalExceso = totalExceso,
+                RefacturacionSolicitada = control.RefacturacionSolicitada,
+                Filas = filas
+            };
+        });
     }
 
-    // ---------- Utilitarios ----------
-
-    /// <summary>Si no envían tipo, se usa la Factura (código SUNAT 01) de los maestros de Mauricio.</summary>
     private async Task<string> ResolverTipoComprobanteAsync(string? codigo)
     {
         if (!string.IsNullOrWhiteSpace(codigo))

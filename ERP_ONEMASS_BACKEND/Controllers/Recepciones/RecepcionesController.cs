@@ -1,6 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Controllers;
@@ -35,14 +36,10 @@ public class RecepcionesController : ControllerBase
         _logger = logger;
     }
 
-    // ---------- Consultas ----------
-
-    // GET api/recepciones?estado=EnProceso
     [HttpGet]
     public Task<IActionResult> Listar([FromQuery] string? estado)
         => Ejecutar(() => _da.ListarAsync(estado));
 
-    // GET api/recepciones/5
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Obtener(long id)
     {
@@ -54,89 +51,63 @@ public class RecepcionesController : ControllerBase
         return Ok(recepcion);
     }
 
-    // GET api/recepciones/almacenes   (destinos para la orden de ingreso)
     [HttpGet("almacenes")]
     public Task<IActionResult> Almacenes()
         => Ejecutar(() => _cierre.ListarAlmacenesAsync());
 
-    // GET api/recepciones/5/bitacora
     [HttpGet("{id:long}/bitacora")]
     public Task<IActionResult> Bitacora(long id)
         => Ejecutar(() => _cierre.ListarBitacoraAsync(id));
 
-    // GET api/recepciones/5/discrepancias   (resumen sin guardar)
     [HttpGet("{id:long}/discrepancias")]
     public Task<IActionResult> ResumenDiscrepancias(long id)
         => Ejecutar(() => _cierre.ObtenerResumenAsync(id));
 
-    // ---------- PO.02.01 Recepción y validación documental ----------
-
-    // GET api/recepciones/ordenes-pendientes
     [HttpGet("ordenes-pendientes")]
     public Task<IActionResult> OrdenesPendientes()
         => Ejecutar(() => _documental.ListarOrdenesPendientesAsync());
 
-    // POST api/recepciones
     [HttpPost]
     public Task<IActionResult> RegistrarLlegada([FromBody] RegistrarLlegadaDto dto)
         => Ejecutar(
             () => _documental.RegistrarLlegadaAsync(dto),
             r => CreatedAtAction(nameof(Obtener), new { id = r.Id }, r));
 
-    // POST api/recepciones/5/guia
     [HttpPost("{id:long}/guia")]
     public Task<IActionResult> VerificarGuia(long id, [FromBody] VerificarGuiaDto dto)
         => Ejecutar(() => _documental.VerificarGuiaAsync(id, dto));
 
-    // ---------- PO.02.02 Conteo y verificación física ----------
-
-    // POST api/recepciones/5/descarga
     [HttpPost("{id:long}/descarga")]
     public Task<IActionResult> RegistrarDescarga(long id, [FromBody] RegistrarDescargaDto dto)
         => Ejecutar(() => _conteo.RegistrarDescargaAsync(id, dto));
 
-    // POST api/recepciones/5/conteo
     [HttpPost("{id:long}/conteo")]
     public Task<IActionResult> RegistrarConteo(long id, [FromBody] RegistrarConteoDto dto)
         => Ejecutar(() => _conteo.RegistrarConteoAsync(id, dto));
 
-    // ---------- PO.02.03 Inspección de calidad y vencimiento ----------
-
-    // POST api/recepciones/5/inspeccion
     [HttpPost("{id:long}/inspeccion")]
     public Task<IActionResult> RegistrarInspeccion(long id, [FromBody] RegistrarInspeccionDto dto)
         => Ejecutar(() => _calidad.RegistrarInspeccionAsync(id, dto));
 
-    // POST api/recepciones/5/clasificacion
     [HttpPost("{id:long}/clasificacion")]
     public Task<IActionResult> ClasificarLotes(long id)
         => Ejecutar(() => _calidad.ClasificarLotesAsync(id));
 
-    // ---------- PO.02.04 Validación del comprobante ----------
-
-    // POST api/recepciones/5/comprobante
     [HttpPost("{id:long}/comprobante")]
     public Task<IActionResult> RegistrarComprobante(long id, [FromBody] RegistrarComprobanteDto dto)
         => Ejecutar(() => _comprobante.RegistrarComprobanteAsync(id, dto));
 
-    // POST api/recepciones/5/comprobante/validar
     [HttpPost("{id:long}/comprobante/validar")]
     public Task<IActionResult> ValidarComprobante(long id)
         => Ejecutar(() => _comprobante.ValidarComprobanteAsync(id));
 
-    // ---------- PO.02.05 Registro y cierre ----------
-
-    // POST api/recepciones/5/discrepancias
     [HttpPost("{id:long}/discrepancias")]
     public Task<IActionResult> RegistrarDiscrepancias(long id, [FromBody] RegistrarDiscrepanciasDto dto)
         => Ejecutar(() => _cierre.RegistrarDiscrepanciasAsync(id, dto));
 
-    // POST api/recepciones/5/orden-ingreso
     [HttpPost("{id:long}/orden-ingreso")]
     public Task<IActionResult> EmitirOrdenIngreso(long id, [FromBody] EmitirOrdenIngresoDto dto)
         => Ejecutar(() => _cierre.EmitirOrdenIngresoAsync(id, dto));
-
-    // ---------- Apoyo ----------
 
     private async Task<IActionResult> Ejecutar<T>(Func<Task<T>> accion, Func<T, IActionResult>? exito = null)
     {
@@ -162,10 +133,33 @@ public class RecepcionesController : ControllerBase
         }
         catch (DbUpdateException ex)
         {
-            _logger.LogError(ex, "No se pudo guardar el cambio en recepciones.");
-            return Conflict(new
+            var sqlEx = ex.InnerException as SqlException;
+            _logger.LogError(ex, "Error SQL ({SqlNumber}) al guardar en recepciones: {Detalle}",
+                sqlEx?.Number, sqlEx?.Message ?? ex.InnerException?.Message);
+
+    
+            if (sqlEx is { Number: 2601 or 2627 })
             {
-                mensaje = "No se pudo guardar: los datos entran en conflicto con otro registro (por ejemplo, un duplicado)."
+                return Conflict(new
+                {
+                    mensaje = "Ya existe un registro con la misma serie, número o clave única.",
+                    detalle = sqlEx.Message
+                });
+            }
+
+            if (sqlEx is { Number: 547 })
+            {
+                return BadRequest(new
+                {
+                    mensaje = "Error de integridad referencial: un código o ID relacionado no existe en los maestros.",
+                    detalle = sqlEx.Message
+                });
+            }
+
+            return BadRequest(new
+            {
+                mensaje = "No se pudo guardar el registro en base de datos por validación de esquema.",
+                detalle = sqlEx?.Message ?? ex.InnerException?.Message ?? ex.Message
             });
         }
     }

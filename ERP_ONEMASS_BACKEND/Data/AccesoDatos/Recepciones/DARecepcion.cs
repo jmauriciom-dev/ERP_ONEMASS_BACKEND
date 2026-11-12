@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+
 public class DARecepcion
 {
     private readonly ApplicationDbContext _db;
@@ -12,6 +13,7 @@ public class DARecepcion
     {
         _db = db;
     }
+
     public async Task<List<RecepcionDto>> ListarAsync(string? estado)
     {
         var consulta = _db.Recepcion
@@ -43,7 +45,21 @@ public class DARecepcion
                 r.NumeroGuia,
                 r.EstadoGuia,
                 r.Estado,
-                EstadoOC = r.OrdenCompra.Estado
+                EstadoOC = r.OrdenCompra.Estado,
+                // Corregido: Se incluyen los detalles/ítems también en el listado general
+                Items = r.Detalles
+                   .Where(d => d.Habilitado)
+                   .OrderBy(d => d.NumeroLinea)
+                   .Select(d => new RecepcionDto.ItemDto
+                   {
+                       Sku = d.Producto.SKU,
+                       Producto = d.Producto.Nombre,
+                       Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
+                       PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
+                       CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
+                       CantidadOC = d.CantidadOC
+                   })
+                   .ToList()
             })
             .ToListAsync();
 
@@ -61,7 +77,8 @@ public class DARecepcion
             Guia = ArmarGuia(f.SerieGuia, f.NumeroGuia),
             EstadoGuia = f.EstadoGuia.ToString(),
             Estado = f.Estado.ToString(),
-            EstadoOC = f.EstadoOC
+            EstadoOC = f.EstadoOC,
+            Items = f.Items // Asignación de la lista de ítems corregida
         }).ToList();
     }
 
@@ -91,13 +108,13 @@ public class DARecepcion
                    .OrderBy(d => d.NumeroLinea)
                    .Select(d => new RecepcionDto.ItemDto
                    {
-                      Sku = d.Producto.SKU,
-                      Producto = d.Producto.Nombre,
-                      Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
-                      PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
-                      CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
-                      CantidadOC = d.CantidadOC
-                    })
+                       Sku = d.Producto.SKU,
+                       Producto = d.Producto.Nombre,
+                       Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
+                       PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
+                       CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
+                       CantidadOC = d.CantidadOC
+                   })
                       .ToList()
             })
             .FirstOrDefaultAsync();
@@ -134,18 +151,21 @@ public class DARecepcion
         return await consulta.FirstOrDefaultAsync()
             ?? throw new InvalidOperationException("Recepción no encontrada.");
     }
+
     public static void ExigirEnProceso(Recepcion recepcion)
     {
         if (recepcion.Estado != EstadoRecepcion.EnProceso)
             throw new InvalidOperationException(
                 $"La recepción {recepcion.Numero} está {recepcion.Estado} y no admite más cambios.");
     }
+
     public static void ExigirGuiaValida(Recepcion recepcion)
     {
         if (recepcion.EstadoGuia != EstadoGuia.Valida)
             throw new InvalidOperationException(
                 "No se puede continuar: la guía de remisión electrónica aún no es válida.");
     }
+
     public void RegistrarBitacora(
         Recepcion recepcion,
         string actividadCodigo,
@@ -169,7 +189,6 @@ public class DARecepcion
         });
     }
 
-    /// <summary>Para pasos que guardan en más de una operación (llegada, cierre de la recepción).</summary>
     public Task<T> EjecutarEnTransaccionAsync<T>(Func<Task<T>> accion)
     {
         var estrategia = _db.Database.CreateExecutionStrategy();
@@ -177,8 +196,6 @@ public class DARecepcion
 
         return estrategia.ExecuteAsync(async () =>
         {
-            // Una operación compuesta no se repite sola: se revierte y se pide reintentar,
-            // para no duplicar registros si el primer intento falló a medias.
             if (++intentos > 1)
                 throw new InvalidOperationException(
                     "Se interrumpió la conexión con la base de datos y la operación se revirtió. Intente de nuevo.");
@@ -197,7 +214,7 @@ public class DARecepcion
             }
         });
     }
-    /// <summary>Líneas de la recepción con producto y unidad; opcionalmente con inspecciones y línea de la OC.</summary>
+
     public async Task<List<RecepcionDetalle>> CargarDetallesAsync(
         long recepcionId, bool conInspecciones = false, bool conLineaOC = false)
     {
@@ -213,7 +230,6 @@ public class DARecepcion
 
         return await consulta.OrderBy(d => d.NumeroLinea).ToListAsync();
     }
-    // ---------- Utilitarios ----------
 
     private static string ArmarGuia(string serie, string numero)
         => string.IsNullOrEmpty(serie) ? "" : $"{serie}-{numero}";
