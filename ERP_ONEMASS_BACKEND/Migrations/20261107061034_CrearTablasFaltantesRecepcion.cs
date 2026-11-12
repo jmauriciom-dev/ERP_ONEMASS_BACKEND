@@ -11,6 +11,75 @@ namespace ERP_ONEMASS_BACKEND.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // La OC base debe existir antes de crear su detalle y las FK de Recepción.
+            // CompletarModeloOrdenCompra agrega posteriormente el resto de columnas.
+            migrationBuilder.CreateTable(
+                name: "OrdenCompra",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    Numero = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OrdenCompra", x => x.Id);
+                });
+
+            // Estas tablas figuraban en el snapshot de esta migración, pero nunca
+            // se creaban en Up(). Las migraciones posteriores las modifican.
+            migrationBuilder.CreateTable(
+                name: "Recepcion",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    AlmacenId = table.Column<int>(type: "int", nullable: true),
+                    Bultos = table.Column<int>(type: "int", nullable: true),
+                    CerradaPorUsuarioId = table.Column<int>(type: "int", nullable: true),
+                    ConductorDocumento = table.Column<string>(type: "nvarchar(15)", maxLength: 15, nullable: false),
+                    ConductorNombre = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    CreadoPorUsuarioId = table.Column<int>(type: "int", nullable: false),
+                    Estado = table.Column<int>(type: "int", nullable: false),
+                    EstadoGuia = table.Column<int>(type: "int", nullable: false),
+                    FechaCierre = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    FechaCreacion = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    FechaEmisionGuia = table.Column<DateOnly>(type: "date", nullable: false),
+                    FechaLlegada = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    FechaModificacion = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    FechaVerificacionGuia = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    FinDescarga = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    InicioDescarga = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ModificadoPorUsuarioId = table.Column<int>(type: "int", nullable: true),
+                    Muelle = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: true),
+                    Numero = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    NumeroGuia = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    Observaciones = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    OrdenCompraId = table.Column<long>(type: "bigint", nullable: false),
+                    Placa = table.Column<string>(type: "nvarchar(15)", maxLength: 15, nullable: false),
+                    ProveedorId = table.Column<int>(type: "int", nullable: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false),
+                    RucTransportista = table.Column<string>(type: "nvarchar(11)", maxLength: 11, nullable: false),
+                    SerieGuia = table.Column<string>(type: "nvarchar(4)", maxLength: 4, nullable: false),
+                    Temperatura = table.Column<decimal>(type: "decimal(5,2)", nullable: true),
+                    Transportista = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Recepcion", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Recepcion_OrdenCompra_OrdenCompraId",
+                        column: x => x.OrdenCompraId,
+                        principalTable: "OrdenCompra",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Recepcion_OrdenCompraId",
+                table: "Recepcion",
+                column: "OrdenCompraId");
+
             // 1. Detalles de las órdenes de compra
             migrationBuilder.CreateTable(
                 name: "OrdenCompraDetalle",
@@ -57,6 +126,92 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
+
+            migrationBuilder.CreateTable(
+                name: "RecepcionDetalle",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    CantidadAceptada = table.Column<decimal>(type: "decimal(18,3)", nullable: true),
+                    CantidadContada = table.Column<decimal>(type: "decimal(18,3)", nullable: true),
+                    CantidadGuia = table.Column<decimal>(type: "decimal(18,3)", nullable: false),
+                    CantidadOC = table.Column<decimal>(type: "decimal(18,3)", nullable: false),
+                    CantidadRechazada = table.Column<decimal>(type: "decimal(18,3)", nullable: true),
+                    CreadoPorUsuarioId = table.Column<int>(type: "int", nullable: false),
+                    EstadoConteo = table.Column<int>(type: "int", nullable: false),
+                    FechaCreacion = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    FechaModificacion = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    ModificadoPorUsuarioId = table.Column<int>(type: "int", nullable: true),
+                    NumeroLinea = table.Column<int>(type: "int", nullable: false),
+                    Observacion = table.Column<string>(type: "nvarchar(250)", maxLength: 250, nullable: true),
+                    OrdenCompraDetalleId = table.Column<long>(type: "bigint", nullable: false),
+                    PrecioUnitarioOC = table.Column<decimal>(type: "decimal(18,4)", nullable: false),
+                    ProductoId = table.Column<int>(type: "int", nullable: false),
+                    RecepcionId = table.Column<long>(type: "bigint", nullable: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RecepcionDetalle", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_RecepcionDetalle_Producto_ProductoId",
+                        column: x => x.ProductoId,
+                        principalTable: "Producto",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_RecepcionDetalle_Recepcion_RecepcionId",
+                        column: x => x.RecepcionId,
+                        principalTable: "Recepcion",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_RecepcionDetalle_ProductoId",
+                table: "RecepcionDetalle",
+                column: "ProductoId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_RecepcionDetalle_RecepcionId",
+                table: "RecepcionDetalle",
+                column: "RecepcionId");
+
+            migrationBuilder.CreateTable(
+                name: "OrdenIngreso",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    AlmacenDestino = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    AutorizadoPor = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    Fecha = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    Numero = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    RecepcionId = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OrdenIngreso", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_OrdenIngreso_Recepcion_RecepcionId",
+                        column: x => x.RecepcionId,
+                        principalTable: "Recepcion",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrdenIngreso_Numero",
+                table: "OrdenIngreso",
+                column: "Numero",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrdenIngreso_RecepcionId",
+                table: "OrdenIngreso",
+                column: "RecepcionId",
+                unique: true);
 
             // 2. Evidencias asociadas a la recepción
             migrationBuilder.CreateTable(
@@ -356,7 +511,19 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                 name: "RecepcionEvidencia");
 
             migrationBuilder.DropTable(
+                name: "OrdenIngreso");
+
+            migrationBuilder.DropTable(
+                name: "RecepcionDetalle");
+
+            migrationBuilder.DropTable(
                 name: "OrdenCompraDetalle");
+
+            migrationBuilder.DropTable(
+                name: "Recepcion");
+
+            migrationBuilder.DropTable(
+                name: "OrdenCompra");
         }
     }
 }
