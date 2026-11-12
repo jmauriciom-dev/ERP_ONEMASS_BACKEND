@@ -55,6 +55,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
 
     public class GenerarOrdenCompraDto
     {
+        // Si se omiten las líneas, se compra todo el saldo pendiente.
+        public List<OrdenCompraCantidadDto>? Lineas { get; set; }
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona una condición de pago.")]
         public int CondicionPagoId { get; set; }
 
@@ -66,6 +68,15 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
 
         [StringLength(500)]
         public string? Observacion { get; set; }
+    }
+
+    public class OrdenCompraCantidadDto
+    {
+        [Range(1, long.MaxValue)]
+        public long SolicitudCotizacionItemId { get; set; }
+
+        [Range(0.0001, 999999999)]
+        public decimal Cantidad { get; set; }
     }
 
     // ---------- Salida ----------

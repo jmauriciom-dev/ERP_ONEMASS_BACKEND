@@ -227,9 +227,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var tipo = dto.Tipo.Trim().ToUpperInvariant();
 
-            if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Servicio)
+            if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)
             {
-                throw new InvalidOperationException("El tipo debe ser MATERIAL o SERVICIO.");
+                throw new InvalidOperationException("El tipo debe ser MATERIAL, ACTIVO o SERVICIO.");
             }
 
             if (string.IsNullOrWhiteSpace(dto.AreaSolicitante))
@@ -262,7 +262,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var detalles = new List<SolicitudPedidoDetalle>();
             var linea = 1;
 
-            if (tipo == TipoSolicitudPedido.Material)
+            if (tipo == TipoSolicitudPedido.Material || tipo == TipoSolicitudPedido.Activo)
             {
                 if (dto.Detalles.Any(d => d.ProductoId is null))
                 {
@@ -304,6 +304,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             }
             else
             {
+                var servicios = await _context.CatalogoServicio.AsNoTracking()
+                    .Where(s => s.Activo && s.Habilitado).Select(s => s.Nombre).ToListAsync();
                 foreach (var d in dto.Detalles)
                 {
                     if (string.IsNullOrWhiteSpace(d.Descripcion))
@@ -311,6 +313,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                         throw new InvalidOperationException(
                             "En una solicitud de servicios cada línea necesita una descripción.");
                     }
+                    if (d.ProductoId is not null || !servicios.Contains(d.Descripcion.Trim(), StringComparer.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Selecciona un servicio activo del catálogo.");
 
                     detalles.Add(new SolicitudPedidoDetalle
                     {

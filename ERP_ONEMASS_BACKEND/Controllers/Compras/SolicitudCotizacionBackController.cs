@@ -26,6 +26,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         public Task<IActionResult> Obtener(long id)
             => Ejecutar(() => _daSolicitudCotizacion.ObtenerAsync(id));
 
+        [HttpGet("{id:long}/saldo-orden")]
+        public Task<IActionResult> SaldoOrden(long id)
+            => Ejecutar(() => _daSolicitudCotizacion.ObtenerSaldoOrdenAsync(id));
+
         // Cuadro comparativo de cotizaciones
         [HttpGet("{id:long}/comparativo")]
         public Task<IActionResult> Comparativo(long id)

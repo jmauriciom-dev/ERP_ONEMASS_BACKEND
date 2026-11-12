@@ -2,6 +2,7 @@
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 {
@@ -82,8 +83,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                             d.Id,
                             d.NumeroLinea,
                             d.ProductoId,
-                            d.Producto.SKU,
-                            d.Producto.Nombre,
+                            d.Producto == null ? "" : d.Producto.SKU,
+                            d.Descripcion ?? (d.Producto == null ? "" : d.Producto.Nombre),
                             d.CantidadOrdenada,
                             d.CantidadRecibida,
                             d.PrecioUnitario,
@@ -93,14 +94,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                             d.ImporteImpuesto,
                             d.ImporteTotal,
                             d.Estado))
-                        .ToList()))
+                        .ToList())
+                {
+                    TipoCompra = o.TipoCompra,
+                    SolicitudCotizacionId = o.SolicitudCotizacionId,
+                    FechaConformidadServicio = o.FechaConformidadServicio,
+                    ObservacionConformidadServicio = o.ObservacionConformidadServicio
+                })
                 .FirstOrDefaultAsync();
 
             if (orden is null) return null;
 
             var origen = await _context.SolicitudCotizacion
                 .AsNoTracking()
-                .Where(s => s.OrdenCompraId == id)
+                .Where(s => s.Id == orden.SolicitudCotizacionId || s.OrdenCompraId == id)
                 .Select(s => new
                 {
                     s.Numero,
@@ -121,6 +128,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         public async Task<OrdenCompraDto> CrearAsync(OrdenCompraGuardarDto dto)
         {
+            if (_context.Database.CurrentTransaction is null)
+            {
+                var estrategia = _context.Database.CreateExecutionStrategy();
+                return await estrategia.ExecuteAsync(async () =>
+                {
+                    await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                    var creada = await CrearAsync(dto);
+                    await transaccion.CommitAsync();
+                    return creada;
+                });
+            }
             await ValidarAsync(dto);
 
             var oc = new OrdenCompra
@@ -160,6 +178,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 throw new InvalidOperationException(
                     "Solo se pueden modificar órdenes en estado BORRADOR.");
             }
+            if (oc.SolicitudCotizacionId is not null)
+                throw new InvalidOperationException("Para cambiar cantidades de una OC generada, anúlala y crea otra desde el saldo de la cotización.");
 
             await ValidarAsync(dto);
 
@@ -241,6 +261,23 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             return await ObtenerAsync(id);
         }
 
+        public async Task<OrdenCompraDto?> RegistrarConformidadServicioAsync(long id, string observacion)
+        {
+            var oc = await _context.OrdenCompra.FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
+            if (oc is null) return null;
+            if (oc.TipoCompra != TipoSolicitudPedido.Servicio || oc.Estado != EstadoOC.Enviada)
+                throw new InvalidOperationException("La conformidad requiere una OC de servicio ENVIADA.");
+            if (oc.FechaConformidadServicio is not null)
+                throw new InvalidOperationException("La conformidad del servicio ya fue registrada.");
+            if (string.IsNullOrWhiteSpace(observacion) || observacion.Trim().Length < 10)
+                throw new InvalidOperationException("Describe el servicio recibido (mínimo 10 caracteres).");
+            oc.FechaConformidadServicio = DateTime.UtcNow;
+            oc.ObservacionConformidadServicio = observacion.Trim();
+            oc.FechaModificacion = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return await ObtenerAsync(id);
+        }
+
         public async Task<OrdenCompraDto?> AnularAsync(long id, string motivo)
         {
             var oc = await _context.OrdenCompra
@@ -253,6 +290,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 throw new InvalidOperationException("La orden ya está anulada.");
             }
+            if (oc.FechaConformidadServicio is not null)
+                throw new InvalidOperationException("No se puede anular una OC con conformidad de servicio.");
 
             // Una orden con recepciones registradas no se puede anular (la usa PO.02).
             var tieneRecepciones = await _context.Recepcion
@@ -264,6 +303,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 throw new InvalidOperationException(
                     "La orden ya tiene recepciones registradas y no se puede anular.");
             }
+            if (await _context.ComprobanteProveedor.AsNoTracking().AnyAsync(c => c.OrdenCompraId == id))
+                throw new InvalidOperationException("La orden ya tiene comprobante de proveedor y no se puede anular.");
 
             oc.Estado = EstadoOC.Anulada;
             oc.MotivoAnulacion = motivo.Trim();
@@ -299,7 +340,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 throw new InvalidOperationException("La orden debe tener al menos un ítem.");
             }
 
-            var ids = dto.Detalles.Select(d => d.ProductoId).ToList();
+            var tipo = dto.TipoCompra.Trim().ToUpperInvariant();
+            if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)
+                throw new InvalidOperationException("El tipo de compra debe ser MATERIAL, ACTIVO o SERVICIO.");
+            var ids = dto.Detalles.Where(d => d.ProductoId.HasValue).Select(d => d.ProductoId!.Value).ToList();
             if (ids.Distinct().Count() != ids.Count)
             {
                 throw new InvalidOperationException("No repitas el mismo producto en la orden.");
@@ -344,12 +388,21 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 throw new InvalidOperationException("Uno o más productos no existen o están inactivos.");
             }
+            if (tipo == TipoSolicitudPedido.Servicio)
+            {
+                if (dto.Detalles.Any(d => d.ProductoId is not null || string.IsNullOrWhiteSpace(d.Descripcion)))
+                    throw new InvalidOperationException("Cada servicio necesita descripción y no debe tener producto de inventario.");
+            }
+            else if (dto.Detalles.Any(d => d.ProductoId is null))
+                throw new InvalidOperationException("Materiales y activos necesitan un producto del catálogo.");
         }
 
         // Copia la cabecera, reconstruye el detalle y recalcula los totales.
         private static void Aplicar(OrdenCompra oc, OrdenCompraGuardarDto dto)
         {
             oc.ProveedorId = dto.ProveedorId;
+            oc.TipoCompra = dto.TipoCompra.Trim().ToUpperInvariant();
+            oc.SolicitudCotizacionId = dto.SolicitudCotizacionId;
             oc.CondicionPagoId = dto.CondicionPagoId;
             oc.MonedaCodigo = dto.MonedaCodigo.Trim().ToUpperInvariant();
             oc.TipoCambio = dto.TipoCambio;
@@ -364,6 +417,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 var detalle = new OrdenCompraDetalle
                 {
                     ProductoId = d.ProductoId,
+                    SolicitudCotizacionItemId = d.SolicitudCotizacionItemId,
+                    Descripcion = d.Descripcion?.Trim(),
+                    Unidad = d.Unidad?.Trim(),
                     NumeroLinea = numeroLinea++,
                     CantidadOrdenada = d.CantidadOrdenada,
                     PrecioUnitario = d.PrecioUnitario,

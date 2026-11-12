@@ -12,6 +12,16 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades
         [MaxLength(30)]
         public string Numero { get; set; } = string.Empty;
 
+        [Required, MaxLength(10)]
+        public string TipoCompra { get; set; } = "MATERIAL";
+
+        public long? SolicitudCotizacionId { get; set; }
+
+        public DateTime? FechaConformidadServicio { get; set; }
+
+        [MaxLength(500)]
+        public string? ObservacionConformidadServicio { get; set; }
+
         // Relación con proveedor
         public int ProveedorId { get; set; }
 
