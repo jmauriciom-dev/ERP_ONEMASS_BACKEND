@@ -308,7 +308,7 @@ public class DAInspeccionCalidad
                 else if (danosParciales)
                     Agregar(TipoDiscrepancia.Danado, l.CantidadDanada, $"{l.CantidadDanada:0.###} unidades dañadas.");
 
-                if (!vencido && !totalDanado && (vidaBaja || empaque || danosSinCantidad))
+                if (!vencido && !totalDanado && (vidaBaja || sinVida || empaque || danosSinCantidad))
                 {
                     var otros = new List<string>();
                     if (vidaBaja) otros.Add("vida útil bajo el mínimo");
