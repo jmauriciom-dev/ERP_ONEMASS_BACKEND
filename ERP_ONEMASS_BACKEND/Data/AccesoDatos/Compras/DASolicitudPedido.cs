@@ -41,7 +41,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     s.Tipo,
                     s.FechaSolicitud,
                     s.Detalles.Count(),
-                    s.Estado))
+                    s.Estado,
+                    _context.SolicitudCotizacionSolicitud
+                        .Where(v => v.SolicitudPedidoId == s.Id)
+                        .OrderByDescending(v => v.SolicitudCotizacionId)
+                        .Select(v => (long?)v.SolicitudCotizacionId)
+                        .FirstOrDefault(),
+                    _context.OrdenCompra
+                        .Where(o => o.Habilitado && o.SolicitudCotizacionId != null &&
+                            _context.SolicitudCotizacionSolicitud.Any(v =>
+                                v.SolicitudPedidoId == s.Id && v.SolicitudCotizacionId == o.SolicitudCotizacionId))
+                        .OrderByDescending(o => o.Id)
+                        .Select(o => (long?)o.Id)
+                        .FirstOrDefault()))
                 .ToListAsync();
         }
 
