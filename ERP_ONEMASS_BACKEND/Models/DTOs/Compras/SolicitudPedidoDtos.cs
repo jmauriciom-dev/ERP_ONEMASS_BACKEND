@@ -55,7 +55,9 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         string Tipo,
         DateOnly FechaSolicitud,
         int CantidadItems,
-        string Estado
+        string Estado,
+        long? SolicitudCotizacionId,
+        long? OrdenCompraId
     );
 
     public record SolicitudPedidoDetalleDto(
