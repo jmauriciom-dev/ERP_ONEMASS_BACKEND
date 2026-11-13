@@ -40,6 +40,19 @@ public class RecepcionesController : ControllerBase
     public Task<IActionResult> Listar([FromQuery] string? estado)
         => Ejecutar(() => _da.ListarAsync(estado));
 
+    // ====================================================================
+    // NUEVO ENDPOINT: RUTA PAGINADA PARA LA BANDEJA DEL FRONTEND EN ANGULAR
+    // ====================================================================
+    [HttpGet("bandeja")]
+    public Task<IActionResult> ListarBandeja(
+        [FromQuery] string? estado,
+        [FromQuery] string? buscarTexto,
+        [FromQuery] int pagina = 1)
+    {
+        // Se limitan los registros por página a 15 para un rendimiento óptimo en tablets del CEDI
+        return Ejecutar(() => _da.ListarBandejaAsync(estado, buscarTexto, pagina, 15));
+    }
+
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Obtener(long id)
     {
@@ -137,7 +150,6 @@ public class RecepcionesController : ControllerBase
             _logger.LogError(ex, "Error SQL ({SqlNumber}) al guardar en recepciones: {Detalle}",
                 sqlEx?.Number, sqlEx?.Message ?? ex.InnerException?.Message);
 
-    
             if (sqlEx is { Number: 2601 or 2627 })
             {
                 return Conflict(new

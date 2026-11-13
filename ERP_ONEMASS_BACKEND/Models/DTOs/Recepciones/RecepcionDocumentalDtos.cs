@@ -2,8 +2,6 @@
 
 namespace ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 
-// PO.02.01  Recepción y validación documental
-
 public class RegistrarLlegadaDto
 {
     [Required(ErrorMessage = "El número de OC es obligatorio.")]
@@ -90,12 +88,10 @@ public class VerificarGuiaDto
     [Required(ErrorMessage = "El número de la guía es obligatorio.")]
     [MaxLength(8)]
     public string Numero { get; set; } = "";
-
-    /// <summary>Formato aaaa-mm-dd. Si falta, se toma la fecha de llegada.</summary>
     public string? FechaEmision { get; set; }
+
 }
 
-/// <summary>Resultado de verificar la guía y cotejarla con la OC (PO.02.01.02 y .03).</summary>
 public class GuiaVerificadaDto
 {
     public long RecepcionId { get; set; }
@@ -114,4 +110,22 @@ public class GuiaVerificadaDto
         public decimal Diferencia { get; set; }
         public string Estado { get; set; } = "";
     }
+}
+public class RecepcionBandejaDto
+{
+    public long Id { get; set; }
+    public string Numero { get; set; } = "";
+    public string NumeroOC { get; set; } = "";
+    public string Proveedor { get; set; } = "";
+    public DateTime FechaLlegada { get; set; }
+    public string Guia { get; set; } = "";
+    public string Estado { get; set; } = "";
+}
+
+public class PaginacionResult<T>
+{
+    public List<T> Items { get; set; } = new();
+    public int TotalRegistros { get; set; }
+    public int PaginaActual { get; set; }
+    public int TotalPaginas { get; set; }
 }
