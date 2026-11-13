@@ -46,7 +46,6 @@ public class DARecepcion
                 r.EstadoGuia,
                 r.Estado,
                 EstadoOC = r.OrdenCompra.Estado,
-                // Corregido: Se incluyen los detalles/ítems también en el listado general
                 Items = r.Detalles
                    .Where(d => d.Habilitado)
                    .OrderBy(d => d.NumeroLinea)
@@ -78,8 +77,67 @@ public class DARecepcion
             EstadoGuia = f.EstadoGuia.ToString(),
             Estado = f.Estado.ToString(),
             EstadoOC = f.EstadoOC,
-            Items = f.Items // Asignación de la lista de ítems corregida
+            Items = f.Items
         }).ToList();
+    }
+
+    // ====================================================================
+    // NUEVO MÉTODO: LISTADO PAGINADO PARA LA BANDEJA (EVITA CAÍDAS DE MEMORIA)
+    // ====================================================================
+    public async Task<PaginacionResult<RecepcionBandejaDto>> ListarBandejaAsync(
+        string? estado, string? buscarTexto, int pagina = 1, int registrosPorPagina = 15)
+    {
+        var consulta = _db.Recepcion
+            .AsNoTracking()
+            .Where(r => r.Habilitado);
+
+        // Filtro 1: Por Estado
+        if (!string.IsNullOrWhiteSpace(estado))
+        {
+            if (!Enum.TryParse<EstadoRecepcion>(estado.Trim(), true, out var e))
+                throw new InvalidOperationException($"El estado '{estado}' no es válido.");
+
+            consulta = consulta.Where(r => r.Estado == e);
+        }
+
+        // Filtro 2: Búsqueda libre (OC, Guía, Proveedor) vital para operaciones en CEDI
+        if (!string.IsNullOrWhiteSpace(buscarTexto))
+        {
+            var texto = buscarTexto.Trim();
+            consulta = consulta.Where(r =>
+                r.OrdenCompra.Numero.Contains(texto) ||
+                r.Proveedor.RazonSocial.Contains(texto) ||
+                r.Numero.Contains(texto) ||
+                (r.SerieGuia + "-" + r.NumeroGuia).Contains(texto));
+        }
+
+        // Paginación real a nivel SQL
+        var totalRegistros = await consulta.CountAsync();
+        var totalPaginas = (int)Math.Ceiling(totalRegistros / (double)registrosPorPagina);
+
+        var filas = await consulta
+            .OrderByDescending(r => r.FechaLlegada)
+            .Skip((pagina - 1) * registrosPorPagina)
+            .Take(registrosPorPagina)
+            .Select(r => new RecepcionBandejaDto
+            {
+                Id = r.Id,
+                Numero = r.Numero,
+                NumeroOC = r.OrdenCompra.Numero,
+                Proveedor = r.Proveedor.RazonSocial,
+                FechaLlegada = r.FechaLlegada,
+                Guia = ArmarGuia(r.SerieGuia, r.NumeroGuia),
+                Estado = r.Estado.ToString()
+            })
+            .ToListAsync();
+
+        return new PaginacionResult<RecepcionBandejaDto>
+        {
+            Items = filas,
+            TotalRegistros = totalRegistros,
+            PaginaActual = pagina,
+            TotalPaginas = totalPaginas
+        };
     }
 
     public async Task<RecepcionDto?> ObtenerAsync(long id)
