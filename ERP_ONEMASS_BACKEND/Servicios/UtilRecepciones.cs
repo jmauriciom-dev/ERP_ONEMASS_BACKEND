@@ -21,6 +21,14 @@ public static class HoraPeru
     public static DateTime Ahora() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Zona);
 
     public static DateOnly Hoy() => DateOnly.FromDateTime(Ahora());
+
+    /// <summary>Lleva una fecha a hora de Lima. Si no trae zona, se asume que ya es de Lima.</summary>
+    public static DateTime ALima(DateTime valor) => valor.Kind switch
+    {
+        DateTimeKind.Utc => TimeZoneInfo.ConvertTimeFromUtc(valor, Zona),
+        DateTimeKind.Local => TimeZoneInfo.ConvertTimeFromUtc(valor.ToUniversalTime(), Zona),
+        _ => valor
+    };
 }
 
 public static class UtilTexto

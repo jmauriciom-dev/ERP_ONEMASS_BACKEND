@@ -60,7 +60,7 @@ public class DARecepcionDocumental
     public async Task<RecepcionDto> RegistrarLlegadaAsync(
         RegistrarLlegadaDto dto, int? usuarioId = null)
     {
-        if (dto.FechaLlegada > DateTime.UtcNow.AddMinutes(5))
+        if (HoraPeru.ALima(dto.FechaLlegada) > HoraPeru.Ahora().AddMinutes(5))
             throw new InvalidOperationException("La fecha de llegada no puede ser futura.");
 
         var numeroOc = dto.NumeroOC.Trim();
@@ -107,7 +107,7 @@ public class DARecepcionDocumental
                 Numero = numero,
                 OrdenCompraId = oc.Id,
                 ProveedorId = oc.ProveedorId,
-                FechaLlegada = dto.FechaLlegada,
+                FechaLlegada = HoraPeru.ALima(dto.FechaLlegada),
                 Placa = dto.Placa.Trim().ToUpperInvariant(),
                 Transportista = dto.Transportista.Trim(),
                 RucTransportista = dto.RucTransportista.Trim(),
