@@ -82,12 +82,10 @@ public class DARecepcion
     }
     public async Task<DashboardKpisDto> ObtenerDashboardKpisAsync()
     {
-        // Conteo de recepciones pendientes utilizando tu DbSet '_db.Recepcion'
         int recepcionesPendientes = await _db.Recepcion
             .AsNoTracking()
             .CountAsync(r => r.Estado.ToString() == "EnProceso" || r.Estado.ToString() == "Observada");
 
-        // Métricas base para el CEDI de Huacho
         int productosCount = 12450;
         decimal stockTotal = 85620m;
         int alertasStock = 7;
