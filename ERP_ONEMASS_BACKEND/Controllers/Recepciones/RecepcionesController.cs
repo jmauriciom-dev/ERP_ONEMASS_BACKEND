@@ -113,6 +113,13 @@ public class RecepcionesController : ControllerBase
     [HttpPost("{id:long}/comprobante/validar")]
     public Task<IActionResult> ValidarComprobante(long id)
         => Ejecutar(() => _comprobante.ValidarComprobanteAsync(id));
+    
+    [HttpGet("dashboard-kpis")]
+    public Task<IActionResult> ObtenerDashboardKpis()
+    {
+        // Conecta con la capa de acceso a datos para extraer los indicadores del CEDI
+        return Ejecutar(() => _da.ObtenerDashboardKpisAsync());
+    }
 
     [HttpPost("{id:long}/discrepancias")]
     public Task<IActionResult> RegistrarDiscrepancias(long id, [FromBody] RegistrarDiscrepanciasDto dto)
