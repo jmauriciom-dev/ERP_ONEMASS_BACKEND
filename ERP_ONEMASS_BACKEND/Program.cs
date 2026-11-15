@@ -1,4 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
@@ -39,6 +41,9 @@ builder.Services.AddOptions<PaymentsOptions>()
 
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
+builder.Services.AddScoped<DAProducto>();
+builder.Services.AddScoped<DAInventario>();
+builder.Services.AddScoped<DAActivoFijo>();
 builder.Services.AddScoped<DAMoneda>();
 builder.Services.AddScoped<DATipoCambio>();
 builder.Services.AddScoped<DATipoComprobante>();
@@ -61,8 +66,6 @@ builder.Services.AddScoped<DAConteoRecepcion>();
 builder.Services.AddScoped<DAInspeccionCalidad>();
 builder.Services.AddScoped<DAComprobanteRecepcion>();
 builder.Services.AddScoped<DACierreRecepcion>();
-
-
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<DACatalogosCompartidos>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
