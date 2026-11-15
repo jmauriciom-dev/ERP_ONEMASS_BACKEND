@@ -284,9 +284,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
                     {
                         var ficha = new ActivoFijo
                         {
-                            CodigoPatrimonial = $"{prefijo}{secuencia++:D5}",
+                            CodigoPatrimonial = $"{prefijo}{secuencia++:D4}",
                             Nombre = Truncar(detalle.Producto.Nombre, 150),
-                            Descripcion = string.Empty,
+                            Descripcion = "Alta desde recepción validada",
                             Marca = unidad.Marca.Trim(),
                             Modelo = unidad.Modelo.Trim(),
                             NumeroSerie = unidad.NumeroSerie.Trim(),
@@ -344,13 +344,59 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
 
         private async Task<int> SiguienteSecuenciaAsync(string prefijo)
         {
-            var ultimo = await _context.ActivoFijo.AsNoTracking()
+            // Trae todos los códigos del año (activos e inactivos/borrados) para mantener el correlativo continuo sin choques
+            var codigos = await _context.ActivoFijo.AsNoTracking()
                 .Where(a => a.CodigoPatrimonial.StartsWith(prefijo))
-                .OrderByDescending(a => a.CodigoPatrimonial)
                 .Select(a => a.CodigoPatrimonial)
-                .FirstOrDefaultAsync();
+                .ToListAsync();
 
-            return ultimo is not null && int.TryParse(ultimo[prefijo.Length..], out var n) ? n + 1 : 1;
+            int max = 0;
+            foreach (var cod in codigos)
+            {
+                if (int.TryParse(cod[prefijo.Length..], out var n) && n > max)
+                {
+                    max = n;
+                }
+            }
+            return max + 1;
+        }
+
+        private static (string Marca, string Modelo, string Serie) ExtraerMarcaModeloSerie(
+            string? marcaInput, string? modeloInput, string? serieInput)
+        {
+            var texto = (marcaInput ?? string.Empty).Trim();
+            var partes = texto.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            string modelo = (modeloInput ?? string.Empty).Trim();
+            string serie = (serieInput ?? string.Empty).Trim();
+
+            // Si en la página se escribió "Truper / Mod. PAT-25" o "Zebra / Serie LS-2208" o "Marca / Modelo / Serie"
+            if (partes.Length >= 3)
+            {
+                modelo = System.Text.RegularExpressions.Regex.Replace(partes[1], @"^(mod\.?|modelo)\s*[:\-]?\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                serie = System.Text.RegularExpressions.Regex.Replace(partes[2], @"^(serie|sn|s\/n)\s*[:\-]?\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+            }
+            else if (partes.Length == 2)
+            {
+                var p2 = partes[1];
+                if (System.Text.RegularExpressions.Regex.IsMatch(p2, @"^(serie|sn|s\/n)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                {
+                    serie = System.Text.RegularExpressions.Regex.Replace(p2, @"^(serie|sn|s\/n)\s*[:\-]?\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                    if (string.IsNullOrWhiteSpace(modelo) || modelo == texto || modelo == "S/M")
+                        modelo = p2;
+                }
+                else
+                {
+                    modelo = System.Text.RegularExpressions.Regex.Replace(p2, @"^(mod\.?|modelo)\s*[:\-]?\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                    if (string.IsNullOrWhiteSpace(serie) || serie == texto)
+                        serie = modelo;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(modelo)) modelo = texto;
+            if (string.IsNullOrWhiteSpace(serie)) serie = modelo;
+
+            return (texto, Truncar(modelo, 80), Truncar(serie, 80));
         }
 
         // =====================================================================
@@ -368,13 +414,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
 
             var hoy = HoyPeru();
             var prefijo = $"AF-{hoy.Year}-";
+            var siguiente = await SiguienteSecuenciaAsync(prefijo);
+            var (marcaFinal, modeloFinal, serieFinal) = ExtraerMarcaModeloSerie(dto.Marca, dto.Modelo, dto.NumeroSerie);
+
             var ficha = new ActivoFijo
             {
-                CodigoPatrimonial = $"{prefijo}{await SiguienteSecuenciaAsync(prefijo):D5}",
+                CodigoPatrimonial = $"{prefijo}{siguiente:D4}",
                 Nombre = dto.Nombre.Trim(),
-                Marca = dto.Marca.Trim(),
-                Modelo = dto.Modelo.Trim(),
-                NumeroSerie = dto.NumeroSerie.Trim(),
+                Descripcion = "Alta desde recepción validada",
+                Marca = marcaFinal,
+                Modelo = modeloFinal,
+                NumeroSerie = serieFinal,
                 ClaseActivoId = dto.ClaseActivoId,
                 DocumentoOrigen = dto.DocumentoOrigen.Trim().ToUpperInvariant(),
                 AlmacenId = dto.AlmacenId,
@@ -394,7 +444,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
                 FechaMovimiento = DateTime.UtcNow,
                 AlmacenDestinoId = dto.AlmacenId,
                 CustodioDestino = ficha.CustodioResponsable,
-                MotivoObservacion = "Alta manual",
+                MotivoObservacion = "Alta desde recepción validada",
                 DocumentoSustento = ficha.DocumentoOrigen
             });
             await _context.SaveChangesAsync();
@@ -571,11 +621,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return false;
 
-            if (ficha.OrdenCompraId.HasValue)
-                throw new InvalidOperationException("La ficha viene de una orden de compra: no se elimina, se da de baja con motivo.");
             if (ficha.Estado != Pendiente)
                 throw new InvalidOperationException("Solo se pueden eliminar fichas en estado PENDIENTE_CAPITALIZAR.");
 
+            // Queda guardada en la BD con Habilitado = false como registro histórico y se oculta en la página
             ficha.Habilitado = false;
             ficha.FechaModificacion = DateTime.UtcNow;
             await _context.SaveChangesAsync();
