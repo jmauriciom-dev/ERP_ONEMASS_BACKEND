@@ -92,15 +92,31 @@ public class DARecepcion
             .AsNoTracking()
             .CountAsync(p => p.Activo && p.Habilitado);
 
-        decimal stockTotal = await _db.Set<Kardex>()
+        // Stock neto por producto (misma fuente para el total y para las alertas)
+        var stockPorProducto = await _db.Set<Kardex>()
             .AsNoTracking()
-            .SumAsync(k => (decimal?)(k.CantidadEntrada - k.CantidadSalida)) ?? 0m;
+            .Where(k => k.Habilitado)
+            .GroupBy(k => k.ProductoId)
+            .Select(g => new
+            {
+                ProductoId = g.Key,
+                Stock = g.Sum(x => x.CantidadEntrada - x.CantidadSalida)
+            })
+            .ToDictionaryAsync(x => x.ProductoId, x => x.Stock);
 
-        int alertasStock = await _db.Set<Producto>()
+        decimal stockTotal = stockPorProducto.Values.Sum();
+
+        // Alerta = producto activo con stock mínimo definido y stock actual por debajo de ese mínimo
+        var minimos = await _db.Set<Producto>()
             .AsNoTracking()
-            .CountAsync(p => p.Activo && p.Habilitado && p.StockMinimo > 0 && p.PrecioVentaBase > 0);
+            .Where(p => p.Activo && p.Habilitado && p.StockMinimo > 0)
+            .Select(p => new { p.Id, p.StockMinimo })
+            .ToListAsync();
 
-        var fechaInicio = DateTime.UtcNow.Date.AddDays(-6);
+        int alertasStock = minimos.Count(p => stockPorProducto.GetValueOrDefault(p.Id) < p.StockMinimo);
+
+        // Mismo reloj que usan las escrituras (DateTime.Now) para que los días coincidan
+        var fechaInicio = DateTime.Now.Date.AddDays(-6);
 
         var movimientosDb = await _db.Set<MovimientoInventario>()
             .AsNoTracking()
@@ -117,7 +133,8 @@ public class DARecepcion
         var diasSemana = new[] { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" };
         var movimientosSemanales = Enumerable.Range(0, 7)
             .Select(i => fechaInicio.AddDays(i))
-            .Select(f => {
+            .Select(f =>
+            {
                 var match = movimientosDb.FirstOrDefault(m => m.Fecha.Date == f.Date);
                 return new MovimientoSemanalDto
                 {
@@ -137,7 +154,6 @@ public class DARecepcion
             MovimientosSemanales = movimientosSemanales
         };
     }
-
 
     public async Task<PaginacionResult<RecepcionBandejaDto>> ListarBandejaAsync(
         string? estado, string? buscarTexto, int pagina = 1, int registrosPorPagina = 15)
