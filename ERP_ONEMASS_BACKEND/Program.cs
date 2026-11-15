@@ -33,7 +33,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
         }
     ));
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler =
+        System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddOptions<PaymentsOptions>()
     .Bind(builder.Configuration.GetSection("Payments"))
     .ValidateDataAnnotations()
@@ -43,6 +45,7 @@ builder.Services.AddOptions<PaymentsOptions>()
 builder.Services.AddScoped<DAProveedor>();
 builder.Services.AddScoped<DAProducto>();
 builder.Services.AddScoped<DAInventario>();
+builder.Services.AddScoped<DAAlmacen>();
 builder.Services.AddScoped<DAActivoFijo>();
 builder.Services.AddScoped<DAMoneda>();
 builder.Services.AddScoped<DATipoCambio>();
@@ -80,10 +83,13 @@ builder.Services.AddCors(options =>
     options.AddPolicy(PoliticaCors, policy =>
     {
         policy
-            .WithOrigins(
-                "https://erp-onemass-frontend.pages.dev",
-                "http://localhost:4200"
-            )
+            .SetIsOriginAllowed(origin =>
+            {
+                if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                return uri.Host == "localhost"
+                    || uri.Host == "erp-onemass-frontend.pages.dev"
+                    || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev"); // previews de Cloudflare Pages
+            })
             .AllowAnyHeader()
             .AllowAnyMethod();
     });

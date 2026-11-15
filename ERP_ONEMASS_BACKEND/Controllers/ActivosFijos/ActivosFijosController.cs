@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos;
+using ERP_ONEMASS_BACKEND.Models.DTOs.ActivosFijos;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
 {
@@ -14,95 +16,155 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
             _daActivoFijo = daActivoFijo;
         }
 
+        // ------------------------- Consulta -------------------------
+
         [HttpGet]
-        public async Task<IActionResult> Listar()
-        {
-            var lista = await _daActivoFijo.ListarAsync();
-            return Ok(lista);
-        }
+        public async Task<IActionResult> Listar([FromQuery] string? estado = null)
+            => Ok(await _daActivoFijo.ListarAsync(estado));
 
         [HttpGet("{id:int}")]
         public async Task<IActionResult> ObtenerPorId(int id)
         {
             var af = await _daActivoFijo.ObtenerPorIdAsync(id);
-            if (af == null) return NotFound(new { mensaje = "Activo fijo no encontrado." });
-            return Ok(af);
+            return af is null ? NotFound(new { mensaje = "Activo fijo no encontrado." }) : Ok(af);
         }
 
+        [HttpGet("clases")]
+        public async Task<IActionResult> ListarClases() => Ok(await _daActivoFijo.ListarClasesAsync());
+
+        [HttpPost("clases")]
+        public async Task<IActionResult> CrearClase([FromBody] ClaseActivoGuardarDto dto)
+        {
+            try { return Ok(await _daActivoFijo.CrearClaseAsync(dto)); }
+            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
+        }
+
+        // ---------------- Bandeja de control (recepción física) ----------------
+
+        /// <summary>OC de activo fijo ya recibidas, con las unidades que aún no tienen ficha patrimonial.</summary>
+        [HttpGet("pendientes")]
+        public async Task<IActionResult> Pendientes() => Ok(await _daActivoFijo.ListarPendientesAsync());
+
+        /// <summary>Crea las fichas de todos los activos de una orden de ingreso (puede traer varios productos).</summary>
+        [HttpPost("alta-desde-orden")]
+        public async Task<IActionResult> AltaDesdeOrden([FromBody] AltaDesdeOrdenDto dto)
+        {
+            try
+            {
+                var fichas = await _daActivoFijo.CrearAltaDesdeOrdenAsync(dto);
+                if (fichas is null)
+                    return NotFound(new { mensaje = $"No existe la orden de ingreso {dto.OrdenIngresoId}." });
+
+                return Ok(new
+                {
+                    mensaje = $"{fichas.Count} ficha(s) patrimonial(es) registrada(s) en estado PENDIENTE_CAPITALIZAR.",
+                    activos = fichas
+                });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
+            catch (DbUpdateException)
+            {
+                return Conflict(new { mensaje = "No se pudo generar el código patrimonial. Vuelve a intentar." });
+            }
+        }
+
+        /// <summary>Ficha manual para un activo que no viene de una OC.</summary>
         [HttpPost("alta")]
         public async Task<IActionResult> CrearAlta([FromBody] AltaActivoFijoDto dto)
         {
-            if (string.IsNullOrWhiteSpace(dto.Nombre) || dto.ValorAdquisicion <= 0)
-                return BadRequest(new { mensaje = "El nombre y valor de adquisición son obligatorios." });
-
-            var creado = await _daActivoFijo.CrearAltaAsync(dto);
-            return Ok(new
+            try
             {
-                mensaje = $"Ficha patrimonial {creado.CodigoPatrimonial} registrada en estado PENDIENTE_CAPITALIZAR.",
-                activo = creado
-            });
-        }
-
-        [HttpPost("{id:int}/capitalizar")]
-        public async Task<IActionResult> Capitalizar(int id, [FromBody] CapitalizarActivoDto dto)
-        {
-            var act = await _daActivoFijo.CapitalizarAsync(id, dto?.CostosAdicionalesCapitalizables ?? 0);
-            if (act == null) return NotFound(new { mensaje = "Activo fijo no encontrado." });
-
-            return Ok(new
-            {
-                mensaje = $"Activo {act.CodigoPatrimonial} CAPITALIZADO. Inicia depreciación mensual.",
-                activo = act
-            });
+                var creado = await _daActivoFijo.CrearAltaAsync(dto);
+                return Ok(new
+                {
+                    mensaje = $"Ficha patrimonial {creado.CodigoPatrimonial} registrada en estado PENDIENTE_CAPITALIZAR.",
+                    activo = creado
+                });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
         [HttpPost("{id:int}/transferir")]
         public async Task<IActionResult> Transferir(int id, [FromBody] TransferirActivoDto dto)
         {
-            var act = await _daActivoFijo.TransferirAsync(id, dto.NuevoCustodio, dto.NuevaAreaUbicacion);
-            if (act == null) return NotFound(new { mensaje = "Activo fijo no encontrado." });
-
-            return Ok(new
+            try
             {
-                mensaje = $"Transferencia registrada para {act.CodigoPatrimonial}. Nuevo custodio: {act.Custodio}.",
-                activo = act
-            });
+                var act = await _daActivoFijo.TransferirAsync(id, dto);
+                return act is null
+                    ? NotFound(new { mensaje = "Activo fijo no encontrado." })
+                    : Ok(new
+                    {
+                        mensaje = $"Transferencia registrada para {act.CodigoPatrimonial}. Nuevo custodio: {act.Custodio}.",
+                        activo = act
+                    });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
+        }
+
+        // ------- Contabilidad (propiedad de Finanzas: migrar al módulo de Mauricio) -------
+
+        [HttpPost("{id:int}/capitalizar")]
+        public async Task<IActionResult> Capitalizar(int id, [FromBody] CapitalizarActivoDto? dto)
+        {
+            try
+            {
+                var act = await _daActivoFijo.CapitalizarAsync(id, dto?.CostosAdicionalesCapitalizables ?? 0);
+                return act is null
+                    ? NotFound(new { mensaje = "Activo fijo no encontrado." })
+                    : Ok(new
+                    {
+                        mensaje = $"Activo {act.CodigoPatrimonial} CAPITALIZADO. Inicia depreciación mensual.",
+                        activo = act
+                    });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
         [HttpPost("calcular-depreciacion")]
         public async Task<IActionResult> CalcularDepreciacion([FromBody] CalcularDepreciacionDto dto)
         {
-            decimal totalMes = await _daActivoFijo.EjecutarDepreciacionMensualAsync();
-            return Ok(new
+            try
             {
-                mensaje = $"Depreciación lineal ejecutada para el periodo {dto.Mes:D2}/{dto.Anio}.",
-                totalDepreciadoMes = totalMes
-            });
+                var r = await _daActivoFijo.EjecutarDepreciacionMensualAsync(dto.Anio, dto.Mes);
+                return Ok(new
+                {
+                    mensaje = $"Depreciación lineal del periodo {r.Periodo}: {r.Procesados} activo(s) procesado(s), " +
+                              $"{r.YaDepreciados} ya depreciado(s) en ese periodo.",
+                    totalDepreciadoMes = r.TotalDepreciado,
+                    resultado = r
+                });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
         [HttpPost("{id:int}/baja")]
         public async Task<IActionResult> DarDeBaja(int id, [FromBody] BajaActivoDto dto)
         {
-            var act = await _daActivoFijo.DarDeBajaAsync(id);
-            if (act == null) return NotFound(new { mensaje = "Activo fijo no encontrado." });
-
-            return Ok(new
+            try
             {
-                mensaje = $"Activo {act.CodigoPatrimonial} dado de baja oficialmente. Motivo: {dto.MotivoBaja}.",
-                activo = act
-            });
+                var act = await _daActivoFijo.DarDeBajaAsync(id, dto.MotivoBaja);
+                return act is null
+                    ? NotFound(new { mensaje = "Activo fijo no encontrado." })
+                    : Ok(new
+                    {
+                        mensaje = $"Activo {act.CodigoPatrimonial} dado de baja. Motivo: {dto.MotivoBaja}.",
+                        activo = act
+                    });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
         [HttpDelete("{id:int}")]
         [HttpPost("{id:int}/eliminar")]
         public async Task<IActionResult> Eliminar(int id)
         {
-            var ok = await _daActivoFijo.EliminarAsync(id);
-            if (!ok)
+            try
             {
-                return NotFound(new { mensaje = "Activo fijo no encontrado." });
+                return await _daActivoFijo.EliminarAsync(id)
+                    ? Ok(new { mensaje = "Registro eliminado correctamente." })
+                    : NotFound(new { mensaje = "Activo fijo no encontrado." });
             }
-            return Ok(new { mensaje = "Registro eliminado correctamente." });
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
     }
 }
