@@ -1,5 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
@@ -13,92 +13,159 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             _context = context;
         }
 
-        public async Task<List<Producto>> ListarAsync(bool soloActivos = false)
+        // Proyección blindada contra NULLs o registros sin relación en Azure SQL
+        private IQueryable<ProductoDto> Proyectar(IQueryable<Producto> q)
+            => q.Select(p => new ProductoDto(
+                p.Id,
+                p.SKU ?? string.Empty,
+                p.CodigoBarras ?? string.Empty,
+                p.Nombre ?? string.Empty,
+                p.Descripcion ?? string.Empty,
+                p.CategoriaProductoId,
+                p.CategoriaProducto != null
+                    ? new CategoriaProductoResumenDto(
+                        p.CategoriaProducto.Id,
+                        p.CategoriaProducto.Codigo ?? string.Empty,
+                        p.CategoriaProducto.Nombre ?? string.Empty,
+                        p.CategoriaProducto.CondicionAlmacenamientoDefault ?? "SECO",
+                        p.CategoriaProducto.EsPerecedero)
+                    : null,
+                p.UnidadMedidaId,
+                p.UnidadMedida != null
+                    ? new UnidadMedidaResumenDto(
+                        p.UnidadMedida.Id,
+                        p.UnidadMedida.CodigoSunat ?? "NIU",
+                        p.UnidadMedida.Abreviatura ?? "UND",
+                        p.UnidadMedida.Nombre ?? "UNIDAD",
+                        p.UnidadMedida.PermiteDecimales)
+                    : null,
+                p.PesoKg,
+                p.VolumenM3,
+                p.PrecioVentaBase,
+                p.StockMinimo,
+                p.StockMaximo,
+                p.PuntoReorden,
+                p.Activo,
+                null));
+
+        public async Task<List<ProductoDto>> ListarAsync(bool soloActivos = false)
         {
-            var query = _context.Set<Producto>()
-                .Include(p => p.CategoriaProducto)
-                .Include(p => p.UnidadMedida)
-                .AsNoTracking()
-                .AsQueryable();
+            var q = _context.Producto.AsNoTracking().AsQueryable();
+            if (soloActivos) q = q.Where(p => p.Activo);
 
-            if (soloActivos)
-            {
-                query = query.Where(p => p.Activo);
-            }
+            return await Proyectar(q.OrderBy(p => p.SKU)).ToListAsync();
+        }
 
-            return await query
-                .OrderBy(p => p.SKU)
+        public async Task<ProductoDto?> ObtenerPorIdAsync(int id)
+        {
+            var dto = await Proyectar(_context.Producto.AsNoTracking().Where(p => p.Id == id))
+                .FirstOrDefaultAsync();
+            if (dto is null) return null;
+
+            var lotes = await _context.Lote.AsNoTracking()
+                .Where(l => l.ProductoId == id)
+                .OrderBy(l => l.FechaVencimiento)
+                .Select(l => new LoteResumenDto(
+                    l.Id,
+                    l.CodigoLote ?? string.Empty,
+                    l.FechaVencimiento,
+                    l.EstadoCalidad ?? "CONFORME",
+                    l.Bloqueado))
                 .ToListAsync();
+
+            return dto with { Lotes = lotes };
         }
 
-        public async Task<Producto?> ObtenerPorIdAsync(int id)
-        {
-            return await _context.Set<Producto>()
-                .Include(p => p.CategoriaProducto)
-                .Include(p => p.UnidadMedida)
-                .Include(p => p.Lotes)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == id);
-        }
-
-        public async Task<Producto?> ObtenerPorSkuAsync(string sku)
+        public async Task<ProductoDto?> ObtenerPorSkuAsync(string sku)
         {
             if (string.IsNullOrWhiteSpace(sku)) return null;
-            string skuNormalizado = sku.Trim().ToUpper();
+            var skuNormalizado = sku.Trim().ToUpper();
 
-            return await _context.Set<Producto>()
-                .Include(p => p.CategoriaProducto)
-                .Include(p => p.UnidadMedida)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.SKU.ToUpper() == skuNormalizado);
+            return await Proyectar(_context.Producto.AsNoTracking().Where(p => p.SKU.ToUpper() == skuNormalizado))
+                .FirstOrDefaultAsync();
         }
 
-        public async Task<Producto> CrearAsync(Producto nuevo)
+        public async Task<ProductoDto> CrearAsync(ProductoGuardarDto dto)
         {
-            nuevo.SKU = nuevo.SKU.Trim().ToUpper();
-            nuevo.Nombre = nuevo.Nombre.Trim();
-            nuevo.CodigoBarras = nuevo.CodigoBarras?.Trim() ?? string.Empty;
-            nuevo.Descripcion = nuevo.Descripcion?.Trim() ?? string.Empty;
-            nuevo.CategoriaProducto = null;
-            nuevo.UnidadMedida = null;
+            await ValidarAsync(dto, null);
 
-            _context.Set<Producto>().Add(nuevo);
+            var nuevo = new Producto
+            {
+                SKU = dto.SKU.Trim().ToUpper(),
+                CodigoBarras = dto.CodigoBarras?.Trim() ?? string.Empty,
+                Nombre = dto.Nombre.Trim(),
+                Descripcion = dto.Descripcion?.Trim() ?? string.Empty,
+                CategoriaProductoId = dto.CategoriaProductoId,
+                UnidadMedidaId = dto.UnidadMedidaId,
+                PesoKg = dto.PesoKg,
+                VolumenM3 = dto.VolumenM3,
+                PrecioVentaBase = dto.PrecioVentaBase,
+                StockMinimo = dto.StockMinimo,
+                StockMaximo = dto.StockMaximo,
+                PuntoReorden = dto.PuntoReorden,
+                Activo = dto.Activo
+            };
+
+            _context.Producto.Add(nuevo);
             await _context.SaveChangesAsync();
-            return nuevo;
+            return (await ObtenerPorIdAsync(nuevo.Id))!;
         }
 
-        public async Task<Producto?> EditarAsync(int id, Producto datos)
+        public async Task<ProductoDto?> EditarAsync(int id, ProductoGuardarDto dto)
         {
-            var existente = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.Id == id);
-            if (existente == null) return null;
+            var existente = await _context.Producto.FirstOrDefaultAsync(p => p.Id == id);
+            if (existente is null) return null;
 
-            existente.SKU = string.IsNullOrWhiteSpace(datos.SKU) ? existente.SKU : datos.SKU.Trim().ToUpper();
-            existente.CodigoBarras = datos.CodigoBarras?.Trim() ?? existente.CodigoBarras;
-            existente.Nombre = string.IsNullOrWhiteSpace(datos.Nombre) ? existente.Nombre : datos.Nombre.Trim();
-            existente.Descripcion = datos.Descripcion?.Trim() ?? existente.Descripcion;
-            existente.CategoriaProductoId = datos.CategoriaProductoId > 0 ? datos.CategoriaProductoId : existente.CategoriaProductoId;
-            existente.UnidadMedidaId = datos.UnidadMedidaId > 0 ? datos.UnidadMedidaId : existente.UnidadMedidaId;
-            existente.PesoKg = datos.PesoKg;
-            existente.VolumenM3 = datos.VolumenM3;
-            existente.PrecioVentaBase = datos.PrecioVentaBase;
-            existente.StockMinimo = datos.StockMinimo;
-            existente.StockMaximo = datos.StockMaximo;
-            existente.PuntoReorden = datos.PuntoReorden;
-            existente.Activo = datos.Activo;
+            await ValidarAsync(dto, id);
+
+            existente.SKU = dto.SKU.Trim().ToUpper();
+            existente.CodigoBarras = dto.CodigoBarras?.Trim() ?? string.Empty;
+            existente.Nombre = dto.Nombre.Trim();
+            existente.Descripcion = dto.Descripcion?.Trim() ?? string.Empty;
+            existente.CategoriaProductoId = dto.CategoriaProductoId;
+            existente.UnidadMedidaId = dto.UnidadMedidaId;
+            existente.PesoKg = dto.PesoKg;
+            existente.VolumenM3 = dto.VolumenM3;
+            existente.PrecioVentaBase = dto.PrecioVentaBase;
+            existente.StockMinimo = dto.StockMinimo;
+            existente.StockMaximo = dto.StockMaximo;
+            existente.PuntoReorden = dto.PuntoReorden;
+            existente.Activo = dto.Activo;
+            existente.FechaModificacion = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            return existente;
+            return await ObtenerPorIdAsync(id);
         }
 
         public async Task<bool> EliminarAsync(int id)
         {
-            var existente = await _context.Set<Producto>().FirstOrDefaultAsync(p => p.Id == id);
-            if (existente == null) return false;
+            var existente = await _context.Producto.FirstOrDefaultAsync(p => p.Id == id);
+            if (existente is null) return false;
 
-            // Baja lógica para no romper llaves foráneas en Kardex, Lotes u Órdenes de Compra
+            var hayStock = await _context.StockUbicacion.AsNoTracking()
+                .AnyAsync(s => s.ProductoId == id && s.CantidadFisica > 0);
+            if (hayStock)
+                throw new InvalidOperationException("No se puede dar de baja un producto que todavía tiene stock en almacén.");
+
             existente.Activo = false;
+            existente.FechaModificacion = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return true;
+        }
+
+        private async Task ValidarAsync(ProductoGuardarDto dto, int? idActual)
+        {
+            var sku = dto.SKU.Trim().ToUpper();
+            if (await _context.Producto.AnyAsync(p => p.SKU.ToUpper() == sku && p.Id != idActual))
+                throw new InvalidOperationException($"Ya existe un producto registrado con el SKU {sku}.");
+
+            if (!await _context.CategoriaProducto.AnyAsync(c => c.Id == dto.CategoriaProductoId))
+                throw new InvalidOperationException("La categoría seleccionada no existe.");
+            if (!await _context.UnidadMedida.AnyAsync(u => u.Id == dto.UnidadMedidaId))
+                throw new InvalidOperationException("La unidad de medida seleccionada no existe.");
+
+            if (dto.StockMaximo > 0 && dto.StockMaximo < dto.StockMinimo)
+                throw new InvalidOperationException("El stock máximo no puede ser menor que el stock mínimo.");
         }
     }
 }

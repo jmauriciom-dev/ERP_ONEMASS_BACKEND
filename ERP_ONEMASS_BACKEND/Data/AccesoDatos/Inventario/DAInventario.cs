@@ -1,61 +1,20 @@
 ﻿using System.Data;
 using Microsoft.EntityFrameworkCore;
-using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 {
-    public class MovimientoKardexDto
-    {
-        public int Id { get; set; }
-        public string Fecha { get; set; } = string.Empty;
-        public string DocRef { get; set; } = string.Empty;
-        public string Sku { get; set; } = string.Empty;
-        public string Descripcion { get; set; } = string.Empty;
-        public string Tipo { get; set; } = "INGRESO";
-        public string TipoMovimientoFormal { get; set; } = "Ingreso por compra";
-        public decimal Precio { get; set; }
-        public string Zona { get; set; } = "seco";
-        public string Lote { get; set; } = string.Empty;
-        public string Vencimiento { get; set; } = string.Empty;
-        public decimal StockActual { get; set; }
-        public string Estado { get; set; } = "Optimo";
-        public decimal SaldoInicialCant { get; set; }
-        public decimal SaldoInicialSoles { get; set; }
-        public decimal CantidadMovimiento { get; set; }
-        public decimal CostoUnitario { get; set; }
-        public decimal CostoTotalMovimiento { get; set; }
-        public decimal SaldoFinalCant { get; set; }
-        public decimal SaldoFinalSoles { get; set; }
-    }
-
-    public class RegistroUbicacionDto
-    {
-        public string OrdenCompra { get; set; } = string.Empty;
-        public string Sku { get; set; } = string.Empty;
-        public decimal Cantidad { get; set; }
-        public decimal CostoUnitario { get; set; }
-        public string Lote { get; set; } = string.Empty;
-        public string Vencimiento { get; set; } = string.Empty;
-        public string Zona { get; set; } = "seco";
-    }
-
-    public class ItemMermaDto
-    {
-        public string Sku { get; set; } = string.Empty;
-        public string Descripcion { get; set; } = string.Empty;
-        public string? Lote { get; set; }
-        public decimal Precio { get; set; }
-        public decimal ConteoFisico { get; set; }
-        public decimal Diferencia { get; set; }
-    }
-
-    public class RegularizarMermaDto
-    {
-        public string TipoMerma { get; set; } = "AUDITORIA";
-        public string Observaciones { get; set; } = string.Empty;
-        public List<ItemMermaDto> ItemsConDiferencia { get; set; } = new();
-    }
-
+    /// <summary>
+    /// PO.03 Almacenamiento y control de inventarios (propietario: Deisler).
+    /// Trabaja SOLO con las entidades del ApplicationDbContext:
+    /// StockUbicacion (saldo operativo), MovimientoInventario, Kardex y KardexValorizado.
+    /// No crea tablas por SQL: todo cambio de esquema pasa por migraciones.
+    /// </summary>
     public class DAInventario
     {
         private readonly ApplicationDbContext _context;
@@ -65,330 +24,624 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             _context = context;
         }
 
-        private async Task AsegurarTablaAsync()
+        private sealed record ResultadoUbicacion(string Oi, string Oc, List<int> KardexIds);
+
+        private static DateTime HoyPeru() => DateTime.UtcNow.AddHours(-5).Date;
+
+        private static string Truncar(string texto, int maximo)
+            => texto.Length <= maximo ? texto : texto[..maximo];
+
+        // =====================================================================
+        // PO.03.02 Clasificación y ubicación: órdenes de ingreso (de una OC)
+        // =====================================================================
+
+        /// <summary>
+        /// Órdenes de ingreso emitidas por Recepción y pendientes de ubicar.
+        /// Cada una trae TODAS las líneas (productos) de su orden de compra.
+        /// Excluye las OC de activo fijo y de servicio (no pasan por el Kardex).
+        /// </summary>
+        public async Task<List<OrdenIngresoPendienteDto>> ListarOrdenesPendientesAsync(
+            int? almacenId = null, string? ordenCompra = null)
         {
-            const string sql = @"
-                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='KardexMovimientosPO03' AND xtype='U')
-                BEGIN
-                    CREATE TABLE KardexMovimientosPO03 (
-                        Id INT IDENTITY(1,1) PRIMARY KEY,
-                        Fecha NVARCHAR(20) NOT NULL,
-                        DocRef NVARCHAR(80) NOT NULL,
-                        Sku NVARCHAR(50) NOT NULL,
-                        Descripcion NVARCHAR(200) NOT NULL,
-                        Tipo NVARCHAR(20) NOT NULL,
-                        TipoMovimientoFormal NVARCHAR(80) NOT NULL,
-                        Precio DECIMAL(18,2) NOT NULL,
-                        Zona NVARCHAR(20) NOT NULL,
-                        Lote NVARCHAR(50) NOT NULL,
-                        Vencimiento NVARCHAR(20) NOT NULL,
-                        StockActual DECIMAL(18,2) NOT NULL,
-                        Estado NVARCHAR(30) NOT NULL,
-                        SaldoInicialCant DECIMAL(18,2) NOT NULL,
-                        SaldoInicialSoles DECIMAL(18,2) NOT NULL,
-                        CantidadMovimiento DECIMAL(18,2) NOT NULL,
-                        CostoUnitario DECIMAL(18,2) NOT NULL,
-                        CostoTotalMovimiento DECIMAL(18,2) NOT NULL,
-                        SaldoFinalCant DECIMAL(18,2) NOT NULL,
-                        SaldoFinalSoles DECIMAL(18,2) NOT NULL
-                    );
-                END";
-            await _context.Database.ExecuteSqlRawAsync(sql);
+            var q = _context.OrdenIngreso.AsNoTracking()
+                .Where(o => o.Habilitado
+                            && o.Estado == EstadoOrdenIngreso.Emitida
+                            && o.Recepcion.OrdenCompra.TipoCompra != "ACTIVO"
+                            && o.Recepcion.OrdenCompra.TipoCompra != "SERVICIO");
+
+            if (almacenId.HasValue)
+                q = q.Where(o => o.AlmacenId == almacenId.Value);
+
+            if (!string.IsNullOrWhiteSpace(ordenCompra))
+            {
+                var texto = ordenCompra.Trim();
+                q = q.Where(o => o.Recepcion.OrdenCompra.Numero.Contains(texto));
+            }
+
+            var datos = await q
+                .OrderBy(o => o.Fecha)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.Numero,
+                    OcId = o.Recepcion.OrdenCompraId,
+                    OcNumero = o.Recepcion.OrdenCompra.Numero,
+                    Tipo = o.Recepcion.OrdenCompra.TipoCompra,
+                    Proveedor = o.Recepcion.Proveedor.RazonSocial,
+                    o.AlmacenId,
+                    Almacen = o.Almacen.Nombre,
+                    o.Fecha,
+                    o.TotalAceptado,
+                    Lineas = o.Detalles
+                        .OrderBy(d => d.NumeroLinea)
+                        .Select(d => new
+                        {
+                            d.Id,
+                            d.NumeroLinea,
+                            d.ProductoId,
+                            Sku = d.Producto.SKU,
+                            Producto = d.Producto.Nombre,
+                            Categoria = d.Producto.CategoriaProducto!.Nombre,
+                            Condicion = d.Producto.CategoriaProducto!.CondicionAlmacenamientoDefault,
+                            Perecedero = d.Producto.CategoriaProducto!.EsPerecedero,
+                            d.LoteId,
+                            d.CodigoLote,
+                            d.FechaVencimiento,
+                            d.PrioridadFefo,
+                            d.CantidadAceptada,
+                            d.CostoUnitario
+                        })
+                        .ToList()
+                })
+                .ToListAsync();
+
+            return datos.Select(o => new OrdenIngresoPendienteDto(
+                o.Id, o.Numero, o.OcId, o.OcNumero, o.Tipo, o.Proveedor,
+                o.AlmacenId, o.Almacen, o.Fecha, o.TotalAceptado,
+                o.Lineas.Select(l => new OrdenIngresoLineaDto(
+                    l.Id, l.NumeroLinea, l.ProductoId, l.Sku, l.Producto,
+                    l.Categoria, l.Condicion, l.Perecedero,
+                    l.LoteId, l.CodigoLote, l.FechaVencimiento, l.PrioridadFefo,
+                    l.CantidadAceptada, l.CostoUnitario)).ToList()
+            )).ToList();
         }
 
         /// <summary>
-        /// Sincroniza el nuevo Stock Final y el descuento/ingreso directamente en las tablas
-        /// relacionales de la BD en Azure (Productos, StockUbicaciones y Lotes).
+        /// Ubica TODAS las líneas de una orden de ingreso y las sube al Kardex.
+        /// Todo ocurre en una sola transacción: o entran todas las líneas o ninguna.
+        /// Devuelve null si la orden de ingreso no existe.
         /// </summary>
-        private async Task SincronizarStockEnTablasBDAsync(
-            string skuNorm,
-            string codigoLote,
-            decimal cantidadMovimiento,
-            decimal nuevoStockFinalTotal,
-            decimal costoPromedioVigente,
-            bool esSalida)
+        public async Task<UbicacionRegistradaDto?> UbicarOrdenIngresoAsync(UbicarOrdenIngresoDto dto)
         {
-            decimal delta = esSalida ? -Math.Abs(cantidadMovimiento) : Math.Abs(cantidadMovimiento);
+            var estrategia = _context.Database.CreateExecutionStrategy();
 
-            const string sqlSync = @"
-                DECLARE @ProdId INT;
-                SELECT TOP 1 @ProdId = Id FROM Productos WHERE UPPER(LTRIM(RTRIM(SKU))) = @p0;
-
-                -- 1. Si la tabla Productos tiene columna StockActual, la actualiza con el nuevo Saldo Final
-                IF COL_LENGTH('Productos', 'StockActual') IS NOT NULL
-                BEGIN
-                    EXEC sp_executesql 
-                        N'UPDATE Productos SET StockActual = @s WHERE UPPER(LTRIM(RTRIM(SKU))) = @k',
-                        N'@s DECIMAL(18,2), @k NVARCHAR(50)',
-                        @s = @p1, @k = @p0;
-                END
-
-                IF @ProdId IS NOT NULL
-                BEGIN
-                    -- 2. Actualizar StockUbicaciones en la BD (descuenta o suma el movimiento)
-                    IF OBJECT_ID('StockUbicaciones', 'U') IS NOT NULL
-                    BEGIN
-                        IF COL_LENGTH('StockUbicaciones', 'Cantidad') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE StockUbicaciones SET Cantidad = CASE WHEN Cantidad + @d < 0 THEN 0 ELSE Cantidad + @d END WHERE ProductoId = @pid', N'@d DECIMAL(18,2), @pid INT', @d = @p2, @pid = @ProdId;
-                        ELSE IF COL_LENGTH('StockUbicaciones', 'StockActual') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE StockUbicaciones SET StockActual = @s WHERE ProductoId = @pid', N'@s DECIMAL(18,2), @pid INT', @s = @p1, @pid = @ProdId;
-                        ELSE IF COL_LENGTH('StockUbicaciones', 'StockDisponible') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE StockUbicaciones SET StockDisponible = CASE WHEN StockDisponible + @d < 0 THEN 0 ELSE StockDisponible + @d END WHERE ProductoId = @pid', N'@d DECIMAL(18,2), @pid INT', @d = @p2, @pid = @ProdId;
-                    END
-
-                    -- 3. Actualizar tabla Lotes en la BD (descuenta del lote específico afectado por la merma)
-                    IF OBJECT_ID('Lotes', 'U') IS NOT NULL
-                    BEGIN
-                        IF COL_LENGTH('Lotes', 'CantidadActual') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE Lotes SET CantidadActual = CASE WHEN CantidadActual + @d < 0 THEN 0 ELSE CantidadActual + @d END WHERE ProductoId = @pid AND (CodigoLote = @lote OR NumeroLote = @lote OR @lote = '''')', N'@d DECIMAL(18,2), @pid INT, @lote NVARCHAR(50)', @d = @p2, @pid = @ProdId, @lote = @p3;
-                        ELSE IF COL_LENGTH('Lotes', 'CantidadDisponible') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE Lotes SET CantidadDisponible = CASE WHEN CantidadDisponible + @d < 0 THEN 0 ELSE CantidadDisponible + @d END WHERE ProductoId = @pid', N'@d DECIMAL(18,2), @pid INT', @d = @p2, @pid = @ProdId;
-                        ELSE IF COL_LENGTH('Lotes', 'StockActual') IS NOT NULL
-                            EXEC sp_executesql N'UPDATE Lotes SET StockActual = CASE WHEN StockActual + @d < 0 THEN 0 ELSE StockActual + @d END WHERE ProductoId = @pid', N'@d DECIMAL(18,2), @pid INT', @d = @p2, @pid = @ProdId;
-                    END
-                END";
-
-            try
+            var resultado = await estrategia.ExecuteAsync<ResultadoUbicacion?>(async () =>
             {
-                await _context.Database.ExecuteSqlRawAsync(
-                    sqlSync,
-                    skuNorm,
-                    nuevoStockFinalTotal,
-                    delta,
-                    codigoLote ?? string.Empty);
-            }
-            catch
-            {
-                // Si alguna tabla opcional aún no fue migrada, KardexMovimientosPO03 mantiene el descuento exacto
-            }
+                _context.ChangeTracker.Clear();
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+                var oi = await _context.OrdenIngreso
+                    .Include(o => o.Detalles)
+                    .Include(o => o.Recepcion).ThenInclude(r => r.OrdenCompra)
+                    .FirstOrDefaultAsync(o => o.Id == dto.OrdenIngresoId && o.Habilitado);
+
+                if (oi is null) return null;
+
+                var oc = oi.Recepcion.OrdenCompra;
+                if (oi.Estado != EstadoOrdenIngreso.Emitida)
+                    throw new InvalidOperationException($"La orden de ingreso {oi.Numero} ya fue atendida o anulada.");
+                if (oc.TipoCompra == "ACTIVO")
+                    throw new InvalidOperationException(
+                        $"La OC {oc.Numero} es de activo fijo: no entra al Kardex. Regístrala en la bandeja de Activos Fijos.");
+                if (oc.TipoCompra == "SERVICIO")
+                    throw new InvalidOperationException($"La OC {oc.Numero} es de servicio: no tiene ingreso físico.");
+
+                // --- Todas las líneas de la orden deben venir en la solicitud ---
+                var detalles = oi.Detalles.OrderBy(d => d.NumeroLinea).ToList();
+                var idsEnviados = dto.Lineas.Select(l => l.OrdenIngresoDetalleId).ToList();
+                if (idsEnviados.Count != idsEnviados.Distinct().Count())
+                    throw new InvalidOperationException("Hay líneas repetidas en la solicitud.");
+                if (detalles.Count != idsEnviados.Count || detalles.Any(d => !idsEnviados.Contains(d.Id)))
+                    throw new InvalidOperationException(
+                        $"La orden {oi.Numero} tiene {detalles.Count} producto(s) y debes asignar ubicación a todos (enviaste {idsEnviados.Count}).");
+
+                // --- Datos de apoyo (sin tracking) ---
+                var ubicacionIds = dto.Lineas.Select(l => l.UbicacionAnaquelId).Distinct().ToList();
+                var ubicaciones = await _context.UbicacionAnaquel.AsNoTracking()
+                    .Include(u => u.ZonaAlmacen)
+                    .Where(u => ubicacionIds.Contains(u.Id))
+                    .ToDictionaryAsync(u => u.Id);
+
+                var productoIds = detalles.Select(d => d.ProductoId).Distinct().ToList();
+                var productos = await _context.Producto.AsNoTracking()
+                    .Include(p => p.CategoriaProducto)
+                    .Where(p => productoIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id);
+
+                // --- Validar clasificación (categoría ↔ condición de la zona) ---
+                var errores = new List<string>();
+                foreach (var d in detalles)
+                {
+                    var asignacion = dto.Lineas.First(l => l.OrdenIngresoDetalleId == d.Id);
+                    productos.TryGetValue(d.ProductoId, out var producto);
+                    var etiqueta = $"Línea {d.NumeroLinea} ({producto?.SKU ?? d.ProductoId.ToString()})";
+
+                    if (d.CantidadAceptada <= 0 || d.CantidadAceptada != decimal.Truncate(d.CantidadAceptada)
+                        || d.CantidadAceptada > int.MaxValue)
+                    {
+                        errores.Add($"{etiqueta}: el inventario solo admite cantidades enteras positivas.");
+                        continue;
+                    }
+
+                    if (!ubicaciones.TryGetValue(asignacion.UbicacionAnaquelId, out var ubicacion))
+                    {
+                        errores.Add($"{etiqueta}: la ubicación {asignacion.UbicacionAnaquelId} no existe.");
+                        continue;
+                    }
+
+                    var zona = ubicacion.ZonaAlmacen;
+                    if (!ubicacion.Activo || !ubicacion.Habilitado || zona is null || !zona.Activo)
+                        errores.Add($"{etiqueta}: la ubicación {ubicacion.CodigoUbicacion} está inactiva.");
+                    else if (zona.AlmacenId != oi.AlmacenId)
+                        errores.Add($"{etiqueta}: la ubicación {ubicacion.CodigoUbicacion} no pertenece al almacén de la orden.");
+                    else if (producto?.CategoriaProducto is { } categoria
+                             && !string.Equals(categoria.CondicionAlmacenamientoDefault, zona.CondicionAmbiente,
+                                 StringComparison.OrdinalIgnoreCase))
+                        errores.Add($"{etiqueta}: requiere zona {categoria.CondicionAlmacenamientoDefault} " +
+                                    $"y {ubicacion.CodigoUbicacion} está en zona {zona.CondicionAmbiente}.");
+                }
+                if (errores.Count > 0)
+                    throw new InvalidOperationException(string.Join(" | ", errores));
+
+                // --- Aplicar: stock + movimiento + kardex por cada línea ---
+                var fecha = DateTime.UtcNow;
+                var kardexIds = new List<int>();
+
+                foreach (var d in detalles)
+                {
+                    var asignacion = dto.Lineas.First(l => l.OrdenIngresoDetalleId == d.Id);
+                    var ubicacion = ubicaciones[asignacion.UbicacionAnaquelId];
+
+                    var lote = d.LoteId.HasValue
+                        ? await _context.Lote.FirstOrDefaultAsync(l => l.Id == d.LoteId.Value)
+                        : await _context.Lote.FirstOrDefaultAsync(l => l.ProductoId == d.ProductoId && l.CodigoLote == d.CodigoLote);
+
+                    if (lote is null)
+                    {
+                        lote = new Lote
+                        {
+                            CodigoLote = d.CodigoLote,
+                            ProductoId = d.ProductoId,
+                            FechaVencimiento = d.FechaVencimiento.ToDateTime(TimeOnly.MinValue),
+                            EstadoCalidad = "Optimo"
+                        };
+                        _context.Lote.Add(lote);
+                        await _context.SaveChangesAsync();
+                    }
+                    d.LoteId = lote.Id;
+
+                    int? loteId = lote.Id;
+                    var stock = await _context.StockUbicacion.FirstOrDefaultAsync(s =>
+                        s.AlmacenId == oi.AlmacenId
+                        && s.ProductoId == d.ProductoId
+                        && s.UbicacionAnaquelId == ubicacion.Id
+                        && s.LoteId == loteId);
+
+                    if (stock is null)
+                    {
+                        stock = new StockUbicacion
+                        {
+                            AlmacenId = oi.AlmacenId,
+                            ProductoId = d.ProductoId,
+                            UbicacionAnaquelId = ubicacion.Id,
+                            LoteId = lote.Id
+                        };
+                        _context.StockUbicacion.Add(stock);
+                    }
+
+                    var kardex = await AplicarMovimientoAsync(
+                        stock,
+                        delta: (int)d.CantidadAceptada,
+                        aCuarentena: lote.Bloqueado,          // lote observado: entra en cuarentena, no disponible
+                        costoEntrada: d.CostoUnitario,
+                        tipoMovimiento: "ENTRADA",
+                        tipoOperacionSunat: "02",             // Compra (verificar con Tabla 12 SUNAT)
+                        codigoValorizado: "ENTRADA_COMPRA",
+                        documento: oi.Numero,
+                        observacion: $"Ingreso OC {oc.Numero} línea {d.NumeroLinea} en {ubicacion.CodigoUbicacion}",
+                        fecha: fecha,
+                        codigoLote: lote.CodigoLote);
+
+                    kardexIds.Add(kardex.Id);
+                }
+
+                oi.Estado = EstadoOrdenIngreso.Atendida;
+                oi.FechaAtencion = fecha;
+                oi.FechaModificacion = fecha;
+                if (!string.IsNullOrWhiteSpace(dto.Observacion))
+                {
+                    var nota = dto.Observacion.Trim();
+                    oi.Observaciones = Truncar(
+                        string.IsNullOrWhiteSpace(oi.Observaciones) ? nota : $"{oi.Observaciones} | {nota}", 300);
+                }
+
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
+                return new ResultadoUbicacion(oi.Numero, oc.Numero, kardexIds);
+            });
+
+            if (resultado is null) return null;
+
+            var movimientos = await ListarKardexPorIdsAsync(resultado.KardexIds);
+            return new UbicacionRegistradaDto(resultado.Oi, resultado.Oc, movimientos.Count, movimientos);
         }
 
-        public async Task<List<MovimientoKardexDto>> ListarKardexAsync()
+        // =====================================================================
+        // PO.03.03 Control de existencias / Kardex
+        // =====================================================================
+
+        public async Task<List<KardexMovimientoDto>> ListarKardexAsync(
+            int? productoId = null, int? almacenId = null,
+            DateTime? desde = null, DateTime? hasta = null, int max = 200)
         {
-            await AsegurarTablaAsync();
-            var lista = new List<MovimientoKardexDto>();
-            var conn = _context.Database.GetDbConnection();
-            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+            var q = _context.Kardex.AsNoTracking().Where(k => k.Habilitado);
 
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                SELECT Id, Fecha, DocRef, Sku, Descripcion, Tipo, TipoMovimientoFormal,
-                       Precio, Zona, Lote, Vencimiento, StockActual, Estado,
-                       SaldoInicialCant, SaldoInicialSoles, CantidadMovimiento,
-                       CostoUnitario, CostoTotalMovimiento, SaldoFinalCant, SaldoFinalSoles
-                FROM KardexMovimientosPO03
-                ORDER BY Id DESC";
-
-            using var reader = await cmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
+            if (productoId.HasValue) q = q.Where(k => k.ProductoId == productoId.Value);
+            if (almacenId.HasValue) q = q.Where(k => k.AlmacenId == almacenId.Value);
+            if (desde.HasValue) q = q.Where(k => k.FechaTransaccion >= desde.Value.Date);
+            if (hasta.HasValue)
             {
-                lista.Add(MapearReader(reader));
-            }
-            return lista;
-        }
-
-        public async Task<MovimientoKardexDto?> ObtenerPorIdAsync(int id)
-        {
-            await AsegurarTablaAsync();
-            var conn = _context.Database.GetDbConnection();
-            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
-
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT * FROM KardexMovimientosPO03 WHERE Id = @id";
-            var param = cmd.CreateParameter();
-            param.ParameterName = "@id";
-            param.Value = id;
-            cmd.Parameters.Add(param);
-
-            using var reader = await cmd.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
-            {
-                return MapearReader(reader);
-            }
-            return null;
-        }
-
-        public async Task<(MovimientoKardexDto movimiento, decimal nuevoCostoPromedio)> RegistrarUbicacionAsync(RegistroUbicacionDto dto)
-        {
-            await AsegurarTablaAsync();
-            string skuNorm = dto.Sku.Trim().ToUpper();
-            string loteNorm = dto.Lote.Trim().ToUpper();
-
-            var existentes = await ListarKardexAsync();
-            var ultimoSku = existentes.FirstOrDefault(x => x.Sku.ToUpper() == skuNorm);
-
-            string nombreProducto = ultimoSku?.Descripcion ?? $"Producto {skuNorm}";
-            var prodMaestro = await _context.Set<Models.Entidades.Maestros.Producto>()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.SKU.ToUpper() == skuNorm);
-            if (prodMaestro != null)
-            {
-                nombreProducto = prodMaestro.Nombre;
+                var limite = hasta.Value.Date.AddDays(1);
+                q = q.Where(k => k.FechaTransaccion < limite);
             }
 
-            decimal saldoIniCant = ultimoSku?.SaldoFinalCant ?? 0m;
-            decimal saldoIniSoles = ultimoSku?.SaldoFinalSoles ?? 0m;
-
-            decimal cantMov = dto.Cantidad;
-            decimal costoCompra = dto.CostoUnitario;
-            decimal costoTotalMov = Math.Round(cantMov * costoCompra, 2);
-
-            decimal saldoFinCant = saldoIniCant + cantMov;
-            decimal saldoFinSoles = Math.Round(saldoIniSoles + costoTotalMov, 2);
-            decimal costoPromedioNuevo = saldoFinCant > 0
-                ? Math.Round(saldoFinSoles / saldoFinCant, 2)
-                : costoCompra;
-
-            string fechaHoy = DateTime.UtcNow.AddHours(-5).ToString("yyyy-MM-dd");
-            string estadoStock = saldoFinCant <= 15 ? "Quiebre Stock" : "Optimo";
-
-            const string sqlInsert = @"
-                INSERT INTO KardexMovimientosPO03
-                (Fecha, DocRef, Sku, Descripcion, Tipo, TipoMovimientoFormal, Precio, Zona, Lote, Vencimiento,
-                 StockActual, Estado, SaldoInicialCant, SaldoInicialSoles, CantidadMovimiento,
-                 CostoUnitario, CostoTotalMovimiento, SaldoFinalCant, SaldoFinalSoles)
-                VALUES
-                (@p0, @p1, @p2, @p3, 'INGRESO', 'Ingreso por compra', @p4, @p5, @p6, @p7,
-                 @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16)";
-
-            await _context.Database.ExecuteSqlRawAsync(sqlInsert,
-                fechaHoy,
-                dto.OrdenCompra.Trim().ToUpper(),
-                skuNorm,
-                nombreProducto,
-                costoPromedioNuevo,
-                string.IsNullOrWhiteSpace(dto.Zona) ? "seco" : dto.Zona.Trim().ToLower(),
-                loteNorm,
-                dto.Vencimiento,
-                saldoFinCant,
-                estadoStock,
-                saldoIniCant,
-                saldoIniSoles,
-                cantMov,
-                costoCompra,
-                costoTotalMov,
-                saldoFinCant,
-                saldoFinSoles
-            );
-
-            // Actualiza también todos los registros previos de ese SKU en KardexMovimientosPO03 para reflejar el StockActual vigente
-            await _context.Database.ExecuteSqlRawAsync(
-                "UPDATE KardexMovimientosPO03 SET StockActual = {0}, Estado = {1} WHERE UPPER(Sku) = {2}",
-                saldoFinCant, estadoStock, skuNorm);
-
-            // Sincroniza el nuevo stock en Productos, StockUbicaciones y Lotes de la BD
-            await SincronizarStockEnTablasBDAsync(skuNorm, loteNorm, cantMov, saldoFinCant, costoPromedioNuevo, esSalida: false);
-
-            var actualizado = (await ListarKardexAsync()).First();
-            return (actualizado, costoPromedioNuevo);
+            max = Math.Clamp(max, 1, 1000);
+            return await ProyectarKardex(
+                    q.OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id).Take(max))
+                .ToListAsync();
         }
 
-        public async Task<int> RegularizarMermaAsync(RegularizarMermaDto payload)
+        public async Task<KardexMovimientoDto?> ObtenerKardexAsync(int id)
+            => await ProyectarKardex(_context.Kardex.AsNoTracking().Where(k => k.Id == id))
+                .FirstOrDefaultAsync();
+
+        private async Task<List<KardexMovimientoDto>> ListarKardexPorIdsAsync(List<int> ids)
+            => await ProyectarKardex(
+                    _context.Kardex.AsNoTracking().Where(k => ids.Contains(k.Id)).OrderBy(k => k.Id))
+                .ToListAsync();
+
+        private static IQueryable<KardexMovimientoDto> ProyectarKardex(IQueryable<Kardex> q)
+            => q.Select(k => new KardexMovimientoDto(
+                k.Id,
+                k.FechaTransaccion,
+                k.MovimientoInventario!.DocumentoReferencia,
+                k.MovimientoInventario!.Observacion,
+                k.ProductoId,
+                k.Producto!.SKU,
+                k.Producto!.Nombre,
+                k.AlmacenId,
+                k.Almacen!.Nombre,
+                k.MovimientoInventario!.TipoMovimiento,
+                k.TipoOperacionSunat,
+                k.MovimientoInventario!.Lote!.CodigoLote,
+                k.CantidadEntrada,
+                k.CantidadSalida,
+                k.SaldoFisico,
+                k.CostoUnitario,
+                k.CostoTotal));
+
+        /// <summary>Existencias por producto y almacén, con alertas contra mínimos y máximos.</summary>
+        public async Task<List<ExistenciaDto>> ListarExistenciasAsync(
+            int? almacenId = null, int? productoId = null, bool soloAlertas = false)
         {
-            await AsegurarTablaAsync();
-            int procesados = 0;
-            string fechaHoy = DateTime.UtcNow.AddHours(-5).ToString("yyyy-MM-dd");
-            string docRef = $"MERMA-{payload.TipoMerma.Trim().ToUpper()}";
+            var q = _context.StockUbicacion.AsNoTracking().Where(s => s.Habilitado);
+            if (almacenId.HasValue) q = q.Where(s => s.AlmacenId == almacenId.Value);
+            if (productoId.HasValue) q = q.Where(s => s.ProductoId == productoId.Value);
 
-            foreach (var item in payload.ItemsConDiferencia)
+            var grupos = await q
+                .GroupBy(s => new { s.ProductoId, s.AlmacenId })
+                .Select(g => new
+                {
+                    g.Key.ProductoId,
+                    g.Key.AlmacenId,
+                    Fisica = g.Sum(x => x.CantidadFisica),
+                    Reservada = g.Sum(x => x.CantidadReservada),
+                    Cuarentena = g.Sum(x => x.CantidadCuarentena),
+                    Disponible = g.Sum(x => x.CantidadDisponible)
+                })
+                .ToListAsync();
+
+            var pIds = grupos.Select(g => g.ProductoId).Distinct().ToList();
+            var aIds = grupos.Select(g => g.AlmacenId).Distinct().ToList();
+
+            var productos = await _context.Producto.AsNoTracking()
+                .Where(p => pIds.Contains(p.Id))
+                .Select(p => new
+                {
+                    p.Id,
+                    p.SKU,
+                    p.Nombre,
+                    Categoria = p.CategoriaProducto!.Nombre,
+                    p.StockMinimo,
+                    p.StockMaximo,
+                    p.PuntoReorden
+                })
+                .ToDictionaryAsync(p => p.Id);
+
+            var almacenes = await _context.Almacen.AsNoTracking()
+                .Where(a => aIds.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id, a => a.Nombre);
+
+            var lista = grupos
+                .Where(g => productos.ContainsKey(g.ProductoId))
+                .Select(g =>
+                {
+                    var p = productos[g.ProductoId];
+                    return new ExistenciaDto(
+                        g.ProductoId, p.SKU, p.Nombre, p.Categoria,
+                        g.AlmacenId, almacenes.GetValueOrDefault(g.AlmacenId, ""),
+                        g.Fisica, g.Reservada, g.Cuarentena, g.Disponible,
+                        p.StockMinimo, p.StockMaximo, p.PuntoReorden,
+                        CalcularEstado(g.Fisica, p.StockMinimo, p.StockMaximo, p.PuntoReorden));
+                })
+                .OrderBy(e => e.Producto).ThenBy(e => e.Almacen)
+                .ToList();
+
+            return soloAlertas ? lista.Where(e => e.Estado != "OPTIMO").ToList() : lista;
+        }
+
+        private static string CalcularEstado(int fisica, int minimo, int maximo, int reorden)
+        {
+            if (fisica <= 0) return "SIN_STOCK";
+            if (minimo > 0 && fisica < minimo) return "BAJO_MINIMO";
+            if (reorden > 0 && fisica <= reorden) return "REPOSICION";
+            if (maximo > 0 && fisica > maximo) return "SOBRESTOCK";
+            return "OPTIMO";
+        }
+
+        /// <summary>
+        /// Saldo por ubicación y lote. Con porVencerDias devuelve solo los lotes que
+        /// vencen dentro de ese plazo, ordenados por vencimiento (FEFO).
+        /// </summary>
+        public async Task<List<StockUbicacionDto>> ListarStockPorUbicacionAsync(
+            int? almacenId = null, int? productoId = null, bool soloConStock = true, int? porVencerDias = null)
+        {
+            var q = _context.StockUbicacion.AsNoTracking().Where(s => s.Habilitado);
+            if (almacenId.HasValue) q = q.Where(s => s.AlmacenId == almacenId.Value);
+            if (productoId.HasValue) q = q.Where(s => s.ProductoId == productoId.Value);
+            if (soloConStock || porVencerDias.HasValue) q = q.Where(s => s.CantidadFisica > 0);
+
+            var hoy = HoyPeru();
+            if (porVencerDias.HasValue)
             {
-                decimal cantSalida = Math.Abs(item.Diferencia);
-                if (cantSalida <= 0) continue;
-
-                string skuNorm = item.Sku.Trim().ToUpper();
-                var existentes = await ListarKardexAsync();
-                var ultimo = existentes.FirstOrDefault(x => x.Sku.ToUpper() == skuNorm);
-
-                decimal saldoIniCant = ultimo?.SaldoFinalCant ?? (item.ConteoFisico + cantSalida);
-                decimal costoPromVigente = ultimo != null && ultimo.SaldoFinalCant > 0
-                    ? Math.Round(ultimo.SaldoFinalSoles / ultimo.SaldoFinalCant, 2)
-                    : item.Precio;
-                decimal saldoIniSoles = ultimo?.SaldoFinalSoles ?? Math.Round(saldoIniCant * costoPromVigente, 2);
-
-                decimal costoTotalSalida = Math.Round(cantSalida * costoPromVigente, 2);
-                decimal saldoFinCant = Math.Max(0, saldoIniCant - cantSalida);
-                decimal saldoFinSoles = Math.Max(0, Math.Round(saldoIniSoles - costoTotalSalida, 2));
-                string estadoStock = saldoFinCant <= 15 ? "Quiebre Stock" : "Optimo";
-                string loteAfectado = !string.IsNullOrWhiteSpace(item.Lote)
-                    ? item.Lote.Trim().ToUpper()
-                    : (ultimo?.Lote ?? "AJUSTE");
-
-                const string sqlInsert = @"
-                    INSERT INTO KardexMovimientosPO03
-                    (Fecha, DocRef, Sku, Descripcion, Tipo, TipoMovimientoFormal, Precio, Zona, Lote, Vencimiento,
-                     StockActual, Estado, SaldoInicialCant, SaldoInicialSoles, CantidadMovimiento,
-                     CostoUnitario, CostoTotalMovimiento, SaldoFinalCant, SaldoFinalSoles)
-                    VALUES
-                    (@p0, @p1, @p2, @p3, 'SALIDA', 'Salida por merma / auditoría', @p4, @p5, @p6, @p7,
-                     @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16)";
-
-                await _context.Database.ExecuteSqlRawAsync(sqlInsert,
-                    fechaHoy,
-                    docRef,
-                    skuNorm,
-                    ultimo?.Descripcion ?? item.Descripcion,
-                    costoPromVigente,
-                    ultimo?.Zona ?? "seco",
-                    loteAfectado,
-                    ultimo?.Vencimiento ?? fechaHoy,
-                    saldoFinCant,
-                    estadoStock,
-                    saldoIniCant,
-                    saldoIniSoles,
-                    cantSalida,
-                    costoPromVigente,
-                    costoTotalSalida,
-                    saldoFinCant,
-                    saldoFinSoles
-                );
-
-                // Actualiza el StockActual del producto en la tabla de Kardex de la BD
-                await _context.Database.ExecuteSqlRawAsync(
-                    "UPDATE KardexMovimientosPO03 SET StockActual = {0}, Estado = {1} WHERE UPPER(Sku) = {2}",
-                    saldoFinCant, estadoStock, skuNorm);
-
-                // Descuenta el stock directamente en las tablas Productos, StockUbicaciones y Lotes de la BD en Azure
-                await SincronizarStockEnTablasBDAsync(skuNorm, loteAfectado, cantSalida, saldoFinCant, costoPromVigente, esSalida: true);
-
-                procesados++;
+                var limite = hoy.AddDays(Math.Max(0, porVencerDias.Value));
+                q = q.Where(s => s.Lote != null && s.Lote.FechaVencimiento <= limite)
+                     .OrderBy(s => s.Lote!.FechaVencimiento);
+            }
+            else
+            {
+                q = q.OrderBy(s => s.Almacen!.Nombre).ThenBy(s => s.Producto!.Nombre)
+                     .ThenBy(s => s.Lote!.FechaVencimiento);
             }
 
-            return procesados;
+            var datos = await q.Select(s => new StockUbicacionDto(
+                    s.Id,
+                    s.ProductoId,
+                    s.Producto!.SKU,
+                    s.Producto!.Nombre,
+                    s.AlmacenId,
+                    s.UbicacionAnaquelId,
+                    s.UbicacionAnaquel!.CodigoUbicacion,
+                    s.UbicacionAnaquel!.ZonaAlmacen!.Nombre,
+                    s.LoteId,
+                    s.Lote!.CodigoLote,
+                    (DateTime?)s.Lote!.FechaVencimiento,
+                    s.CantidadFisica,
+                    s.CantidadReservada,
+                    s.CantidadCuarentena,
+                    s.CantidadDisponible,
+                    null))
+                .ToListAsync();
+
+            return datos
+                .Select(d => d with
+                {
+                    DiasParaVencer = d.FechaVencimiento.HasValue
+                        ? (int?)(d.FechaVencimiento.Value.Date - hoy).Days
+                        : null
+                })
+                .ToList();
         }
 
-        public async Task<bool> EliminarMovimientoAsync(int id)
-        {
-            await AsegurarTablaAsync();
-            int filas = await _context.Database.ExecuteSqlRawAsync(
-                "DELETE FROM KardexMovimientosPO03 WHERE Id = {0}", id);
-            return filas > 0;
-        }
+        // =====================================================================
+        // PO.03.05 / PO.03.06 Inventario físico, diferencias y mermas
+        // =====================================================================
 
-        private static MovimientoKardexDto MapearReader(IDataReader r)
+        /// <summary>
+        /// Compara el conteo físico contra el sistema y regulariza la diferencia:
+        /// faltante = SALIDA (merma), sobrante = ENTRADA. Deja rastro en Kardex.
+        /// </summary>
+        public async Task<RegularizacionDto> RegularizarDiferenciasAsync(RegularizarDiferenciaDto dto)
         {
-            return new MovimientoKardexDto
+            var motivo = dto.Motivo?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (motivo.Length == 0)
+                throw new InvalidOperationException("El motivo es obligatorio.");
+            if (dto.Items.Count == 0)
+                throw new InvalidOperationException("No se enviaron ítems para regularizar.");
+
+            var ids = dto.Items.Select(i => i.StockUbicacionId).ToList();
+            if (ids.Count != ids.Distinct().Count())
+                throw new InvalidOperationException("Hay ubicaciones repetidas en la solicitud.");
+
+            var estrategia = _context.Database.CreateExecutionStrategy();
+
+            var (kardexIds, sinDiferencia) = await estrategia.ExecuteAsync(async () =>
             {
-                Id = Convert.ToInt32(r["Id"]),
-                Fecha = r["Fecha"]?.ToString() ?? "",
-                DocRef = r["DocRef"]?.ToString() ?? "",
-                Sku = r["Sku"]?.ToString() ?? "",
-                Descripcion = r["Descripcion"]?.ToString() ?? "",
-                Tipo = r["Tipo"]?.ToString() ?? "INGRESO",
-                TipoMovimientoFormal = r["TipoMovimientoFormal"]?.ToString() ?? "",
-                Precio = Convert.ToDecimal(r["Precio"]),
-                Zona = r["Zona"]?.ToString() ?? "seco",
-                Lote = r["Lote"]?.ToString() ?? "",
-                Vencimiento = r["Vencimiento"]?.ToString() ?? "",
-                StockActual = Convert.ToDecimal(r["StockActual"]),
-                Estado = r["Estado"]?.ToString() ?? "Optimo",
-                SaldoInicialCant = Convert.ToDecimal(r["SaldoInicialCant"]),
-                SaldoInicialSoles = Convert.ToDecimal(r["SaldoInicialSoles"]),
-                CantidadMovimiento = Convert.ToDecimal(r["CantidadMovimiento"]),
-                CostoUnitario = Convert.ToDecimal(r["CostoUnitario"]),
-                CostoTotalMovimiento = Convert.ToDecimal(r["CostoTotalMovimiento"]),
-                SaldoFinalCant = Convert.ToDecimal(r["SaldoFinalCant"]),
-                SaldoFinalSoles = Convert.ToDecimal(r["SaldoFinalSoles"])
+                _context.ChangeTracker.Clear();
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+                var stocks = await _context.StockUbicacion
+                    .Include(s => s.Lote)
+                    .Where(s => ids.Contains(s.Id))
+                    .ToListAsync();
+                if (stocks.Count != ids.Count)
+                    throw new InvalidOperationException("Alguna ubicación de stock no existe.");
+
+                var fecha = DateTime.UtcNow;
+                var documento = $"AJUSTE-{motivo}-{fecha.AddHours(-5):yyyyMMdd}";
+                var generados = new List<int>();
+                var sinDif = 0;
+
+                foreach (var item in dto.Items)
+                {
+                    var stock = stocks.First(s => s.Id == item.StockUbicacionId);
+                    var delta = item.CantidadContada - stock.CantidadFisica;
+                    if (delta == 0) { sinDif++; continue; }
+
+                    var faltante = delta < 0;
+                    var kardex = await AplicarMovimientoAsync(
+                        stock,
+                        delta: delta,
+                        aCuarentena: false,
+                        costoEntrada: null,                    // usa el costo promedio vigente
+                        tipoMovimiento: faltante ? "SALIDA" : "ENTRADA",
+                        tipoOperacionSunat: faltante ? "10" : "99",   // 10 mermas / 99 otros (verificar Tabla 12 SUNAT)
+                        codigoValorizado: faltante ? "SALIDA_MERMA" : "ENTRADA_SOBRANTE",
+                        documento: documento,
+                        observacion: string.IsNullOrWhiteSpace(dto.Observaciones)
+                            ? $"Diferencia de inventario ({motivo})"
+                            : $"{motivo}: {dto.Observaciones.Trim()}",
+                        fecha: fecha,
+                        codigoLote: stock.Lote?.CodigoLote);
+
+                    generados.Add(kardex.Id);
+                }
+
+                await transaccion.CommitAsync();
+                return (generados, sinDif);
+            });
+
+            var movimientos = await ListarKardexPorIdsAsync(kardexIds);
+            return new RegularizacionDto(movimientos.Count, sinDiferencia, movimientos);
+        }
+
+        // =====================================================================
+        // Núcleo: aplica un movimiento al stock y deja el rastro en el Kardex
+        // =====================================================================
+
+        /// <summary>
+        /// Debe llamarse dentro de una transacción. Si el StockUbicacion es nuevo,
+        /// el llamador ya lo agregó al contexto.
+        /// </summary>
+        private async Task<Kardex> AplicarMovimientoAsync(
+            StockUbicacion stock,
+            int delta,
+            bool aCuarentena,
+            decimal? costoEntrada,
+            string tipoMovimiento,
+            string tipoOperacionSunat,
+            string codigoValorizado,
+            string documento,
+            string observacion,
+            DateTime fecha,
+            string? codigoLote)
+        {
+            if (delta == 0)
+                throw new InvalidOperationException("El movimiento debe tener una cantidad distinta de cero.");
+
+            if (delta > 0)
+            {
+                stock.CantidadFisica += delta;
+                if (aCuarentena) stock.CantidadCuarentena += delta;
+                else stock.CantidadDisponible += delta;
+            }
+            else
+            {
+                var salida = -delta;
+                if (stock.CantidadFisica < salida)
+                    throw new InvalidOperationException(
+                        $"Stock insuficiente en la ubicación (hay {stock.CantidadFisica}, se requiere {salida}).");
+
+                stock.CantidadFisica -= salida;
+                var deDisponible = Math.Min(stock.CantidadDisponible, salida);
+                stock.CantidadDisponible -= deDisponible;
+                var resto = salida - deDisponible;
+                var deCuarentena = Math.Min(stock.CantidadCuarentena, resto);
+                stock.CantidadCuarentena -= deCuarentena;
+                resto -= deCuarentena;
+                stock.CantidadReservada = Math.Max(0, stock.CantidadReservada - resto);
+            }
+            stock.FechaModificacion = fecha;
+            await _context.SaveChangesAsync();   // persiste el stock para que la suma de abajo lo incluya
+
+            var saldo = await _context.StockUbicacion.AsNoTracking()
+                .Where(s => s.AlmacenId == stock.AlmacenId && s.ProductoId == stock.ProductoId)
+                .SumAsync(s => (int?)s.CantidadFisica) ?? 0;
+
+            var costoPrevio = await _context.Kardex.AsNoTracking()
+                .Where(k => k.AlmacenId == stock.AlmacenId && k.ProductoId == stock.ProductoId)
+                .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
+                .Select(k => (decimal?)k.CostoUnitario)
+                .FirstOrDefaultAsync() ?? 0m;
+
+            // Costo promedio ponderado en las entradas con costo; salidas y ajustes usan el vigente
+            var costo = costoPrevio;
+            if (delta > 0 && costoEntrada.HasValue)
+            {
+                var saldoPrevio = saldo - delta;
+                costo = saldoPrevio <= 0
+                    ? costoEntrada.Value
+                    : Math.Round((saldoPrevio * costoPrevio + delta * costoEntrada.Value) / saldo, 4);
+            }
+
+            var movimiento = new MovimientoInventario
+            {
+                ProductoId = stock.ProductoId,
+                AlmacenId = stock.AlmacenId,
+                LoteId = stock.LoteId,
+                TipoMovimiento = tipoMovimiento,
+                Cantidad = Math.Abs(delta),
+                DocumentoReferencia = Truncar(documento, 100),
+                FechaMovimiento = fecha,
+                Observacion = Truncar(observacion, 255)
             };
+
+            var kardex = new Kardex
+            {
+                ProductoId = stock.ProductoId,
+                AlmacenId = stock.AlmacenId,
+                MovimientoInventario = movimiento,
+                FechaTransaccion = fecha,
+                TipoOperacionSunat = tipoOperacionSunat,
+                CantidadEntrada = delta > 0 ? delta : 0,
+                CantidadSalida = delta < 0 ? -delta : 0,
+                SaldoFisico = saldo,
+                CostoUnitario = costo,
+                CostoTotal = Math.Round(saldo * costo, 4)
+            };
+
+            _context.MovimientoInventario.Add(movimiento);
+            _context.Kardex.Add(kardex);
+            await _context.SaveChangesAsync();
+
+            _context.KardexValorizado.Add(new KardexValorizado
+            {
+                MovimientoInventarioId = movimiento.Id,
+                ProductoId = stock.ProductoId,
+                AlmacenId = stock.AlmacenId,
+                Lote = codigoLote,
+                FechaMovimiento = new DateTimeOffset(fecha, TimeSpan.Zero),
+                TipoMovimientoCodigo = codigoValorizado,
+                CantidadEntrada = delta > 0 ? delta : 0,
+                CantidadSalida = delta < 0 ? -delta : 0,
+                CostoUnitario = costo,
+                ValorMovimiento = Math.Round(Math.Abs(delta) * costo, 2),
+                CantidadSaldo = saldo,
+                ValorSaldo = Math.Round(saldo * costo, 2)
+            });
+            await _context.SaveChangesAsync();
+
+            return kardex;
         }
     }
 }
