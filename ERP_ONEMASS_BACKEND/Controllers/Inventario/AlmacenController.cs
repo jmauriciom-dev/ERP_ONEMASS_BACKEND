@@ -1,6 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
-using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -96,7 +96,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 
         // ----------------------- Ubicaciones -----------------------
 
-        /// <summary>GET api/almacenes/1/ubicaciones?condicion=FRIO → ubicaciones aptas para productos de frío.</summary>
+
         [HttpGet("{id:int}/ubicaciones")]
         public async Task<IActionResult> ListarUbicaciones(
             int id, [FromQuery] string? condicion = null, [FromQuery] bool soloActivas = true)
@@ -124,27 +124,35 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 
         // ------------- Clasificación y ubicación de mercadería -------------
 
-        /// <summary>
-        /// Órdenes de ingreso pendientes de ubicar. Cada una trae TODOS los productos de su OC.
-        /// Filtros: ?almacenId=1&amp;ordenCompra=OC-2026
-        /// </summary>
+
         [HttpGet("ordenes-pendientes")]
         public async Task<IActionResult> OrdenesPendientes(
             [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
             => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
 
-        /// <summary>
-        /// Asigna ubicación a todas las líneas de una orden de ingreso y las sube al Kardex
-        /// en una sola transacción.
-        /// </summary>
+
         [HttpPost("ubicar-mercaderia")]
         public async Task<IActionResult> UbicarMercaderia([FromBody] UbicarOrdenIngresoDto dto)
         {
-            if (dto.Lineas.Count == 0)
-                return BadRequest(new { mensaje = "Debes asignar ubicación a los productos de la orden." });
-
             try
             {
+                // MODO 1: Si el formulario de Angular envía directamente el SKU y la Cantidad
+                if (!string.IsNullOrWhiteSpace(dto.Sku) && dto.Cantidad > 0)
+                {
+                    var mov = await _daInventario.UbicarIngresoDirectoAsync(dto);
+                    return Ok(new
+                    {
+                        mensaje = $"Ingreso de {mov.Entrada} und. ({mov.Sku}) ubicado y registrado en el Kardex.",
+                        costoPromedioUnitario = mov.CostoUnitario,
+                        resultado = mov
+                    });
+                }
+
+                // MODO 2: Flujo por OrdenIngresoId y lista de Lineas
+                if (dto.Lineas == null || dto.Lineas.Count == 0)
+                    return BadRequest(new { mensaje = "Debes asignar ubicación a los productos de la orden." });
+
+
                 var resultado = await _daInventario.UbicarOrdenIngresoAsync(dto);
                 if (resultado is null)
                     return NotFound(new { mensaje = $"No existe la orden de ingreso {dto.OrdenIngresoId}." });
@@ -153,6 +161,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 {
                     mensaje = $"{resultado.LineasProcesadas} producto(s) de la OC {resultado.NumeroOrdenCompra} " +
                               $"ubicados y registrados en el Kardex.",
+                    costoPromedioUnitario = resultado.Movimientos.FirstOrDefault()?.CostoUnitario,
                     resultado
                 });
             }
@@ -162,5 +171,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 return Conflict(new { mensaje = "Otro usuario modificó el stock al mismo tiempo. Vuelve a intentar." });
             }
         }
+
     }
+
 }
