@@ -10,4 +10,9 @@ namespace ERP_ONEMASS_BACKEND.Models.Configuracion
         [Range(1, short.MaxValue)]
         public short DefaultAuthorizationLevel { get; set; }
     }
+
+
+
+
+
 }
