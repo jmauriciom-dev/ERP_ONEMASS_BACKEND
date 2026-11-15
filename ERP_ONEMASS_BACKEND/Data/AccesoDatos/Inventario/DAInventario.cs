@@ -561,8 +561,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         public async Task<RegularizacionDto> RegularizarDiferenciasAsync(RegularizarDiferenciaDto dto)
         {
             var motivo = dto.Motivo?.Trim().ToUpperInvariant() ?? string.Empty;
-            if (motivo.Length == 0) throw new InvalidOperationException("El motivo es obligatorio.");
-            if (dto.Items.Count == 0) throw new InvalidOperationException("No se enviaron ítems para regularizar.");
+            if (motivo.Length == 0)
+                throw new InvalidOperationException("El motivo es obligatorio.");
+            if (dto.Items.Count == 0)
+                throw new InvalidOperationException("No se enviaron ítems para regularizar.");
 
             var estrategia = _context.Database.CreateExecutionStrategy();
 
@@ -571,7 +573,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 _context.ChangeTracker.Clear();
                 await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-                var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Activo) ?? await _context.Almacen.FirstAsync();
+                var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado && a.Activo)
+                              ?? await _context.Almacen.FirstOrDefaultAsync()
+                              ?? throw new InvalidOperationException("No hay almacenes registrados.");
+
+                var ubicacionDefault = await _context.UbicacionAnaquel
+                    .Include(u => u.ZonaAlmacen)
+                    .FirstOrDefaultAsync(u => u.ZonaAlmacen!.AlmacenId == almacen.Id && u.Habilitado)
+                    ?? await _context.UbicacionAnaquel.FirstOrDefaultAsync()
+                    ?? throw new InvalidOperationException("No hay ubicaciones registradas.");
+
                 var fecha = DateTime.UtcNow;
                 var documento = $"AJUSTE-{motivo}-{fecha.AddHours(-5):yyyyMMdd}";
                 var generados = new List<int>();
@@ -579,19 +590,81 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
                 foreach (var item in dto.Items)
                 {
-                    var skuNorm = item.Sku.Trim().ToUpperInvariant();
-                    var loteNorm = (item.Lote ?? "S/L").Trim().ToUpperInvariant();
+                    StockUbicacion? stock = null;
 
-                    // Busca el stock físico exacto usando el SKU y Lote de Angular
-                    var stock = await _context.StockUbicacion
-                        .Include(s => s.Lote)
-                        .Include(s => s.Producto)
-                        .FirstOrDefaultAsync(s => s.AlmacenId == almacen.Id
-                                               && s.Producto!.SKU.ToUpper() == skuNorm
-                                               && (s.Lote!.CodigoLote.ToUpper() == loteNorm || loteNorm == "S/L" || loteNorm == "AJUSTE" || s.Lote.CodigoLote == "L-GEN"));
+                    if (item.StockUbicacionId > 0)
+                    {
+                        stock = await _context.StockUbicacion
+                            .Include(s => s.Lote)
+                            .Include(s => s.Producto)
+                            .FirstOrDefaultAsync(s => s.Id == item.StockUbicacionId);
+                    }
+
+                    if (stock is null && !string.IsNullOrWhiteSpace(item.Sku))
+                    {
+                        var skuNorm = item.Sku.Trim().ToUpperInvariant();
+                        var loteNorm = (item.Lote ?? "").Trim().ToUpperInvariant();
+
+                        var prod = await _context.Producto.FirstOrDefaultAsync(p => p.SKU.ToUpper() == skuNorm)
+                                   ?? throw new InvalidOperationException($"No existe el producto con SKU {item.Sku}.");
+
+                        // 1. Buscar coincidencia por producto y lote
+                        if (!string.IsNullOrEmpty(loteNorm) && loteNorm != "S/L" && loteNorm != "AJUSTE")
+                        {
+                            stock = await _context.StockUbicacion
+                                .Include(s => s.Lote)
+                                .FirstOrDefaultAsync(s => s.ProductoId == prod.Id
+                                                       && s.Lote != null
+                                                       && s.Lote.CodigoLote.ToUpper() == loteNorm);
+                        }
+
+                        // 2. Si no coincide el código exacto de lote, tomar la ubicación con mayor stock físico del producto
+                        stock ??= await _context.StockUbicacion
+                            .Include(s => s.Lote)
+                            .Where(s => s.ProductoId == prod.Id)
+                            .OrderByDescending(s => s.CantidadFisica)
+                            .FirstOrDefaultAsync();
+
+                        // 3. Si el producto tenía movimientos en Kardex pero aún no tenía fila en StockUbicacion, inicializarla
+                        if (stock is null)
+                        {
+                            var codLote = string.IsNullOrEmpty(loteNorm) ? "L-2026" : loteNorm;
+                            var lote = await _context.Lote.FirstOrDefaultAsync(l => l.ProductoId == prod.Id && l.CodigoLote == codLote);
+                            if (lote is null)
+                            {
+                                lote = new Lote
+                                {
+                                    ProductoId = prod.Id,
+                                    CodigoLote = codLote,
+                                    FechaVencimiento = DateTime.UtcNow.AddMonths(6),
+                                    EstadoCalidad = "Optimo"
+                                };
+                                _context.Lote.Add(lote);
+                                await _context.SaveChangesAsync();
+                            }
+
+                            var ultimoSaldo = await _context.Kardex.AsNoTracking()
+                                .Where(k => k.ProductoId == prod.Id)
+                                .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
+                                .Select(k => (int?)k.SaldoFisico)
+                                .FirstOrDefaultAsync() ?? 0;
+
+                            stock = new StockUbicacion
+                            {
+                                AlmacenId = almacen.Id,
+                                ProductoId = prod.Id,
+                                UbicacionAnaquelId = ubicacionDefault.Id,
+                                LoteId = lote.Id,
+                                CantidadFisica = Math.Max(ultimoSaldo, item.CantidadContada),
+                                CantidadDisponible = Math.Max(ultimoSaldo, item.CantidadContada)
+                            };
+                            _context.StockUbicacion.Add(stock);
+                            await _context.SaveChangesAsync();
+                        }
+                    }
 
                     if (stock is null)
-                        throw new InvalidOperationException($"No se encontró stock en ubicación para el producto SKU {item.Sku} y Lote {item.Lote}.");
+                        throw new InvalidOperationException("No se pudo identificar el producto para regularizar.");
 
                     var delta = item.CantidadContada - stock.CantidadFisica;
                     if (delta == 0) { sinDif++; continue; }
