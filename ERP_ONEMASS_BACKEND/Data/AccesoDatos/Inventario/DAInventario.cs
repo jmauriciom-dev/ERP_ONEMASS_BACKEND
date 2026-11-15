@@ -276,6 +276,103 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             return new UbicacionRegistradaDto(resultado.Oi, resultado.Oc, movimientos.Count, movimientos);
         }
 
+        /// <summary>
+        /// Registra el ingreso y ubicación directamente desde el formulario de Angular (por SKU, Cantidad, Costo y Zona),
+        /// reutilizando AplicarMovimientoAsync para impactar StockUbicacion, MovimientoInventario, Kardex y KardexValorizado.
+        /// </summary>
+        public async Task<KardexMovimientoDto> UbicarIngresoDirectoAsync(UbicarOrdenIngresoDto dto)
+        {
+            var skuNorm = (dto.Sku ?? string.Empty).Trim().ToUpperInvariant();
+            var prod = await _context.Producto
+                .Include(p => p.CategoriaProducto)
+                .FirstOrDefaultAsync(p => p.SKU.ToUpper() == skuNorm)
+                ?? throw new InvalidOperationException($"No existe el producto con SKU {dto.Sku} en la base de datos.");
+
+            var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado && a.Activo)
+                          ?? await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado)
+                          ?? throw new InvalidOperationException("No hay almacenes habilitados en la base de datos.");
+
+            var esFrio = (dto.Zona ?? string.Empty).ToUpperInvariant().Contains("FRIO");
+            var ubicacion = await _context.UbicacionAnaquel
+                .Include(u => u.ZonaAlmacen)
+                .Where(u => u.ZonaAlmacen!.AlmacenId == almacen.Id && u.Habilitado && u.Activo)
+                .OrderByDescending(u => esFrio
+                    ? u.ZonaAlmacen!.CondicionAmbiente.ToUpper().Contains("FRIO") || u.ZonaAlmacen!.CondicionAmbiente.ToUpper().Contains("REFRIG")
+                    : u.ZonaAlmacen!.CondicionAmbiente.ToUpper().Contains("SECO"))
+                .FirstOrDefaultAsync()
+                ?? await _context.UbicacionAnaquel
+                    .Include(u => u.ZonaAlmacen)
+                    .FirstOrDefaultAsync(u => u.ZonaAlmacen!.AlmacenId == almacen.Id);
+
+            if (ubicacion is null)
+                throw new InvalidOperationException("No existen ubicaciones (anaqueles) registradas para el almacén.");
+
+            var codLote = string.IsNullOrWhiteSpace(dto.Lote) ? "L-2026" : dto.Lote.Trim().ToUpperInvariant();
+            var fechaVenc = dto.FechaVencimiento ?? DateTime.UtcNow.AddMonths(6);
+            var costoIngreso = dto.CostoUnitario > 0 ? dto.CostoUnitario : prod.PrecioVentaBase;
+            var docRef = string.IsNullOrWhiteSpace(dto.OrdenCompra) ? "OC-DIRECTA" : dto.OrdenCompra.Trim().ToUpperInvariant();
+
+            var estrategia = _context.Database.CreateExecutionStrategy();
+
+            var kardexId = await estrategia.ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+                await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+                var lote = await _context.Lote.FirstOrDefaultAsync(l => l.ProductoId == prod.Id && l.CodigoLote == codLote);
+                if (lote is null)
+                {
+                    lote = new Lote
+                    {
+                        CodigoLote = codLote,
+                        ProductoId = prod.Id,
+                        FechaVencimiento = fechaVenc,
+                        EstadoCalidad = "Optimo"
+                    };
+                    _context.Lote.Add(lote);
+                    await _context.SaveChangesAsync();
+                }
+
+                int? loteId = lote.Id;
+                var stock = await _context.StockUbicacion.FirstOrDefaultAsync(s =>
+                    s.AlmacenId == almacen.Id
+                    && s.ProductoId == prod.Id
+                    && s.UbicacionAnaquelId == ubicacion.Id
+                    && s.LoteId == loteId);
+
+                if (stock is null)
+                {
+                    stock = new StockUbicacion
+                    {
+                        AlmacenId = almacen.Id,
+                        ProductoId = prod.Id,
+                        UbicacionAnaquelId = ubicacion.Id,
+                        LoteId = lote.Id
+                    };
+                    _context.StockUbicacion.Add(stock);
+                }
+
+                var fecha = DateTime.UtcNow;
+                var kardex = await AplicarMovimientoAsync(
+                    stock,
+                    delta: dto.Cantidad,
+                    aCuarentena: lote.Bloqueado,
+                    costoEntrada: costoIngreso,
+                    tipoMovimiento: "ENTRADA",
+                    tipoOperacionSunat: "02",
+                    codigoValorizado: "ENTRADA_COMPRA",
+                    documento: docRef,
+                    observacion: $"Ingreso {docRef} ubicado en {ubicacion.CodigoUbicacion}",
+                    fecha: fecha,
+                    codigoLote: lote.CodigoLote);
+
+                await transaccion.CommitAsync();
+                return kardex.Id;
+            });
+
+            return (await ObtenerKardexAsync(kardexId))!;
+        }
+
         // =====================================================================
         // PO.03.03 Control de existencias / Kardex
         // =====================================================================
@@ -314,16 +411,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             => q.Select(k => new KardexMovimientoDto(
                 k.Id,
                 k.FechaTransaccion,
-                k.MovimientoInventario!.DocumentoReferencia,
-                k.MovimientoInventario!.Observacion,
+                k.MovimientoInventario != null ? (k.MovimientoInventario.DocumentoReferencia ?? "OC-ALM") : "OC-ALM",
+                k.MovimientoInventario != null ? (k.MovimientoInventario.Observacion ?? "") : "",
                 k.ProductoId,
-                k.Producto!.SKU,
-                k.Producto!.Nombre,
+                k.Producto != null ? k.Producto.SKU : "",
+                k.Producto != null ? k.Producto.Nombre : "",
                 k.AlmacenId,
-                k.Almacen!.Nombre,
-                k.MovimientoInventario!.TipoMovimiento,
-                k.TipoOperacionSunat,
-                k.MovimientoInventario!.Lote!.CodigoLote,
+                k.Almacen != null ? k.Almacen.Nombre : "ALM-MASS01",
+                k.MovimientoInventario != null ? k.MovimientoInventario.TipoMovimiento : (k.CantidadEntrada > 0 ? "ENTRADA" : "SALIDA"),
+                k.TipoOperacionSunat ?? "02",
+                k.MovimientoInventario != null && k.MovimientoInventario.Lote != null ? k.MovimientoInventario.Lote.CodigoLote : "S/L",
                 k.CantidadEntrada,
                 k.CantidadSalida,
                 k.SaldoFisico,
@@ -643,5 +740,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
             return kardex;
         }
+
+
     }
 }

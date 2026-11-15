@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 
 namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
 {
@@ -37,16 +39,25 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
 
     public class UbicarLineaDto
     {
-        [Required] public long OrdenIngresoDetalleId { get; set; }
-        [Required] public int UbicacionAnaquelId { get; set; }
+        public long OrdenIngresoDetalleId { get; set; }
+        public int UbicacionAnaquelId { get; set; }
     }
 
-    /// <summary>Ubica todas las líneas de una orden de ingreso y las sube al Kardex.</summary>
+    /// <summary>Ubica todas las líneas de una orden de ingreso o registra ingreso directo al Kardex.</summary>
     public class UbicarOrdenIngresoDto
     {
-        [Required] public long OrdenIngresoId { get; set; }
+        public long OrdenIngresoId { get; set; }
         [MaxLength(200)] public string? Observacion { get; set; }
-        [Required] public List<UbicarLineaDto> Lineas { get; set; } = new();
+        public List<UbicarLineaDto> Lineas { get; set; } = new List<UbicarLineaDto>();
+
+        // Propiedades adicionales para registro directo desde el formulario de Angular
+        public string? OrdenCompra { get; set; }
+        public string? Sku { get; set; }
+        public int Cantidad { get; set; }
+        public decimal CostoUnitario { get; set; }
+        public string? Lote { get; set; }
+        public DateTime? FechaVencimiento { get; set; }
+        public string? Zona { get; set; }
     }
 
     public record UbicacionRegistradaDto(
@@ -127,7 +138,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
 
         [MaxLength(200)] public string? Observaciones { get; set; }
 
-        [Required] public List<ItemDiferenciaDto> Items { get; set; } = new();
+        [Required] public List<ItemDiferenciaDto> Items { get; set; } = new List<ItemDiferenciaDto>();
     }
 
     public record RegularizacionDto(
