@@ -125,15 +125,14 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
 
     public class ItemDiferenciaDto
     {
-        [Required] public int StockUbicacionId { get; set; }
-
-        /// <summary>Cantidad contada físicamente en esa ubicación y lote.</summary>
+        [Required] public string Sku { get; set; } = string.Empty;
+        public string? Lote { get; set; }
         [Range(0, int.MaxValue)] public int CantidadContada { get; set; }
     }
 
     public class RegularizarDiferenciaDto
     {
-        /// <summary>MERMA, AVERIA, VENCIMIENTO, ROBO, AUDITORIA…</summary>
+
         [Required, MaxLength(40)] public string Motivo { get; set; } = "AUDITORIA";
 
         [MaxLength(200)] public string? Observaciones { get; set; }

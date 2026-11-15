@@ -561,14 +561,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         public async Task<RegularizacionDto> RegularizarDiferenciasAsync(RegularizarDiferenciaDto dto)
         {
             var motivo = dto.Motivo?.Trim().ToUpperInvariant() ?? string.Empty;
-            if (motivo.Length == 0)
-                throw new InvalidOperationException("El motivo es obligatorio.");
-            if (dto.Items.Count == 0)
-                throw new InvalidOperationException("No se enviaron ítems para regularizar.");
-
-            var ids = dto.Items.Select(i => i.StockUbicacionId).ToList();
-            if (ids.Count != ids.Distinct().Count())
-                throw new InvalidOperationException("Hay ubicaciones repetidas en la solicitud.");
+            if (motivo.Length == 0) throw new InvalidOperationException("El motivo es obligatorio.");
+            if (dto.Items.Count == 0) throw new InvalidOperationException("No se enviaron ítems para regularizar.");
 
             var estrategia = _context.Database.CreateExecutionStrategy();
 
@@ -577,13 +571,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 _context.ChangeTracker.Clear();
                 await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-                var stocks = await _context.StockUbicacion
-                    .Include(s => s.Lote)
-                    .Where(s => ids.Contains(s.Id))
-                    .ToListAsync();
-                if (stocks.Count != ids.Count)
-                    throw new InvalidOperationException("Alguna ubicación de stock no existe.");
-
+                var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Activo) ?? await _context.Almacen.FirstAsync();
                 var fecha = DateTime.UtcNow;
                 var documento = $"AJUSTE-{motivo}-{fecha.AddHours(-5):yyyyMMdd}";
                 var generados = new List<int>();
@@ -591,7 +579,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
                 foreach (var item in dto.Items)
                 {
-                    var stock = stocks.First(s => s.Id == item.StockUbicacionId);
+                    var skuNorm = item.Sku.Trim().ToUpperInvariant();
+                    var loteNorm = (item.Lote ?? "S/L").Trim().ToUpperInvariant();
+
+                    // Busca el stock físico exacto usando el SKU y Lote de Angular
+                    var stock = await _context.StockUbicacion
+                        .Include(s => s.Lote)
+                        .Include(s => s.Producto)
+                        .FirstOrDefaultAsync(s => s.AlmacenId == almacen.Id
+                                               && s.Producto!.SKU.ToUpper() == skuNorm
+                                               && (s.Lote!.CodigoLote.ToUpper() == loteNorm || loteNorm == "S/L" || loteNorm == "AJUSTE" || s.Lote.CodigoLote == "L-GEN"));
+
+                    if (stock is null)
+                        throw new InvalidOperationException($"No se encontró stock en ubicación para el producto SKU {item.Sku} y Lote {item.Lote}.");
+
                     var delta = item.CantidadContada - stock.CantidadFisica;
                     if (delta == 0) { sinDif++; continue; }
 
@@ -600,9 +601,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                         stock,
                         delta: delta,
                         aCuarentena: false,
-                        costoEntrada: null,                    // usa el costo promedio vigente
+                        costoEntrada: null,
                         tipoMovimiento: faltante ? "SALIDA" : "ENTRADA",
-                        tipoOperacionSunat: faltante ? "10" : "99",   // 10 mermas / 99 otros (verificar Tabla 12 SUNAT)
+                        tipoOperacionSunat: faltante ? "10" : "99",
                         codigoValorizado: faltante ? "SALIDA_MERMA" : "ENTRADA_SOBRANTE",
                         documento: documento,
                         observacion: string.IsNullOrWhiteSpace(dto.Observaciones)
