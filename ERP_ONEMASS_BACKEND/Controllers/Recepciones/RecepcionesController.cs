@@ -40,9 +40,6 @@ public class RecepcionesController : ControllerBase
     public Task<IActionResult> Listar([FromQuery] string? estado)
         => Ejecutar(() => _da.ListarAsync(estado));
 
-    // ====================================================================
-    // NUEVO ENDPOINT: RUTA PAGINADA PARA LA BANDEJA DEL FRONTEND EN ANGULAR
-    // ====================================================================
     [HttpGet("bandeja")]
     public Task<IActionResult> ListarBandeja(
         [FromQuery] string? estado,
@@ -117,7 +114,6 @@ public class RecepcionesController : ControllerBase
     [HttpGet("dashboard-kpis")]
     public Task<IActionResult> ObtenerDashboardKpis()
     {
-        // Conecta con la capa de acceso a datos para extraer los indicadores del CEDI
         return Ejecutar(() => _da.ObtenerDashboardKpisAsync());
     }
 
