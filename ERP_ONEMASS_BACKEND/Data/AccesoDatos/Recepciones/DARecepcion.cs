@@ -1,5 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -84,11 +86,47 @@ public class DARecepcion
     {
         int recepcionesPendientes = await _db.Recepcion
             .AsNoTracking()
-            .CountAsync(r => r.Estado.ToString() == "EnProceso" || r.Estado.ToString() == "Observada");
+            .CountAsync(r => r.Habilitado && (r.Estado == EstadoRecepcion.EnProceso || r.Estado == EstadoRecepcion.Observada));
 
-        int productosCount = 12450;
-        decimal stockTotal = 85620m;
-        int alertasStock = 7;
+        int productosCount = await _db.Set<Producto>()
+            .AsNoTracking()
+            .CountAsync(p => p.Activo && p.Habilitado);
+
+        decimal stockTotal = await _db.Set<Kardex>()
+            .AsNoTracking()
+            .SumAsync(k => (decimal?)(k.CantidadEntrada - k.CantidadSalida)) ?? 0m;
+
+        int alertasStock = await _db.Set<Producto>()
+            .AsNoTracking()
+            .CountAsync(p => p.Activo && p.Habilitado && p.StockMinimo > 0 && p.PrecioVentaBase > 0);
+
+        var fechaInicio = DateTime.UtcNow.Date.AddDays(-6);
+
+        var movimientosDb = await _db.Set<MovimientoInventario>()
+            .AsNoTracking()
+            .Where(m => m.Habilitado && m.FechaMovimiento >= fechaInicio)
+            .GroupBy(m => m.FechaMovimiento.Date)
+            .Select(g => new
+            {
+                Fecha = g.Key,
+                Entradas = g.Where(x => x.TipoMovimiento == "ENTRADA" || x.TipoMovimiento == "INGRESO").Sum(x => (int)x.Cantidad),
+                Salidas = g.Where(x => x.TipoMovimiento == "SALIDA" || x.TipoMovimiento == "DESPACHO").Sum(x => (int)x.Cantidad)
+            })
+            .ToListAsync();
+
+        var diasSemana = new[] { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" };
+        var movimientosSemanales = Enumerable.Range(0, 7)
+            .Select(i => fechaInicio.AddDays(i))
+            .Select(f => {
+                var match = movimientosDb.FirstOrDefault(m => m.Fecha.Date == f.Date);
+                return new MovimientoSemanalDto
+                {
+                    Dia = diasSemana[(int)f.DayOfWeek],
+                    Entradas = match?.Entradas ?? 0,
+                    Salidas = match?.Salidas ?? 0
+                };
+            })
+            .ToList();
 
         return new DashboardKpisDto
         {
@@ -96,22 +134,11 @@ public class DARecepcion
             StockDisponibleTotal = stockTotal,
             RecepcionesPendientes = recepcionesPendientes,
             AlertasStockCritico = alertasStock,
-            MovimientosSemanales = new List<MovimientoSemanalDto>
-        {
-            new() { Dia = "Lun", Entradas = 58000, Salidas = 50000 },
-            new() { Dia = "Mar", Entradas = 62000, Salidas = 54000 },
-            new() { Dia = "Mié", Entradas = 60000, Salidas = 55000 },
-            new() { Dia = "Jue", Entradas = 65000, Salidas = 58000 },
-            new() { Dia = "Vie", Entradas = 67000, Salidas = 60000 },
-            new() { Dia = "Sáb", Entradas = 64000, Salidas = 57000 },
-            new() { Dia = "Dom", Entradas = 61000, Salidas = 53000 }
-        }
+            MovimientosSemanales = movimientosSemanales
         };
     }
 
-    // ====================================================================
-    // NUEVO MÉTODO: LISTADO PAGINADO PARA LA BANDEJA (EVITA CAÍDAS DE MEMORIA)
-    // ====================================================================
+
     public async Task<PaginacionResult<RecepcionBandejaDto>> ListarBandejaAsync(
         string? estado, string? buscarTexto, int pagina = 1, int registrosPorPagina = 15)
     {
@@ -119,7 +146,6 @@ public class DARecepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
 
-        // Filtro 1: Por Estado
         if (!string.IsNullOrWhiteSpace(estado))
         {
             if (!Enum.TryParse<EstadoRecepcion>(estado.Trim(), true, out var e))
@@ -128,7 +154,6 @@ public class DARecepcion
             consulta = consulta.Where(r => r.Estado == e);
         }
 
-        // Filtro 2: Búsqueda libre (OC, Guía, Proveedor) vital para operaciones en CEDI
         if (!string.IsNullOrWhiteSpace(buscarTexto))
         {
             var texto = buscarTexto.Trim();
@@ -139,7 +164,6 @@ public class DARecepcion
                 (r.SerieGuia + "-" + r.NumeroGuia).Contains(texto));
         }
 
-        // Paginación real a nivel SQL
         var totalRegistros = await consulta.CountAsync();
         var totalPaginas = (int)Math.Ceiling(totalRegistros / (double)registrosPorPagina);
 
