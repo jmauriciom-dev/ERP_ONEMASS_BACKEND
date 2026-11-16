@@ -120,6 +120,23 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
+        [HttpPost("{id:int}/descapitalizar")]
+        public async Task<IActionResult> RevertirCapitalizacion(int id)
+        {
+            try
+            {
+                var act = await _daActivoFijo.RevertirCapitalizacionAsync(id);
+                return act is null
+                    ? NotFound(new { mensaje = "Activo fijo no encontrado." })
+                    : Ok(new
+                    {
+                        mensaje = $"Capitalización revertida: {act.CodigoPatrimonial} volvió al estado PENDIENTE_CAPITALIZAR.",
+                        activo = act
+                    });
+            }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
+        }
+
         [HttpPost("calcular-depreciacion")]
         public async Task<IActionResult> CalcularDepreciacion([FromBody] CalcularDepreciacionDto dto)
         {
