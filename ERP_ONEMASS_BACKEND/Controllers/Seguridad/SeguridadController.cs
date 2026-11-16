@@ -60,16 +60,16 @@ public class SeguridadController(SeguridadService seguridad, ApplicationDbContex
         return NoContent();
     }
 
-    [Authorize(Roles = RolesErp.Administrador)]
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
     [HttpGet("roles")]
     public async Task<IActionResult> Roles() => Ok(await db.Rol.AsNoTracking().Where(x => x.Activo)
         .OrderBy(x => x.RolId).Select(x => new RolDto(x.Codigo, x.Nombre)).ToArrayAsync());
 
-    [Authorize(Roles = RolesErp.Administrador)]
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
     [HttpGet("usuarios")]
     public async Task<IActionResult> Usuarios() => Ok(await seguridad.ListarUsuariosAsync());
 
-    [Authorize(Roles = RolesErp.Administrador)]
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
     [HttpPost("usuarios")]
     public async Task<IActionResult> CrearUsuario([FromBody] CrearUsuarioDto dto)
     {
@@ -81,7 +81,7 @@ public class SeguridadController(SeguridadService seguridad, ApplicationDbContex
         catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
     }
 
-    [Authorize(Roles = RolesErp.Administrador)]
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
     [HttpPut("usuarios/{id:int}/roles")]
     public async Task<IActionResult> AsignarRoles(int id, [FromBody] AsignarRolesDto dto)
     {

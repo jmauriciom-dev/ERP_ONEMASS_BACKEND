@@ -7245,6 +7245,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                             Activo = true,
                             Codigo = "GERENCIA",
                             Nombre = "Gerencia"
+                        },
+                        new
+                        {
+                            RolId = 25,
+                            Activo = true,
+                            Codigo = "ACCESO_GENERAL_PRUEBAS",
+                            Nombre = "Acceso general de pruebas"
                         });
                 });
 
@@ -7374,7 +7381,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("UsuarioId", "RolId");
 
-                    b.HasIndex("RolId");
+                    b.HasIndex("RolId")
+                        .IsUnique()
+                        .HasFilter("[RolId] = 25");
 
                     b.ToTable("UsuarioRol");
                 });
