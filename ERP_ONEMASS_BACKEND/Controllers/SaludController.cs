@@ -1,10 +1,12 @@
 ﻿using ERP_ONEMASS_BACKEND.Data;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros; 
 
 namespace ERP_ONEMASS_BACKEND.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/[controller]")]
 public class SaludController : ControllerBase
 {

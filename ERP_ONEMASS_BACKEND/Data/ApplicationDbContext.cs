@@ -31,6 +31,9 @@ namespace ERP_ONEMASS_BACKEND.Data
         // =====================================================
 
         public DbSet<Usuario> Usuario { get; set; } = null!;
+        public DbSet<Rol> Rol { get; set; } = null!;
+        public DbSet<UsuarioRol> UsuarioRol { get; set; } = null!;
+        public DbSet<SesionUsuario> SesionUsuario { get; set; } = null!;
 
         // =====================================================
         // MAESTROS FINANCIEROS
@@ -187,6 +190,29 @@ namespace ERP_ONEMASS_BACKEND.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Rol>(e =>
+            {
+                e.HasKey(x => x.RolId);
+                e.HasIndex(x => x.Codigo).IsUnique();
+                e.HasData(RolesErp.Todos.Select(r => new Rol
+                {
+                    RolId = r.Id, Codigo = r.Codigo, Nombre = r.Nombre, Activo = true
+                }));
+            });
+            modelBuilder.Entity<UsuarioRol>(e =>
+            {
+                e.HasKey(x => new { x.UsuarioId, x.RolId });
+                e.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolId).OnDelete(DeleteBehavior.Restrict);
+            });
+            modelBuilder.Entity<SesionUsuario>(e =>
+            {
+                e.HasKey(x => x.SesionUsuarioId);
+                e.HasIndex(x => x.TokenHash).IsUnique();
+                e.HasIndex(x => new { x.UsuarioId, x.ExpiraUtc });
+                e.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+            });
 
             ConfigurarMaestros(modelBuilder);
             ConfigurarCompras(modelBuilder);
