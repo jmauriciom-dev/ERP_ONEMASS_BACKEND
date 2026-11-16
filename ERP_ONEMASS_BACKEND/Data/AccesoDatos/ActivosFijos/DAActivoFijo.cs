@@ -522,6 +522,31 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
             return await ObtenerPorIdAsync(id);
         }
 
+        public async Task<ActivoFijoVistaDto?> RevertirCapitalizacionAsync(int id)
+        {
+            var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
+            if (ficha is null) return null;
+            if (ficha.Estado != Activo)
+                throw new InvalidOperationException("Solo se puede revertir la capitalización de un activo en estado ACTIVO.");
+            if (ficha.DepreciacionAcumulada > 0)
+                throw new InvalidOperationException("No se puede revertir porque el activo ya tiene depreciaciones mensuales ejecutadas.");
+
+            ficha.FechaCapitalizacion = null;
+            ficha.Estado = Pendiente;
+            ficha.FechaModificacion = DateTime.UtcNow;
+
+            _context.Set<MovimientoActivoFijo>().Add(new MovimientoActivoFijo
+            {
+                ActivoFijoId = ficha.Id,
+                TipoMovimiento = "REVERSION_CAPITALIZACION",
+                FechaMovimiento = DateTime.UtcNow,
+                MotivoObservacion = "Reversión a PENDIENTE_CAPITALIZAR por corrección operativa"
+            });
+
+            await _context.SaveChangesAsync();
+            return await ObtenerPorIdAsync(id);
+        }
+
         /// <summary>Depreciación lineal del periodo indicado. No duplica un periodo ya depreciado.</summary>
         public async Task<ResultadoDepreciacionDto> EjecutarDepreciacionMensualAsync(int anio, int mes)
         {
