@@ -15,7 +15,15 @@ La asignación de roles usa cuentas personales del ERP. Una persona puede tener 
 | 7 | Finanzas | Analista de Cuentas por Pagar, Programador de pagos, Autorizador de pagos, Ejecutor de Tesorería, Contador |
 | 8 | Ventas y CRM | Vendedor/cajero, Atención al cliente |
 
-Total: 24 roles. Sus códigos y nombres definitivos están en `Models/Entidades/Seguridad/RolesErp.cs`.
+Total: 24 roles funcionales y un rol adicional `ACCESO_GENERAL_PRUEBAS` para una única cuenta compartida durante las pruebas del equipo. Sus códigos están en `Models/Entidades/Seguridad/RolesErp.cs`.
+
+## Cuenta general de pruebas
+
+La migración `AccesoGeneralPruebas_Dylan` agrega el rol 25 y limita su asignación a una sola cuenta. Este rol abre todos los módulos, incluida Seguridad, y permite las operaciones de todas las API del ERP. Se asigna como único rol de la cuenta; no cambia los permisos de las demás cuentas.
+
+Tras aplicar la migración y publicar backend y frontend, el Administrador ERP crea una cuenta nueva de prueba desde Seguridad > Usuarios y roles y pulsa «Dar acceso general». La contraseña debe elegirse al crear esa cuenta. Los usuarios ya existentes no se eliminan. Si se desconoce la contraseña del antiguo «Usuario Simulación ERP», conviene dejarlo sin rol y crear la cuenta nueva.
+
+Las acciones de una cuenta compartida quedan registradas bajo un solo usuario, sin identificar al compañero que las realizó. Para verificar aprobaciones y separación de funciones se deben usar después cuentas personales con los roles específicos.
 
 ## Alcance del bloque 1
 
