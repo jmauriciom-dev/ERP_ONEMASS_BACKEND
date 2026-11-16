@@ -1,0 +1,60 @@
+using System.Security.Claims;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+
+namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+
+/// <summary>
+/// Puerta de acceso por módulo. Las autorizaciones de cada operación se completan por bloques.
+/// Una ruta de API desconocida queda denegada hasta asignarle un módulo explícito.
+/// </summary>
+public static class AccesoModulosApi
+{
+    private static readonly string[] Compras = ["SOLICITANTE_AREA", "JEFATURA_AREA", "ANALISTA_COMPRAS", "COMITE_COMPRAS"];
+    private static readonly string[] Distribucion = ["OPERADOR_TIENDA", "COORDINADOR_DISTRIBUCION", "OPERARIO_CEDI", "CONDUCTOR"];
+    private static readonly string[] Inventario = ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", .. Distribucion];
+    private static readonly string[] Finanzas = ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR"];
+    private static readonly string[] MaestrosLectura = [.. Compras, "GESTOR_MAESTROS", .. Inventario, "ANALISTA_PLANEAMIENTO", .. Finanzas, "VENDEDOR_CAJERO", "ATENCION_CLIENTE"];
+
+    private sealed record Regla(string Ruta, string[] Lectura, string[] Escritura);
+    private static readonly Regla[] Reglas =
+    [
+        new("/api/solicitudes-pedido", Compras, Compras),
+        new("/api/solicitudes-cotizacion", Compras, Compras),
+        new("/api/ordenes-compra", Compras, Compras),
+        new("/api/catalogo-servicios", Compras, ["GESTOR_MAESTROS"]),
+        new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION"], ["GESTOR_MAESTROS"]),
+        new("/api/catalogos", MaestrosLectura, []),
+        new("/api/productos", MaestrosLectura, ["GESTOR_MAESTROS"]),
+        new("/api/almacenes", MaestrosLectura, ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
+        new("/api/inventario", Inventario, ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION"]),
+        new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL"]),
+        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "ANALISTA_CXP"], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD"]),
+        new("/api/pedidos-reposicion", Distribucion, Distribucion),
+        new("/api/transporte", Distribucion, ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
+        new("/api/cadena-frio", [.. Distribucion, "CONTROL_INVENTARIO"], ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
+        new("/api/planeamiento", ["ANALISTA_PLANEAMIENTO"], ["ANALISTA_PLANEAMIENTO"]),
+        new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP"], ["ANALISTA_CXP"]),
+        new("/api/comprobantes-proveedor", ["ANALISTA_CXP", "CONTADOR"], ["ANALISTA_CXP"]),
+        new("/api/cuentas-por-pagar", Finanzas, ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "CONTADOR"]),
+        new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
+        new("/api/ordenes-pago", Finanzas, ["AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
+        new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/entidades-bancarias", Finanzas, ["GESTOR_MAESTROS", "EJECUTOR_TESORERIA"]),
+        new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA"]),
+        new("/api/cuentas-contables", Finanzas, ["CONTADOR"]),
+        new("/api/motivos-bloqueo", Finanzas, ["GESTOR_MAESTROS", "ANALISTA_CXP"]),
+        new("/api/motivos-rechazo-pago", Finanzas, ["GESTOR_MAESTROS", "AUTORIZADOR_PAGOS"])
+    ];
+
+    public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
+    {
+        var regla = Reglas.FirstOrDefault(r => ruta.StartsWithSegments(r.Ruta, StringComparison.OrdinalIgnoreCase));
+        if (regla is null) return false;
+        var roles = metodo is "GET" or "HEAD" ? regla.Lectura : regla.Escritura;
+        return roles.Any(usuario.IsInRole);
+    }
+}
