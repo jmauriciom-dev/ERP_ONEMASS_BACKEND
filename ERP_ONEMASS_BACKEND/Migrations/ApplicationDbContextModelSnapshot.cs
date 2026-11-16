@@ -7049,6 +7049,240 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Rol", b =>
+                {
+                    b.Property<int>("RolId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RolId"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("RolId");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.ToTable("Rol");
+
+                    b.HasData(
+                        new
+                        {
+                            RolId = 1,
+                            Activo = true,
+                            Codigo = "SOLICITANTE_AREA",
+                            Nombre = "Solicitante de área"
+                        },
+                        new
+                        {
+                            RolId = 2,
+                            Activo = true,
+                            Codigo = "JEFATURA_AREA",
+                            Nombre = "Jefatura de área"
+                        },
+                        new
+                        {
+                            RolId = 3,
+                            Activo = true,
+                            Codigo = "ANALISTA_COMPRAS",
+                            Nombre = "Analista de Compras"
+                        },
+                        new
+                        {
+                            RolId = 4,
+                            Activo = true,
+                            Codigo = "COMITE_COMPRAS",
+                            Nombre = "Comité de Compras"
+                        },
+                        new
+                        {
+                            RolId = 5,
+                            Activo = true,
+                            Codigo = "GESTOR_MAESTROS",
+                            Nombre = "Gestor de datos maestros"
+                        },
+                        new
+                        {
+                            RolId = 6,
+                            Activo = true,
+                            Codigo = "OPERADOR_RECEPCION",
+                            Nombre = "Operador de recepción"
+                        },
+                        new
+                        {
+                            RolId = 7,
+                            Activo = true,
+                            Codigo = "INSPECTOR_CALIDAD",
+                            Nombre = "Inspector de calidad"
+                        },
+                        new
+                        {
+                            RolId = 8,
+                            Activo = true,
+                            Codigo = "CONTROL_INVENTARIO",
+                            Nombre = "Control de inventario"
+                        },
+                        new
+                        {
+                            RolId = 9,
+                            Activo = true,
+                            Codigo = "CONTROL_PATRIMONIAL",
+                            Nombre = "Control patrimonial"
+                        },
+                        new
+                        {
+                            RolId = 10,
+                            Activo = true,
+                            Codigo = "OPERADOR_TIENDA",
+                            Nombre = "Operador de tienda"
+                        },
+                        new
+                        {
+                            RolId = 11,
+                            Activo = true,
+                            Codigo = "COORDINADOR_DISTRIBUCION",
+                            Nombre = "Coordinador de distribución"
+                        },
+                        new
+                        {
+                            RolId = 12,
+                            Activo = true,
+                            Codigo = "OPERARIO_CEDI",
+                            Nombre = "Operario de CEDI"
+                        },
+                        new
+                        {
+                            RolId = 13,
+                            Activo = true,
+                            Codigo = "CONDUCTOR",
+                            Nombre = "Conductor / transporte"
+                        },
+                        new
+                        {
+                            RolId = 14,
+                            Activo = true,
+                            Codigo = "ANALISTA_PLANEAMIENTO",
+                            Nombre = "Analista de planeamiento"
+                        },
+                        new
+                        {
+                            RolId = 15,
+                            Activo = true,
+                            Codigo = "ANALISTA_CXP",
+                            Nombre = "Analista de Cuentas por Pagar"
+                        },
+                        new
+                        {
+                            RolId = 16,
+                            Activo = true,
+                            Codigo = "PROGRAMADOR_PAGOS",
+                            Nombre = "Programador de pagos"
+                        },
+                        new
+                        {
+                            RolId = 17,
+                            Activo = true,
+                            Codigo = "AUTORIZADOR_PAGOS",
+                            Nombre = "Autorizador de pagos"
+                        },
+                        new
+                        {
+                            RolId = 18,
+                            Activo = true,
+                            Codigo = "EJECUTOR_TESORERIA",
+                            Nombre = "Ejecutor de Tesorería"
+                        },
+                        new
+                        {
+                            RolId = 19,
+                            Activo = true,
+                            Codigo = "CONTADOR",
+                            Nombre = "Contador"
+                        },
+                        new
+                        {
+                            RolId = 20,
+                            Activo = true,
+                            Codigo = "VENDEDOR_CAJERO",
+                            Nombre = "Vendedor / cajero"
+                        },
+                        new
+                        {
+                            RolId = 21,
+                            Activo = true,
+                            Codigo = "ATENCION_CLIENTE",
+                            Nombre = "Atención al cliente"
+                        },
+                        new
+                        {
+                            RolId = 22,
+                            Activo = true,
+                            Codigo = "ADMIN_ERP",
+                            Nombre = "Administrador ERP"
+                        },
+                        new
+                        {
+                            RolId = 23,
+                            Activo = true,
+                            Codigo = "AUDITOR",
+                            Nombre = "Auditor"
+                        },
+                        new
+                        {
+                            RolId = 24,
+                            Activo = true,
+                            Codigo = "GERENCIA",
+                            Nombre = "Gerencia"
+                        });
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.SesionUsuario", b =>
+                {
+                    b.Property<long>("SesionUsuarioId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SesionUsuarioId"));
+
+                    b.Property<DateTime>("CreadaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiraUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("RevocadaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SesionUsuarioId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId", "ExpiraUtc");
+
+                    b.ToTable("SesionUsuario");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", b =>
                 {
                     b.Property<int>("UsuarioId")
@@ -7128,6 +7362,21 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasKey("UsuarioId");
 
                     b.ToTable("Usuario");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.UsuarioRol", b =>
+                {
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RolId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UsuarioId", "RolId");
+
+                    b.HasIndex("RolId");
+
+                    b.ToTable("UsuarioRol");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ActivoFijo", b =>
@@ -8839,6 +9088,36 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Recepcion");
 
                     b.Navigation("RecepcionDetalle");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.SesionUsuario", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.UsuarioRol", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Rol", "Rol")
+                        .WithMany()
+                        .HasForeignKey("RolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Rol");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
