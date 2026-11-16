@@ -203,6 +203,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             modelBuilder.Entity<UsuarioRol>(e =>
             {
                 e.HasKey(x => new { x.UsuarioId, x.RolId });
+                e.HasIndex(x => x.RolId).IsUnique().HasFilter("[RolId] = 25");
                 e.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolId).OnDelete(DeleteBehavior.Restrict);
             });

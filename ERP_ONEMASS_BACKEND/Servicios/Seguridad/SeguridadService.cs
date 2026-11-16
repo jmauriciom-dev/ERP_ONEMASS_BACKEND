@@ -69,6 +69,7 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
             throw new InvalidOperationException("Ya existe un usuario con ese correo.");
         var roles = await ValidarRolesAsync(dto.Roles);
         if (roles.Length == 0) throw new InvalidOperationException("Asigna al menos un rol.");
+        await VerificarAccesoGeneralDisponibleAsync(roles);
         var usuario = new Usuario
         {
             Correo = correo, UsuarioName = correo, Nombre = dto.Nombre.Trim(), Apellidos = dto.Apellidos.Trim(),
@@ -102,6 +103,7 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
         if (usuario is null) return null;
         var roles = await ValidarRolesAsync(codigos);
         if (roles.Length == 0) throw new InvalidOperationException("Asigna al menos un rol.");
+        await VerificarAccesoGeneralDisponibleAsync(roles, usuarioId);
         var actuales = await db.UsuarioRol.Where(x => x.UsuarioId == usuarioId).ToListAsync();
         var nuevosIds = roles.Select(x => x.RolId).ToHashSet();
         var adminId = await db.Rol.Where(x => x.Codigo == RolesErp.Administrador).Select(x => x.RolId).SingleAsync();
@@ -131,10 +133,17 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
     private async Task<Rol[]> ValidarRolesAsync(string[] codigos)
     {
         var normalizados = codigos.Select(x => x.Trim().ToUpperInvariant()).Distinct().ToArray();
-        if (normalizados.Length > 1 && normalizados.Any(x => x == RolesErp.Administrador || x == RolesErp.Auditor || x == RolesErp.Gerencia))
-            throw new InvalidOperationException("Administrador ERP, Auditor y Gerencia deben tener cuentas separadas de otros roles.");
+        if (normalizados.Length > 1 && normalizados.Any(x => x == RolesErp.Administrador || x == RolesErp.Auditor || x == RolesErp.Gerencia || x == RolesErp.AccesoGeneralPruebas))
+            throw new InvalidOperationException("Los roles de Seguridad y el acceso general de pruebas requieren cuentas exclusivas.");
         var roles = await db.Rol.Where(x => normalizados.Contains(x.Codigo) && x.Activo).ToArrayAsync();
         if (roles.Length != normalizados.Length) throw new InvalidOperationException("Uno o más roles no existen o están inactivos.");
         return roles;
+    }
+
+    private async Task VerificarAccesoGeneralDisponibleAsync(Rol[] roles, int? usuarioId = null)
+    {
+        if (!roles.Any(x => x.Codigo == RolesErp.AccesoGeneralPruebas)) return;
+        if (await db.UsuarioRol.AnyAsync(x => x.Rol.Codigo == RolesErp.AccesoGeneralPruebas && x.UsuarioId != usuarioId))
+            throw new InvalidOperationException("Ya existe una cuenta con acceso general de pruebas.");
     }
 }
