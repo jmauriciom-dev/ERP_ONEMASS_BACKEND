@@ -1,4 +1,4 @@
-﻿using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
@@ -156,6 +156,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CamaraFrio> CamaraFrio { get; set; } = null!;
         public DbSet<SolicitudTransporte> SolicitudTransporte { get; set; } = null!;
         public DbSet<ProgramacionTransporte> ProgramacionTransporte { get; set; } = null!;
+        public DbSet<EvidenciaEntregaTransporte> EvidenciaEntregaTransporte { get; set; } = null!;
+        public DbSet<FleteTransporte> FleteTransporte { get; set; } = null!;
         public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
         public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
         public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
