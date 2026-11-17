@@ -1,6 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ public sealed class RutasController(ApplicationDbContext db) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Listar(CancellationToken ct) =>
-        Ok(await db.Ruta.AsNoTracking().OrderBy(x => x.IdRuta).ToListAsync(ct));
+        Ok(await db.Ruta.AsNoTracking().Where(x => x.Habilitado).OrderBy(x => x.IdRuta).ToListAsync(ct));
 
     [HttpPost]
     public Task<IActionResult> Crear(DatosRuta datos, CancellationToken ct) =>
@@ -23,11 +24,29 @@ public sealed class RutasController(ApplicationDbContext db) : ControllerBase
     public Task<IActionResult> Editar(int id, DatosRuta datos, CancellationToken ct) =>
         Guardar(id, datos, ct);
 
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
+    {
+        var habilitados = db.Ruta.Where(x => x.IdRuta == id && x.Habilitado);
+        var ahora = DateTime.UtcNow;
+        var eliminados = await habilitados
+            .Where(x => !db.ProgramacionTransporte.Any(v => v.Habilitado && v.IdRuta == x.IdRuta
+                && (v.Estado == EstadoTransporte.Programada || v.Estado == EstadoTransporte.EnRuta)))
+            .ExecuteUpdateAsync(cambio => cambio
+                .SetProperty(x => x.Habilitado, false)
+                .SetProperty(x => x.FechaModificacion, ahora), ct);
+
+        if (eliminados == 0 && await habilitados.AnyAsync(ct))
+            return Conflict(new { mensaje = "Hay un viaje programado o en ruta que usa este registro." });
+
+        return NoContent();
+    }
+
     private async Task<IActionResult> Guardar(int? id, DatosRuta datos, CancellationToken ct)
     {
         var registro = id is null
             ? new Ruta()
-            : await db.Ruta.SingleOrDefaultAsync(x => x.IdRuta == id, ct);
+            : await db.Ruta.SingleOrDefaultAsync(x => x.IdRuta == id && x.Habilitado, ct);
 
         if (registro is null)
             return NotFound();
