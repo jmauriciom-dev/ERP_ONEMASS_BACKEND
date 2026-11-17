@@ -56,8 +56,6 @@ public class DAComprobanteRecepcion
         var oc = await _db.OrdenCompra.AsNoTracking()
             .FirstAsync(o => o.Id == recepcion.OrdenCompraId);
 
-        // El RUC del comprobante debe ser el del proveedor de la OC. Si no, no se registra
-        // (para no ensuciar Cuentas por Pagar), pero queda constancia en la bitácora.
         var ruc = dto.RucProveedor.Trim();
         if (ruc != proveedor.Ruc)
         {
@@ -323,7 +321,6 @@ public class DAComprobanteRecepcion
             });
         }
 
-        // Productos facturados que no están en la recepción
         var idsExtra = facturado.Keys.Except(detalles.Select(d => d.ProductoId)).ToList();
 
         if (idsExtra.Count > 0)
