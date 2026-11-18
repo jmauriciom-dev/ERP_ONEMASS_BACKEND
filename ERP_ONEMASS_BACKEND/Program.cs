@@ -76,6 +76,7 @@ builder.Services.AddScoped<DATipoCambio>();
 builder.Services.AddScoped<DATipoComprobante>();
 builder.Services.AddScoped<DACondicionPago>();
 builder.Services.AddScoped<DACentroCosto>();
+builder.Services.AddScoped<DASucursal>();
 builder.Services.AddScoped<DAEntidadBancaria>();
 builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
