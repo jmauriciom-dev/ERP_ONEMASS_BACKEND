@@ -109,7 +109,7 @@ builder.Services.AddCors(options =>
             .SetIsOriginAllowed(origin =>
             {
                 if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-                return uri.Host == "localhost"
+                return uri.Host == "localhost" && uri.Port == 7119
                     || uri.Host == "erp-onemass-frontend.pages.dev"
                     || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev"); // previews de Cloudflare Pages
             })
