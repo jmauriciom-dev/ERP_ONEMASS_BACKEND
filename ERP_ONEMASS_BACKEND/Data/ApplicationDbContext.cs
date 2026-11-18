@@ -202,6 +202,11 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<Producto>()
+                .Property(p => p.TipoCatalogo)
+                .HasMaxLength(10)
+                .HasDefaultValue(TipoSolicitudPedido.Material);
+
             modelBuilder.Entity<Rol>(e =>
             {
                 e.HasKey(x => x.RolId);

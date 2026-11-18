@@ -16,16 +16,21 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             _context = context;
         }
 
-        public Task<List<ProductoCatalogoDto>> ListarProductosAsync()
+        public Task<List<ProductoCatalogoDto>> ListarProductosAsync(string? tipo = null)
         {
-            return _context.Producto
+            var consulta = _context.Producto
                 .AsNoTracking()
-                .Where(x => x.Activo && x.Habilitado)
+                .Where(x => x.Activo && x.Habilitado);
+            if (tipo is not null)
+                consulta = consulta.Where(x => x.TipoCatalogo == tipo);
+
+            return consulta
                 .OrderBy(x => x.Nombre)
                 .Select(x => new ProductoCatalogoDto(
                     x.Id,
                     x.SKU,
                     x.Nombre,
+                    x.TipoCatalogo,
                     x.UnidadMedida == null ? null : x.UnidadMedida.Abreviatura,
                     x.PesoKg
                 ))

@@ -20,6 +20,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
                 p.SKU ?? string.Empty,
                 p.CodigoBarras ?? string.Empty,
                 p.Nombre ?? string.Empty,
+                p.TipoCatalogo,
                 p.Descripcion ?? string.Empty,
                 p.CategoriaProductoId,
                 p.CategoriaProducto != null
@@ -87,13 +88,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
 
         public async Task<ProductoDto> CrearAsync(ProductoGuardarDto dto)
         {
-            await ValidarAsync(dto, null);
+            var tipoCatalogo = (dto.TipoCatalogo ?? "MATERIAL").Trim().ToUpperInvariant();
+            await ValidarAsync(dto, null, tipoCatalogo);
 
             var nuevo = new Producto
             {
                 SKU = dto.SKU.Trim().ToUpper(),
                 CodigoBarras = dto.CodigoBarras?.Trim() ?? string.Empty,
                 Nombre = dto.Nombre.Trim(),
+                TipoCatalogo = tipoCatalogo,
                 Descripcion = dto.Descripcion?.Trim() ?? string.Empty,
                 CategoriaProductoId = dto.CategoriaProductoId,
                 UnidadMedidaId = dto.UnidadMedidaId,
@@ -116,11 +119,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             var existente = await _context.Producto.FirstOrDefaultAsync(p => p.Id == id);
             if (existente is null) return null;
 
-            await ValidarAsync(dto, id);
+            var tipoCatalogo = (dto.TipoCatalogo ?? existente.TipoCatalogo).Trim().ToUpperInvariant();
+            await ValidarAsync(dto, id, tipoCatalogo);
 
             existente.SKU = dto.SKU.Trim().ToUpper();
             existente.CodigoBarras = dto.CodigoBarras?.Trim() ?? string.Empty;
             existente.Nombre = dto.Nombre.Trim();
+            existente.TipoCatalogo = tipoCatalogo;
             existente.Descripcion = dto.Descripcion?.Trim() ?? string.Empty;
             existente.CategoriaProductoId = dto.CategoriaProductoId;
             existente.UnidadMedidaId = dto.UnidadMedidaId;
@@ -153,8 +158,11 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             return true;
         }
 
-        private async Task ValidarAsync(ProductoGuardarDto dto, int? idActual)
+        private async Task ValidarAsync(ProductoGuardarDto dto, int? idActual, string tipoCatalogo)
         {
+            if (tipoCatalogo is not ("MATERIAL" or "ACTIVO"))
+                throw new InvalidOperationException("El tipo de catálogo debe ser MATERIAL o ACTIVO.");
+
             var sku = dto.SKU.Trim().ToUpper();
             if (await _context.Producto.AnyAsync(p => p.SKU.ToUpper() == sku && p.Id != idActual))
                 throw new InvalidOperationException($"Ya existe un producto registrado con el SKU {sku}.");
