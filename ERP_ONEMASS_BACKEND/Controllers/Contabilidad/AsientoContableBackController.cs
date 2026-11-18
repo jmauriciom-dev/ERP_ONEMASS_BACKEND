@@ -1,0 +1,171 @@
+using System.Security.Claims;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+
+namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
+{
+    [ApiController]
+    [Route("api/asientos-contables")]
+    public class AsientoContableBackController : ControllerBase
+    {
+        private readonly DAAsientoContable _daAsientoContable;
+        private readonly ILogger<AsientoContableBackController> _logger;
+
+        public AsientoContableBackController(
+            DAAsientoContable daAsientoContable,
+            ILogger<AsientoContableBackController> logger)
+        {
+            _daAsientoContable = daAsientoContable;
+            _logger = logger;
+        }
+
+        // =====================================================
+        // CONSULTA DE ASIENTO CONTABLE POR ID
+        // =====================================================
+
+        /// <summary>
+        /// Obtiene el detalle completo de un asiento contable habilitado.
+        /// </summary>
+        [HttpGet("{asientoContableId:long}")]
+        [Authorize(Roles =
+            "CONTADOR,EJECUTOR_TESORERIA," +
+            RolesErp.Auditor + "," +
+            RolesErp.Gerencia + "," +
+            RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoContableConsultaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> ObtenerPorId(
+            long asientoContableId,
+            CancellationToken cancellationToken)
+        {
+            if (asientoContableId <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje = "El identificador del asiento contable no es válido."
+                });
+            }
+
+            try
+            {
+                var asiento = await _daAsientoContable.ObtenerPorIdAsync(
+                    asientoContableId,
+                    cancellationToken);
+
+                if (asiento is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje = "Asiento contable no encontrado."
+                    });
+                }
+
+                return Ok(asiento);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Error inesperado al consultar el asiento contable {AsientoContableId}.",
+                    asientoContableId);
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new { mensaje = "No fue posible consultar el asiento contable." });
+            }
+        }
+
+        // =====================================================
+        // CONTABILIZACIÓN DE ASIENTO CONTABLE (PROPUESTO -> CONTABILIZADO)
+        // =====================================================
+
+        /// <summary>
+        /// Contabiliza de forma idempotente un AsientoContable en estado Propuesto,
+        /// validando cuadratura, periodo abierto y vínculo financiero vigente.
+        /// </summary>
+        [HttpPost("{asientoContableId:long}/contabilizar")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(ContabilizarAsientoRespuestaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Contabilizar(
+            long asientoContableId,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
+            ContabilizarAsientoDto? solicitud,
+            CancellationToken cancellationToken)
+        {
+            if (asientoContableId <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje = "El identificador del asiento contable no es válido."
+                });
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0)
+            {
+                return Forbid();
+            }
+
+            try
+            {
+                var resultado = await _daAsientoContable.ContabilizarAsync(
+                    asientoContableId,
+                    usuarioId,
+                    solicitud,
+                    cancellationToken);
+
+                return Ok(resultado);
+            }
+            catch (AsientoContableException ex)
+            {
+                var cuerpo = new { mensaje = ex.Message };
+
+                return ex.Tipo switch
+                {
+                    TipoErrorAsientoContable.NoEncontrado =>
+                        NotFound(cuerpo),
+
+                    TipoErrorAsientoContable.Conflicto =>
+                        Conflict(cuerpo),
+
+                    TipoErrorAsientoContable.NoProcesable =>
+                        UnprocessableEntity(cuerpo),
+
+                    _ => BadRequest(cuerpo)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Error inesperado al contabilizar el asiento {AsientoContableId} por Usuario {UsuarioId}.",
+                    asientoContableId,
+                    usuarioId);
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new { mensaje = "No fue posible contabilizar el asiento contable." });
+            }
+        }
+    }
+}

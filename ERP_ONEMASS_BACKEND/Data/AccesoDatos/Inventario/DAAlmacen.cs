@@ -21,28 +21,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
         // ============================ ALMACÉN ============================
 
-        public async Task<List<AlmacenDto>> ListarAsync(bool soloActivos = false)
+        public async Task<List<AlmacenDto>> ListarAsync(bool soloActivos = false, int? sucursalId = null)
         {
             var q = _context.Almacen.AsNoTracking().Where(a => a.Habilitado);
             if (soloActivos) q = q.Where(a => a.Activo);
+            if (sucursalId.HasValue) q = q.Where(a => a.SucursalId == sucursalId.Value);
 
-            return await q.OrderBy(a => a.Nombre)
-                .Select(a => new AlmacenDto(
-                    a.Id, a.Codigo, a.Nombre, a.TipoAlmacen, a.Direccion, a.Ubigeo,
-                    a.TiendaId, a.CapacidadTotalM3, a.Activo,
-                    a.Zonas.Count(z => z.Habilitado),
-                    a.Zonas.SelectMany(z => z.Ubicaciones).Count(u => u.Habilitado)))
-                .ToListAsync();
+            return await ProyectarAlmacenes(q.OrderBy(a => a.Nombre)).ToListAsync();
         }
 
         public async Task<AlmacenDto?> ObtenerAsync(int id)
-            => (await ListarAsync()).FirstOrDefault(a => a.Id == id);
+            => await ProyectarAlmacenes(
+                    _context.Almacen.AsNoTracking().Where(a => a.Id == id && a.Habilitado))
+                .FirstOrDefaultAsync();
+
+        private static IQueryable<AlmacenDto> ProyectarAlmacenes(IQueryable<Almacen> q)
+            => q.Select(a => new AlmacenDto(
+                a.Id, a.Codigo, a.Nombre, a.TipoAlmacen, a.Direccion, a.Ubigeo,
+                a.TiendaId, a.CapacidadTotalM3, a.Activo,
+                a.Zonas.Count(z => z.Habilitado),
+                a.Zonas.SelectMany(z => z.Ubicaciones).Count(u => u.Habilitado),
+                a.SucursalId,
+                a.Sucursal != null ? a.Sucursal.Codigo : null,
+                a.Sucursal != null ? a.Sucursal.Nombre : null,
+                a.Sucursal != null ? a.Sucursal.TipoSucursal : null));
 
         public async Task<AlmacenDto> CrearAsync(AlmacenGuardarDto dto)
         {
             var codigo = Normalizar(dto.Codigo).ToUpperInvariant();
             if (await _context.Almacen.AnyAsync(a => a.Codigo == codigo))
                 throw new InvalidOperationException($"Ya existe un almacén con el código {codigo}.");
+
+            await ValidarSucursalAsync(dto.SucursalId);
 
             var almacen = new Almacen
             {
@@ -52,6 +62,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 Direccion = Normalizar(dto.Direccion),
                 Ubigeo = Normalizar(dto.Ubigeo),
                 TiendaId = dto.TiendaId,
+                SucursalId = dto.SucursalId,
                 CapacidadTotalM3 = dto.CapacidadTotalM3,
                 Activo = dto.Activo
             };
@@ -72,18 +83,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             if (!dto.Activo && almacen.Activo && await TieneStockAsync(almacenId: id))
                 throw new InvalidOperationException("No se puede desactivar un almacén que aún tiene stock.");
 
+            await ValidarSucursalAsync(dto.SucursalId);
+
             almacen.Codigo = codigo;
             almacen.Nombre = Normalizar(dto.Nombre);
             almacen.TipoAlmacen = Normalizar(dto.TipoAlmacen);
             almacen.Direccion = Normalizar(dto.Direccion);
             almacen.Ubigeo = Normalizar(dto.Ubigeo);
             almacen.TiendaId = dto.TiendaId;
+            almacen.SucursalId = dto.SucursalId;
             almacen.CapacidadTotalM3 = dto.CapacidadTotalM3;
             almacen.Activo = dto.Activo;
             almacen.FechaModificacion = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);
+        }
+
+        private async Task ValidarSucursalAsync(int? sucursalId)
+        {
+            if (!sucursalId.HasValue) return;
+            if (sucursalId.Value <= 0)
+                throw new ArgumentException("El identificador de la sucursal no es válido.", nameof(sucursalId));
+
+            var sucursal = await _context.Sucursal.AsNoTracking()
+                .Where(s => s.Id == sucursalId.Value && s.Habilitado)
+                .Select(s => new { s.Activo })
+                .FirstOrDefaultAsync();
+
+            if (sucursal is null)
+                throw new KeyNotFoundException($"No existe la sucursal {sucursalId.Value}.");
+            if (!sucursal.Activo)
+                throw new InvalidOperationException($"La sucursal {sucursalId.Value} está inactiva.");
         }
 
         /// <summary>Baja lógica: se bloquea si todavía hay stock en el almacén.</summary>
