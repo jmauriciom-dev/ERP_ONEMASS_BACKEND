@@ -1,4 +1,4 @@
-﻿using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
@@ -43,6 +43,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
+        public DbSet<Sucursal> Sucursal { get; set; } = null!;
         public DbSet<EntidadBancaria> EntidadBancaria { get; set; } = null!;
         public DbSet<CuentaBancaria> CuentaBancaria { get; set; } = null!;
         public DbSet<TipoComprobante> TipoComprobante { get; set; } = null!;
@@ -50,6 +51,15 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<MotivoBloqueo> MotivoBloqueo { get; set; } = null!;
         public DbSet<MotivoRechazoPago> MotivoRechazoPago { get; set; } = null!;
         public DbSet<CuentaContable> CuentaContable { get; set; } = null!;
+
+        // =====================================================
+        // CONTABILIDAD
+        // =====================================================
+
+        public DbSet<AsientoContable> AsientoContable { get; set; } = null!;
+        public DbSet<AsientoContableDetalle> AsientoContableDetalle { get; set; } = null!;
+        public DbSet<ParametrizacionContable> ParametrizacionContable { get; set; } = null!;
+        public DbSet<PeriodoContable> PeriodoContable { get; set; } = null!;
 
         // =====================================================
         // COMPRAS
@@ -156,6 +166,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CamaraFrio> CamaraFrio { get; set; } = null!;
         public DbSet<SolicitudTransporte> SolicitudTransporte { get; set; } = null!;
         public DbSet<ProgramacionTransporte> ProgramacionTransporte { get; set; } = null!;
+        public DbSet<EvidenciaEntregaTransporte> EvidenciaEntregaTransporte { get; set; } = null!;
+        public DbSet<FleteTransporte> FleteTransporte { get; set; } = null!;
         public DbSet<IncidenciaTransporte> IncidenciaTransporte { get; set; } = null!;
         public DbSet<RegistroTemperatura> RegistroTemperatura { get; set; } = null!;
         public DbSet<AlertaTemperatura> AlertaTemperatura { get; set; } = null!;
@@ -191,6 +203,11 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<Producto>()
+                .Property(p => p.TipoCatalogo)
+                .HasMaxLength(10)
+                .HasDefaultValue(TipoSolicitudPedido.Material);
+
             modelBuilder.Entity<Rol>(e =>
             {
                 e.HasKey(x => x.RolId);
@@ -220,6 +237,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarRecepciones(modelBuilder);
             ConfigurarCuentasPorPagar(modelBuilder);
             ConfigurarPagos(modelBuilder);
+            ConfigurarContabilidad(modelBuilder);
             ConfigurarInventario(modelBuilder);
             ConfigurarCostos(modelBuilder);
             ConfigurarActivosFijos(modelBuilder);
@@ -239,6 +257,8 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarTipoCambio(modelBuilder);
             ConfigurarProveedor(modelBuilder);
             ConfigurarCentroCosto(modelBuilder);
+            ConfigurarSucursal(modelBuilder);
+            ConfigurarAlmacen(modelBuilder);
             ConfigurarEntidadBancaria(modelBuilder);
             ConfigurarCuentaBancaria(modelBuilder);
             ConfigurarTipoComprobante(modelBuilder);
@@ -350,6 +370,79 @@ namespace ERP_ONEMASS_BACKEND.Data
             });
         }
 
+        private static void ConfigurarSucursal(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sucursal>(entity =>
+            {
+                entity.ToTable("Sucursal");
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.Codigo)
+                    .HasMaxLength(20)
+                    .IsRequired();
+
+                entity.HasIndex(x => x.Codigo)
+                    .IsUnique()
+                    .HasDatabaseName("IX_Sucursal_Codigo");
+
+                entity.Property(x => x.Nombre)
+                    .HasMaxLength(120)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoSucursal)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.CodigoEstablecimientoSunat)
+                    .HasMaxLength(10);
+
+                entity.Property(x => x.Direccion)
+                    .HasMaxLength(200)
+                    .IsRequired();
+
+                entity.Property(x => x.Ubigeo)
+                    .HasMaxLength(10)
+                    .IsRequired();
+
+                entity.Property(x => x.Telefono)
+                    .HasMaxLength(30);
+
+                entity.Property(x => x.Activo)
+                    .HasDefaultValue(true);
+
+                entity.Property(x => x.FechaCreacion)
+                    .IsRequired();
+
+                entity.Property(x => x.Habilitado)
+                    .IsRequired();
+
+                entity.Property(x => x.RowVersion)
+                    .IsRowVersion()
+                    .IsRequired();
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Almacenes)
+                    .WithOne(x => x.Sucursal)
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarAlmacen(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Almacen>(entity =>
+            {
+                entity.HasIndex(x => new { x.SucursalId, x.TipoAlmacen })
+                    .HasDatabaseName("IX_Almacen_SucursalId_TipoAlmacen");
+            });
+        }
+
         private static void ConfigurarEntidadBancaria(
             ModelBuilder modelBuilder)
         {
@@ -382,6 +475,13 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.HasOne(x => x.Moneda)
                     .WithMany()
                     .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(x => x.CuentaContableId);
+
+                entity.HasOne(x => x.CuentaContable)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaContableId)
                     .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasIndex(x => new
@@ -830,10 +930,12 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .IsRequired();
                 entity.Property(x => x.ImporteConfirmado).HasPrecision(18, 2);
                 entity.Property(x => x.ReferenciaBancaria).HasMaxLength(100).IsRequired();
-                entity.Ignore(x => x.AsientoContable);
 
                 entity.HasIndex(x => x.OrdenPagoId);
                 entity.HasIndex(x => x.ProveedorId);
+                entity.HasIndex(x => x.AsientoContableId)
+                    .IsUnique()
+                    .HasFilter("[AsientoContableId] IS NOT NULL");
 
                 entity.HasOne(x => x.OrdenPago)
                     .WithMany()
@@ -846,6 +948,10 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.HasOne(x => x.Moneda)
                     .WithMany()
                     .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.AsientoContable)
+                    .WithMany()
+                    .HasForeignKey(x => x.AsientoContableId)
                     .OnDelete(DeleteBehavior.Restrict);
                 entity.ToTable(table => table.HasCheckConstraint(
                     "CK_PagoProveedor_ImporteConfirmado",
@@ -906,6 +1012,168 @@ namespace ERP_ONEMASS_BACKEND.Data
                     "CK_RespuestaBancaria_Importe",
                     "[ImporteConfirmado] >= 0"
                 ));
+            });
+        }
+
+        // =====================================================
+        // CONTABILIDAD
+        // =====================================================
+
+        private static void ConfigurarContabilidad(ModelBuilder modelBuilder)
+        {
+            // NOTA: No se agrega TipoCambio a AsientoContable en esta fase porque
+            // el caso actual opera en PEN con TC 1.000000; pagos futuros en USD
+            // requerirán decisión posterior sobre tipo de cambio / moneda base.
+            modelBuilder.Entity<AsientoContable>(entity =>
+            {
+                entity.HasKey(x => x.AsientoContableId);
+                entity.Property(x => x.NumeroAsiento).HasMaxLength(30).IsRequired();
+                entity.Property(x => x.TipoOperacionCodigo).HasMaxLength(40).IsRequired();
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsUnicode(false)
+                    .IsFixedLength()
+                    .IsRequired();
+                entity.Property(x => x.Glosa).HasMaxLength(500).IsRequired();
+                entity.Property(x => x.TotalDebe).HasPrecision(18, 2);
+                entity.Property(x => x.TotalHaber).HasPrecision(18, 2);
+                entity.Property(x => x.Estado).HasConversion<short>();
+
+                entity.HasIndex(x => x.NumeroAsiento).IsUnique();
+                entity.HasIndex(x => new { x.FechaContable, x.Estado });
+
+                entity.HasOne(x => x.Moneda)
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_AsientoContable_Cuadratura",
+                        "[TotalDebe] = [TotalHaber]"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_AsientoContable_TotalDebe",
+                        "[TotalDebe] > 0"
+                    );
+                });
+            });
+
+            modelBuilder.Entity<AsientoContableDetalle>(entity =>
+            {
+                entity.HasKey(x => x.AsientoContableDetalleId);
+                entity.Property(x => x.Debe).HasPrecision(18, 2);
+                entity.Property(x => x.Haber).HasPrecision(18, 2);
+                entity.Property(x => x.Referencia).HasMaxLength(200);
+
+                entity.HasIndex(x => x.AsientoContableId);
+
+                entity.HasOne(x => x.AsientoContable)
+                    .WithMany(x => x.Detalles)
+                    .HasForeignKey(x => x.AsientoContableId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CuentaContable)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaContableId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_AsientoContableDetalle_Debe",
+                        "[Debe] >= 0"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_AsientoContableDetalle_Haber",
+                        "[Haber] >= 0"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_AsientoContableDetalle_DebeHaberExclusivo",
+                        "([Debe] > 0 AND [Haber] = 0) OR ([Haber] > 0 AND [Debe] = 0)"
+                    );
+                });
+            });
+
+            modelBuilder.Entity<ParametrizacionContable>(entity =>
+            {
+                entity.HasKey(x => x.ParametrizacionContableId);
+                entity.Property(x => x.TipoOperacionCodigo).HasMaxLength(40).IsRequired();
+                entity.Property(x => x.TipoMovimientoCodigo).HasMaxLength(40);
+                entity.Property(x => x.MonedaCodigo)
+                    .HasMaxLength(3)
+                    .IsUnicode(false)
+                    .IsFixedLength();
+
+                entity.HasIndex(x => new
+                {
+                    x.TipoOperacionCodigo,
+                    x.MonedaCodigo,
+                    x.Habilitado,
+                    x.FechaInicio,
+                    x.FechaFin
+                });
+
+                entity.HasOne(x => x.CuentaDebe)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaDebeId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.CuentaHaber)
+                    .WithMany()
+                    .HasForeignKey(x => x.CuentaHaberId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<CentroCosto>()
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne<Moneda>()
+                    .WithMany()
+                    .HasForeignKey(x => x.MonedaCodigo)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_ParametrizacionContable_Vigencia",
+                    "[FechaFin] IS NULL OR [FechaFin] >= [FechaInicio]"
+                ));
+            });
+
+            modelBuilder.Entity<PeriodoContable>(entity =>
+            {
+                entity.HasKey(x => x.PeriodoContableId);
+                entity.Property(x => x.Estado).HasConversion<short>();
+
+                entity.HasIndex(x => new { x.Anio, x.Mes }).IsUnique();
+
+                entity.HasOne(x => x.CerradoPorUsuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.CerradoPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.ReabiertoPorUsuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.ReabiertoPorUsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.ToTable(table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_PeriodoContable_Anio",
+                        "[Anio] >= 2000 AND [Anio] <= 2100"
+                    );
+                    table.HasCheckConstraint(
+                        "CK_PeriodoContable_Mes",
+                        "[Mes] >= 1 AND [Mes] <= 12"
+                    );
+                });
             });
         }
 

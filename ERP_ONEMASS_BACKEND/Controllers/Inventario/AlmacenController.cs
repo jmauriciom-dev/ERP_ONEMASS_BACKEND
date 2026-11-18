@@ -23,8 +23,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
         }
 
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] bool soloActivos = false)
-            => Ok(await _daAlmacen.ListarAsync(soloActivos));
+        public async Task<IActionResult> Listar([FromQuery] bool soloActivos = false, [FromQuery] int? sucursalId = null)
+            => Ok(await _daAlmacen.ListarAsync(soloActivos, sucursalId));
 
         [HttpGet("{id:int}")]
         public async Task<IActionResult> Obtener(int id)
@@ -41,6 +41,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 var creado = await _daAlmacen.CrearAsync(dto);
                 return CreatedAtAction(nameof(Obtener), new { id = creado.Id }, creado);
             }
+            catch (ArgumentException ex) { return BadRequest(new { mensaje = ex.Message }); }
+            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
             catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
         }
 
@@ -52,6 +54,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 var editado = await _daAlmacen.EditarAsync(id, dto);
                 return editado is null ? NotFound(new { mensaje = $"No existe el almacén {id}." }) : Ok(editado);
             }
+            catch (ArgumentException ex) { return BadRequest(new { mensaje = ex.Message }); }
+            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
             catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
         }
 

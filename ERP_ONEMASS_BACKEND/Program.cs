@@ -2,6 +2,7 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
@@ -75,6 +76,7 @@ builder.Services.AddScoped<DATipoCambio>();
 builder.Services.AddScoped<DATipoComprobante>();
 builder.Services.AddScoped<DACondicionPago>();
 builder.Services.AddScoped<DACentroCosto>();
+builder.Services.AddScoped<DASucursal>();
 builder.Services.AddScoped<DAEntidadBancaria>();
 builder.Services.AddScoped<DACuentaBancaria>();
 builder.Services.AddScoped<DACuentaContable>();
@@ -83,6 +85,8 @@ builder.Services.AddScoped<DACuentaPorPagar>();
 builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenPago>();
 builder.Services.AddScoped<DAEjecucionOrdenPago>();
+builder.Services.AddScoped<DAAplicacionPago>();
+builder.Services.AddScoped<DAAsientoContable>();
 builder.Services.AddScoped<DASolicitudPedido>();
 builder.Services.AddScoped<DASolicitudCotizacion>();
 builder.Services.AddScoped<DAOrdenCompra>();
@@ -98,6 +102,8 @@ builder.Services.AddScoped<DACatalogosCompartidos>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
 builder.Services.AddScoped<DAPedidoReposicion>();
 builder.Services.AddScoped<DADespacho>();
+builder.Services.AddScoped<DADatasetLogistico>();
+builder.Services.AddScoped<DADatosConsolidados>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";
@@ -109,7 +115,7 @@ builder.Services.AddCors(options =>
             .SetIsOriginAllowed(origin =>
             {
                 if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-                return uri.Host == "localhost"
+                return uri.Host == "localhost" && uri.Port == 7119
                     || uri.Host == "erp-onemass-frontend.pages.dev"
                     || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev"); // previews de Cloudflare Pages
             })

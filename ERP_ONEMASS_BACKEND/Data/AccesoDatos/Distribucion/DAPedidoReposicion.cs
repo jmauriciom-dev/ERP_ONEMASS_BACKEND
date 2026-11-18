@@ -109,11 +109,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
             }
 
             var productosOk = await _context.Producto.AsNoTracking()
-                .CountAsync(p => productoIds.Contains(p.Id) && p.Activo);
+                .CountAsync(p => productoIds.Contains(p.Id) && p.Activo && p.Habilitado
+                    && p.TipoCatalogo == TipoSolicitudPedido.Material);
 
             if (productosOk != productoIds.Count)
             {
-                throw new InvalidOperationException("Uno o más productos no existen o están inactivos.");
+                throw new InvalidOperationException(
+                    "Uno o más productos no existen, están inactivos o no son materiales distribuibles.");
             }
 
             var fecha = dto.FechaPedido == default ? DistribucionUtil.HoyPeru() : dto.FechaPedido;
