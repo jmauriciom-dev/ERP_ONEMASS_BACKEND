@@ -122,6 +122,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             var tipoCatalogo = (dto.TipoCatalogo ?? existente.TipoCatalogo).Trim().ToUpperInvariant();
             await ValidarAsync(dto, id, tipoCatalogo);
 
+            if (existente.Activo && !dto.Activo && await _context.StockUbicacion.AsNoTracking()
+                .AnyAsync(s => s.ProductoId == id && s.CantidadFisica > 0))
+                throw new InvalidOperationException("No se puede dar de baja un producto que todavía tiene stock en almacén.");
+
             existente.SKU = dto.SKU.Trim().ToUpper();
             existente.CodigoBarras = dto.CodigoBarras?.Trim() ?? string.Empty;
             existente.Nombre = dto.Nombre.Trim();

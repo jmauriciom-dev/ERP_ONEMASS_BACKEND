@@ -37,6 +37,22 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
                 .ToListAsync();
         }
 
+        public Task<List<CategoriaProductoResumenDto>> ListarCategoriasProductoAsync() =>
+            _context.CategoriaProducto.AsNoTracking()
+                .Where(c => c.Activo && c.Habilitado)
+                .OrderBy(c => c.Nombre)
+                .Select(c => new CategoriaProductoResumenDto(
+                    c.Id, c.Codigo, c.Nombre, c.CondicionAlmacenamientoDefault, c.EsPerecedero))
+                .ToListAsync();
+
+        public Task<List<UnidadMedidaResumenDto>> ListarUnidadesMedidaAsync() =>
+            _context.UnidadMedida.AsNoTracking()
+                .Where(u => u.Activo && u.Habilitado)
+                .OrderBy(u => u.Nombre)
+                .Select(u => new UnidadMedidaResumenDto(
+                    u.Id, u.CodigoSunat, u.Abreviatura, u.Nombre, u.PermiteDecimales))
+                .ToListAsync();
+
         public Task<List<AlmacenCatalogoDto>> ListarAlmacenesAsync()
         {
             return _context.Almacen
