@@ -5,6 +5,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Maestros
         int Id,
         string Sku,
         string Nombre,
+        string TipoCatalogo,
         string? Unidad,
         decimal PesoKg
     );

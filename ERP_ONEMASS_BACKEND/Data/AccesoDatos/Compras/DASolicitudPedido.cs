@@ -234,7 +234,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Auxiliares ----------
 
-        // Valida la cabecera y devuelve el tipo normalizado (MATERIAL o SERVICIO).
+        // Valida la cabecera y devuelve el tipo normalizado.
         private async Task<string> ValidarCabeceraAsync(SolicitudPedidoGuardarDto dto)
         {
             var tipo = dto.Tipo.Trim().ToUpperInvariant();
@@ -279,7 +279,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 if (dto.Detalles.Any(d => d.ProductoId is null))
                 {
                     throw new InvalidOperationException(
-                        "En una solicitud de materiales cada línea debe tener un producto.");
+                        "En una solicitud de materiales o activos cada línea debe tener un producto.");
                 }
 
                 var ids = dto.Detalles.Select(d => d.ProductoId!.Value).ToList();
@@ -292,12 +292,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 var productos = await _context.Producto
                     .AsNoTracking()
                     .Include(p => p.UnidadMedida)
-                    .Where(p => ids.Contains(p.Id) && p.Activo)
+                    .Where(p => ids.Contains(p.Id) && p.Activo && p.Habilitado && p.TipoCatalogo == tipo)
                     .ToListAsync();
 
                 if (productos.Count != ids.Count)
                 {
-                    throw new InvalidOperationException("Uno o más productos no existen o están inactivos.");
+                    throw new InvalidOperationException(
+                        $"Uno o más artículos no existen, están inactivos o no pertenecen al catálogo {tipo}.");
                 }
 
                 foreach (var d in dto.Detalles)
