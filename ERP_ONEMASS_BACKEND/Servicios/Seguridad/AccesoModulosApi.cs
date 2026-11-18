@@ -38,6 +38,7 @@ public static class AccesoModulosApi
         new("/api/cuentas-por-pagar", Finanzas, ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "CONTADOR"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
         new("/api/ordenes-pago", Finanzas, ["AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
+        new("/api/pagos-proveedor", Finanzas, ["EJECUTOR_TESORERIA"]),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
