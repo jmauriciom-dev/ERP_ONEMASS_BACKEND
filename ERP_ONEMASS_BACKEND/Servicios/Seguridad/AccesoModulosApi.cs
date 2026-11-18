@@ -17,15 +17,15 @@ public static class AccesoModulosApi
     [
         new("/api/solicitudes-pedido", Compras, Compras),
         new("/api/solicitudes-cotizacion", Compras, Compras),
-        new("/api/ordenes-compra", Compras, Compras),
+        new("/api/ordenes-compra", [.. Compras, "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], Compras),
         new("/api/catalogo-servicios", Compras, ["GESTOR_MAESTROS"]),
         new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION"], ["GESTOR_MAESTROS"]),
         new("/api/catalogos", MaestrosLectura, []),
         new("/api/productos", MaestrosLectura, ["GESTOR_MAESTROS"]),
         new("/api/almacenes", [.. MaestrosLectura, .. Supervision], ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
-        new("/api/inventario", [.. Inventario, .. Supervision], ["CONTROL_INVENTARIO"]),
-        new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL"]),
-        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
+        new("/api/inventario", [.. Inventario, .. Supervision, "JEFATURA_AREA", "CONTADOR"], ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION", "JEFATURA_AREA"]),
+        new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTROL_INVENTARIO", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL", "CONTADOR"]),
+        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
         new("/api/pedidos-reposicion", Distribucion, Distribucion),
         new("/api/transporte", Distribucion, ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
         new("/api/cadena-frio", [.. Distribucion, "CONTROL_INVENTARIO"], ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
@@ -35,11 +35,14 @@ public static class AccesoModulosApi
         new("/api/cuentas-por-pagar", Finanzas, ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "CONTADOR"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
         new("/api/ordenes-pago", Finanzas, ["AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
+        new("/api/pagos-proveedor", [.. Finanzas, RolesErp.Auditor, RolesErp.Gerencia], ["EJECUTOR_TESORERIA"]),
+        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", RolesErp.Auditor, RolesErp.Gerencia], []),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia], ["GESTOR_MAESTROS"]),
         new("/api/entidades-bancarias", Finanzas, ["GESTOR_MAESTROS", "EJECUTOR_TESORERIA"]),
         new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA"]),
         new("/api/cuentas-contables", Finanzas, ["CONTADOR"]),
@@ -50,6 +53,18 @@ public static class AccesoModulosApi
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
     {
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
+        if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
+            metodo is not ("GET" or "HEAD") &&
+            (ruta.Value?.EndsWith("/generar-asiento-contable", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            return usuario.IsInRole("CONTADOR");
+        }
+        if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase) &&
+            metodo is not ("GET" or "HEAD") &&
+            (ruta.Value?.EndsWith("/contabilizar", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            return usuario.IsInRole("CONTADOR");
+        }
         var regla = Reglas.FirstOrDefault(r => ruta.StartsWithSegments(r.Ruta, StringComparison.OrdinalIgnoreCase));
         if (regla is null) return false;
         var roles = metodo is "GET" or "HEAD" ? regla.Lectura : regla.Escritura;

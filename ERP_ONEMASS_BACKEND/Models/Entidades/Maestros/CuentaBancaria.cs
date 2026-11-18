@@ -1,4 +1,5 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
@@ -31,8 +32,12 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
 
         public bool PermitePagos { get; set; } = true;
 
+        public int? CuentaContableId { get; set; }
+
         public EntidadBancaria EntidadBancaria { get; set; } = null!;
 
         public Moneda Moneda { get; set; } = null!;
+
+        public CuentaContable? CuentaContable { get; set; }
     }
 }

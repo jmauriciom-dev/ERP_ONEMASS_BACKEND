@@ -1,5 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Transporte;
 
 [ApiController]
 [Route("api/transporte")]
-public sealed class OperacionesTransporteController(ApplicationDbContext db) : ControllerBase
+public sealed class OperacionesTransporteController(ApplicationDbContext db, DADespacho despacho) : ControllerBase
 {
     [HttpGet("solicitudes")]
     public async Task<IActionResult> Solicitudes(CancellationToken ct) =>
@@ -37,6 +38,26 @@ public sealed class OperacionesTransporteController(ApplicationDbContext db) : C
                 .Where(r => r.Habilitado && r.PedidoReposicion.ProgramacionTransporteId == x.IdProgramacionTransporte)
                 .OrderByDescending(r => r.Id).Select(r => (DateTime?)r.FechaRecepcion).FirstOrDefault()
         }).ToListAsync(ct));
+    }
+
+    [HttpGet("programaciones/{id:int}/documentos")]
+    public async Task<IActionResult> Documentos(int id, CancellationToken ct)
+    {
+        if (!await db.ProgramacionTransporte.AnyAsync(x => x.Habilitado && x.IdProgramacionTransporte == id, ct))
+            return NotFound(new { mensaje = "El viaje no existe." });
+
+        var pedido = await db.PedidoReposicion.AsNoTracking()
+            .Where(x => x.Habilitado && x.ProgramacionTransporteId == id)
+            .OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, x.Numero })
+            .FirstOrDefaultAsync(ct);
+
+        if (pedido is null)
+            return Ok(new { numeroPedido = (string?)null, guia = (object?)null, recepcion = (object?)null });
+
+        var guia = await despacho.ObtenerGuiaAsync(pedido.Id);
+        var recepcion = await despacho.ObtenerRecepcionAsync(pedido.Id);
+        return Ok(new { numeroPedido = pedido.Numero, guia, recepcion });
     }
 
     [HttpGet("programaciones/{id:int}/incidencias")]

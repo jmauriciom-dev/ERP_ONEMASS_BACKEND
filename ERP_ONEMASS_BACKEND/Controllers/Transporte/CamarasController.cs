@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +13,7 @@ public sealed class CamarasController(ApplicationDbContext db) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Listar(CancellationToken ct) =>
-        Ok(await db.CamaraFrio.AsNoTracking().OrderBy(x => x.IdCamaraFrio).ToListAsync(ct));
+        Ok(await db.CamaraFrio.AsNoTracking().Where(x => x.Habilitado).OrderBy(x => x.IdCamaraFrio).ToListAsync(ct));
 
     [HttpPost]
     public Task<IActionResult> Crear(DatosCamara datos, CancellationToken ct) =>
@@ -23,11 +23,23 @@ public sealed class CamarasController(ApplicationDbContext db) : ControllerBase
     public Task<IActionResult> Editar(int id, DatosCamara datos, CancellationToken ct) =>
         Guardar(id, datos, ct);
 
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
+    {
+        var ahora = DateTime.UtcNow;
+        await db.CamaraFrio.Where(x => x.IdCamaraFrio == id && x.Habilitado)
+            .ExecuteUpdateAsync(cambio => cambio
+                .SetProperty(x => x.Habilitado, false)
+                .SetProperty(x => x.FechaModificacion, ahora), ct);
+
+        return NoContent();
+    }
+
     private async Task<IActionResult> Guardar(int? id, DatosCamara datos, CancellationToken ct)
     {
         var registro = id is null
             ? new CamaraFrio()
-            : await db.CamaraFrio.SingleOrDefaultAsync(x => x.IdCamaraFrio == id, ct);
+            : await db.CamaraFrio.SingleOrDefaultAsync(x => x.IdCamaraFrio == id && x.Habilitado, ct);
 
         if (registro is null)
             return NotFound();
