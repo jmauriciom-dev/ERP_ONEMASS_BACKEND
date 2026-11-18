@@ -43,6 +43,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
+        public DbSet<Sucursal> Sucursal { get; set; } = null!;
         public DbSet<EntidadBancaria> EntidadBancaria { get; set; } = null!;
         public DbSet<CuentaBancaria> CuentaBancaria { get; set; } = null!;
         public DbSet<TipoComprobante> TipoComprobante { get; set; } = null!;
@@ -202,6 +203,11 @@ namespace ERP_ONEMASS_BACKEND.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<Producto>()
+                .Property(p => p.TipoCatalogo)
+                .HasMaxLength(10)
+                .HasDefaultValue(TipoSolicitudPedido.Material);
+
             modelBuilder.Entity<Rol>(e =>
             {
                 e.HasKey(x => x.RolId);
@@ -251,6 +257,8 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarTipoCambio(modelBuilder);
             ConfigurarProveedor(modelBuilder);
             ConfigurarCentroCosto(modelBuilder);
+            ConfigurarSucursal(modelBuilder);
+            ConfigurarAlmacen(modelBuilder);
             ConfigurarEntidadBancaria(modelBuilder);
             ConfigurarCuentaBancaria(modelBuilder);
             ConfigurarTipoComprobante(modelBuilder);
@@ -359,6 +367,79 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .WithMany(x => x.CentrosHijos)
                     .HasForeignKey(x => x.CentroCostoPadreId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarSucursal(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sucursal>(entity =>
+            {
+                entity.ToTable("Sucursal");
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.Codigo)
+                    .HasMaxLength(20)
+                    .IsRequired();
+
+                entity.HasIndex(x => x.Codigo)
+                    .IsUnique()
+                    .HasDatabaseName("IX_Sucursal_Codigo");
+
+                entity.Property(x => x.Nombre)
+                    .HasMaxLength(120)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoSucursal)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.CodigoEstablecimientoSunat)
+                    .HasMaxLength(10);
+
+                entity.Property(x => x.Direccion)
+                    .HasMaxLength(200)
+                    .IsRequired();
+
+                entity.Property(x => x.Ubigeo)
+                    .HasMaxLength(10)
+                    .IsRequired();
+
+                entity.Property(x => x.Telefono)
+                    .HasMaxLength(30);
+
+                entity.Property(x => x.Activo)
+                    .HasDefaultValue(true);
+
+                entity.Property(x => x.FechaCreacion)
+                    .IsRequired();
+
+                entity.Property(x => x.Habilitado)
+                    .IsRequired();
+
+                entity.Property(x => x.RowVersion)
+                    .IsRowVersion()
+                    .IsRequired();
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Almacenes)
+                    .WithOne(x => x.Sucursal)
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarAlmacen(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Almacen>(entity =>
+            {
+                entity.HasIndex(x => new { x.SucursalId, x.TipoAlmacen })
+                    .HasDatabaseName("IX_Almacen_SucursalId_TipoAlmacen");
             });
         }
 

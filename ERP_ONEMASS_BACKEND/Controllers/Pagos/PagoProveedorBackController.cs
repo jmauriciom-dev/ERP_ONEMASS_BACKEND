@@ -206,5 +206,69 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                     new { mensaje = "No fue posible generar el asiento contable para el pago." });
             }
         }
+
+        // =====================================================
+        // CONSULTA DE ASIENTO CONTABLE POR PAGO
+        // =====================================================
+
+        /// <summary>
+        /// Obtiene el detalle completo del asiento contable asociado a un PagoProveedor.
+        /// </summary>
+        [HttpGet("{pagoProveedorId:long}/asiento-contable")]
+        [Authorize(Roles =
+            "CONTADOR,EJECUTOR_TESORERIA," +
+            RolesErp.Auditor + "," +
+            RolesErp.Gerencia + "," +
+            RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoContableConsultaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> ObtenerAsientoContable(
+            long pagoProveedorId,
+            CancellationToken cancellationToken)
+        {
+            if (pagoProveedorId <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensaje = "El identificador del pago a proveedor no es válido."
+                });
+            }
+
+            try
+            {
+                var asiento = await _daAsientoContable.ObtenerPorPagoProveedorIdAsync(
+                    pagoProveedorId,
+                    cancellationToken);
+
+                return Ok(asiento);
+            }
+            catch (AsientoContableException ex)
+            {
+                var cuerpo = new { mensaje = ex.Message };
+
+                return ex.Tipo switch
+                {
+                    TipoErrorAsientoContable.NoEncontrado =>
+                        NotFound(cuerpo),
+
+                    _ => BadRequest(cuerpo)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Error inesperado al consultar el asiento contable de PagoProveedor {PagoProveedorId}.",
+                    pagoProveedorId);
+
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new { mensaje = "No fue posible consultar el asiento contable del pago." });
+            }
+        }
     }
 }

@@ -21,6 +21,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Maestros
         string SKU,
         string CodigoBarras,
         string Nombre,
+        string TipoCatalogo,
         string Descripcion,
         int CategoriaProductoId,
         CategoriaProductoResumenDto? CategoriaProducto,
@@ -40,6 +41,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Maestros
         [Required, MaxLength(50)] public string SKU { get; set; } = string.Empty;
         [MaxLength(100)] public string? CodigoBarras { get; set; }
         [Required, MaxLength(200)] public string Nombre { get; set; } = string.Empty;
+        [RegularExpression("^(MATERIAL|ACTIVO)$")]
+        public string? TipoCatalogo { get; set; }
         public string? Descripcion { get; set; }
         [Range(1, int.MaxValue)] public int CategoriaProductoId { get; set; }
         [Range(1, int.MaxValue)] public int UnidadMedidaId { get; set; }
