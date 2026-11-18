@@ -21,7 +21,7 @@ public static class AccesoModulosApi
         new("/api/solicitudes-pedido", Compras, Compras),
         new("/api/solicitudes-cotizacion", Compras, Compras),
         new("/api/ordenes-compra", [.. Compras, "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], Compras),
-        new("/api/catalogo-servicios", Compras, ["GESTOR_MAESTROS"]),
+        new("/api/catalogo-servicios", [.. Compras, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION"], ["GESTOR_MAESTROS"]),
         new("/api/catalogos", MaestrosLectura, []),
         new("/api/productos", MaestrosLectura, ["GESTOR_MAESTROS"]),
