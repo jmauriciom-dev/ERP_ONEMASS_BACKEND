@@ -1,5 +1,6 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
 using System.ComponentModel.DataAnnotations;
+using ERP_ONEMASS_BACKEND.Models.Enums;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
@@ -19,6 +20,10 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
         [Required]
         [MaxLength(200)]
         public string Nombre { get; set; } = string.Empty;
+
+        [Required]
+        [MaxLength(10)]
+        public string TipoCatalogo { get; set; } = TipoSolicitudPedido.Material;
 
         public string Descripcion { get; set; } = string.Empty;
 

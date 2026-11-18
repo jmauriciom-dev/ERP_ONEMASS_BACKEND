@@ -38,12 +38,14 @@ public static class AccesoModulosApi
         new("/api/cuentas-por-pagar", Finanzas, ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "CONTADOR"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
         new("/api/ordenes-pago", Finanzas, ["AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
-        new("/api/pagos-proveedor", Finanzas, ["EJECUTOR_TESORERIA"]),
+        new("/api/pagos-proveedor", [.. Finanzas, RolesErp.Auditor, RolesErp.Gerencia], ["EJECUTOR_TESORERIA"]),
+        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", RolesErp.Auditor, RolesErp.Gerencia], []),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia], ["GESTOR_MAESTROS"]),
         new("/api/entidades-bancarias", Finanzas, ["GESTOR_MAESTROS", "EJECUTOR_TESORERIA"]),
         new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA"]),
         new("/api/cuentas-contables", Finanzas, ["CONTADOR"]),
@@ -59,6 +61,12 @@ public static class AccesoModulosApi
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
             metodo is not ("GET" or "HEAD") &&
             (ruta.Value?.EndsWith("/generar-asiento-contable", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            return usuario.IsInRole("CONTADOR");
+        }
+        if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase) &&
+            metodo is not ("GET" or "HEAD") &&
+            (ruta.Value?.EndsWith("/contabilizar", StringComparison.OrdinalIgnoreCase) ?? false))
         {
             return usuario.IsInRole("CONTADOR");
         }

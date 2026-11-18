@@ -80,7 +80,7 @@ Estos son **tipos de bienes comprables**. El registro de cada activo físico se 
 1. Registrar categorías y unidades existentes o faltantes; verificar si los productos ya están en la base con otro SKU antes de insertar. El SQL cambia `MASS-001` a `PROD-031`, `MASS-002` a `PROD-032`, `MASS-003` a `PROD-033` y `MASS-004` a `PROD-034`, conservando sus `Id`. También normaliza la condición técnica de `CAT-001` a `CAT-004` a `SECO` o `FRIO` tras comprobar que no haya stock incompatible.
 2. Registrar los 31 materiales y 8 bienes comprables en `Producto` (4 materiales ya existen y 27 son nuevos). Pueden existir sin stock: `StockUbicacion` y movimientos representan las existencias físicas.
 3. Registrar los 8 servicios en `CatalogoServicio`. No generan stock.
-4. **Pendiente de modelo/código:** `Producto` no distingue hoy `MATERIAL` de `ACTIVO`. La pantalla Solicitud de Pedido muestra el mismo catálogo para ambos. Agregar una clasificación de compra mantenida por Datos Maestros y filtrar en la API y el frontend. Mientras no exista, el script de datos puede registrar los activos, pero la pantalla seguirá mezclándolos hasta completar la clasificación en el modelo y su filtro.
+4. La migración `ClasificarCatalogoMaterialActivo_Dylan` agrega `Producto.TipoCatalogo`: asigna `MATERIAL` por defecto y marca como `ACTIVO` los SKU `ACT-` existentes. La API, Solicitud de Pedido y Distribución filtran por ese campo. Aplicar la migración antes de publicar el backend y el frontend actualizados.
 5. El maestro `Producto.PrecioVentaBase` es precio de venta referencial; no es una oferta de proveedor. El precio de compra y plazo se registran en cada cotización. Un eventual catálogo proveedor–producto puede guardar referencias históricas, sin sustituir la oferta de la compra concreta.
 6. La administración de `Producto` corresponde al módulo compartido **Datos maestros → Productos**. Actualmente hay API de alta/edición, pero la ruta de frontend `Ventas → Maestros → Productos` es una pantalla base. El alta de servicios aparece en Solicitud de Pedido; conviene trasladarla a Datos maestros y reservarla al rol Gestor de datos maestros.
 
@@ -88,7 +88,7 @@ Estos son **tipos de bienes comprables**. El registro de cada activo físico se 
 
 ## Revisión de los CSV exportados (17/11/2026)
 
-Los archivos de `csv/` no tienen fila de encabezados y usan punto y coma. Se interpretaron con el orden de columnas de las consultas de exportación. No se ha insertado ni modificado ningún registro de Azure.
+Los archivos de `csv/` no tienen fila de encabezados y usan punto y coma. Se interpretaron con el orden de columnas de las consultas de exportación. Esta tabla describe la situación previa a la carga; el 18/11/2026 se confirmó en Azure la presencia de 32 `PROD-`, 8 `ACT-` y ningún `MASS-`.
 
 | Tabla | Filas | Resultado para la carga |
 | --- | ---: | --- |
@@ -98,13 +98,13 @@ Los archivos de `csv/` no tienen fila de encabezados y usan punto y coma. Se int
 | `ClaseActivo` | 3 | Cómputo/POS, refrigeración y mobiliario. Son clases patrimoniales, no artículos seleccionables en Solicitud de Pedido. |
 | `CatalogoServicio` | 0 | La opción Servicio no tendrá elementos hasta registrar servicios. |
 
-**Revisiones antes de importar:**
+**Revisiones pendientes tras la carga:**
 
 1. `MASS-002 · Arroz Extra Mass 1Kg` y `PROD-001 · Arroz extra 1 kg` parecen el mismo artículo. El primero se renombra a `PROD-032`; el segundo muestra precio de venta base `99.99` y descripción de prueba, pero tiene OC, recepciones y comprobantes. Decidir cuál es canónico y revisar referencias antes de desactivar alguno; el script no fusiona sus historiales.
 2. `MASS-004 · Aceite Vegetal Bells 1L` usa la categoría 7 (`Lácteos y Refrigerados`), que no corresponde a aceite. El 18/11/2026 tiene 136 unidades en una zona `FRIO`. El script solo cambia su SKU a `PROD-034`: primero hay que definir una categoría seca con condición técnica `SECO` y trasladar el stock mediante el flujo de inventario antes de corregir la categoría.
 3. Leche, arroz, yogur y aceite son los cuatro productos existentes. El script cambia únicamente sus códigos; no crea duplicados de esos cuatro artículos.
 4. El script `docs/CargaCatalogoCompras_OneMASS.sql` prepara 13 categorías nuevas para este catálogo (conservas, frescos, frutas y verduras, panadería, snacks, cuidado personal, insumos operativos y categorías de equipo). Las tres `ClaseActivo` existentes cubren refrigeración, POS y anaqueles; otros activos propuestos requieren validar una clase apropiada.
-5. El producto no tiene hoy un campo que lo marque como material o activo comprable. **Los prefijos `PROD-` y `ACT-` son códigos de catálogo, no una regla de acceso ni un filtro implementado**; la clasificación y su API deben definirse para que la solicitud muestre cada tipo por separado.
+5. Hasta aplicar la migración nueva, la base aún no tiene `TipoCatalogo`. Los prefijos `PROD-` y `ACT-` solo sirven para clasificar las filas iniciales durante la migración; después, el filtro usa el campo explícito y valida el tipo también al guardar.
 
 **SKU existentes en uso (consulta de solo lectura, 18/11/2026):** `MASS-001` a `MASS-004` tienen referencias en inventario y datos de planeamiento; `MASS-003` y `MASS-004` también figuran en compras y distribución. `MASS-001` aparece además como texto en `KardexMovimientosPO03` y como valor de respaldo en el frontend de Inventario. `PROD-001` tiene detalles de OC, recepción y comprobante. Por acuerdo del grupo se renombran los cuatro `MASS-` sin sustituir sus filas ni sus `Id`. El SQL actualiza también el Kardex legado; el frontend deja de atribuir a leche cualquier detalle sin SKU.
 
