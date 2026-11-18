@@ -25,6 +25,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
             return Ok(await _catalogos.ListarProductosAsync(tipoNormalizado));
         }
 
+        [HttpGet("categorias-producto")]
+        public async Task<IActionResult> ListarCategoriasProducto()
+            => Ok(await _catalogos.ListarCategoriasProductoAsync());
+
+        [HttpGet("unidades-medida")]
+        public async Task<IActionResult> ListarUnidadesMedida()
+            => Ok(await _catalogos.ListarUnidadesMedidaAsync());
+
         [HttpGet("almacenes")]
         public async Task<IActionResult> ListarAlmacenes()
             => Ok(await _catalogos.ListarAlmacenesAsync());
