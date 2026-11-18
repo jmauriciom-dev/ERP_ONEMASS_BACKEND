@@ -16,8 +16,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
         }
 
         [HttpGet("productos")]
-        public async Task<IActionResult> ListarProductos()
-            => Ok(await _catalogos.ListarProductosAsync());
+        public async Task<IActionResult> ListarProductos([FromQuery] string? tipo = null)
+        {
+            var tipoNormalizado = tipo?.Trim().ToUpperInvariant();
+            if (tipoNormalizado is not null and not ("MATERIAL" or "ACTIVO"))
+                return BadRequest(new { mensaje = "El tipo de catálogo debe ser MATERIAL o ACTIVO." });
+
+            return Ok(await _catalogos.ListarProductosAsync(tipoNormalizado));
+        }
 
         [HttpGet("almacenes")]
         public async Task<IActionResult> ListarAlmacenes()

@@ -4481,6 +4481,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<int>("StockMinimo")
                         .HasColumnType("int");
 
+                    b.Property<string>("TipoCatalogo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("MATERIAL");
+
                     b.Property<int>("UnidadMedidaId")
                         .HasColumnType("int");
 
