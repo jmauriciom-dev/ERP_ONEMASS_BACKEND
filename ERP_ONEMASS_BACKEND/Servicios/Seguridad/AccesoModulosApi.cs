@@ -54,6 +54,12 @@ public static class AccesoModulosApi
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
     {
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
+        if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
+            metodo is not ("GET" or "HEAD") &&
+            (ruta.Value?.EndsWith("/generar-asiento-contable", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            return usuario.IsInRole("CONTADOR");
+        }
         var regla = Reglas.FirstOrDefault(r => ruta.StartsWithSegments(r.Ruta, StringComparison.OrdinalIgnoreCase));
         if (regla is null) return false;
         var roles = metodo is "GET" or "HEAD" ? regla.Lectura : regla.Escritura;
