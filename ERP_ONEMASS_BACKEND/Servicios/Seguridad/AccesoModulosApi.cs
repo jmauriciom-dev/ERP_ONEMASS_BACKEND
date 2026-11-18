@@ -53,6 +53,8 @@ public static class AccesoModulosApi
 
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
     {
+        if (ruta.StartsWithSegments("/api/solicitudes-area", StringComparison.OrdinalIgnoreCase))
+            return usuario.Identity?.IsAuthenticated == true;
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
             metodo is not ("GET" or "HEAD") &&
