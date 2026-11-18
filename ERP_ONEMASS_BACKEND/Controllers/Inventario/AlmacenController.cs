@@ -1,18 +1,18 @@
 ﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
-
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 {
-    /// <summary>
-    /// Almacenes, zonas y ubicaciones + pantalla "Clasificación y Ubicación de Mercadería" (PO.03.01 / PO.03.02).
-    /// </summary>
     [ApiController]
     [Route("api/almacenes")]
     public class AlmacenController : ControllerBase
     {
+        private const string RolesUbicacion = "CONTROL_INVENTARIO," + RolesErp.AccesoGeneralPruebas;
+
         private readonly DAAlmacen _daAlmacen;
         private readonly DAInventario _daInventario;
 
@@ -21,8 +21,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
             _daAlmacen = daAlmacen;
             _daInventario = daInventario;
         }
-
-        // ------------------------- Almacén -------------------------
 
         [HttpGet]
         public async Task<IActionResult> Listar([FromQuery] bool soloActivos = false, [FromQuery] int? sucursalId = null)
@@ -100,7 +98,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 
         // ----------------------- Ubicaciones -----------------------
 
-
         [HttpGet("{id:int}/ubicaciones")]
         public async Task<IActionResult> ListarUbicaciones(
             int id, [FromQuery] string? condicion = null, [FromQuery] bool soloActivas = true)
@@ -128,14 +125,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 
         // ------------- Clasificación y ubicación de mercadería -------------
 
-
         [HttpGet("ordenes-pendientes")]
         public async Task<IActionResult> OrdenesPendientes(
             [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
             => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
 
-
         [HttpPost("ubicar-mercaderia")]
+        [Authorize(Roles = RolesUbicacion)]
         public async Task<IActionResult> UbicarMercaderia([FromBody] UbicarOrdenIngresoDto dto)
         {
             try
@@ -156,7 +152,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 if (dto.Lineas == null || dto.Lineas.Count == 0)
                     return BadRequest(new { mensaje = "Debes asignar ubicación a los productos de la orden." });
 
-
                 var resultado = await _daInventario.UbicarOrdenIngresoAsync(dto);
                 if (resultado is null)
                     return NotFound(new { mensaje = $"No existe la orden de ingreso {dto.OrdenIngresoId}." });
@@ -175,7 +170,5 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 return Conflict(new { mensaje = "Otro usuario modificó el stock al mismo tiempo. Vuelve a intentar." });
             }
         }
-
     }
-
 }
