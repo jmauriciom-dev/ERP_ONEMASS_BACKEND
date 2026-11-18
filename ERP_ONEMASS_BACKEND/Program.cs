@@ -2,6 +2,7 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
@@ -84,6 +85,7 @@ builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenPago>();
 builder.Services.AddScoped<DAEjecucionOrdenPago>();
 builder.Services.AddScoped<DAAplicacionPago>();
+builder.Services.AddScoped<DAAsientoContable>();
 builder.Services.AddScoped<DASolicitudPedido>();
 builder.Services.AddScoped<DASolicitudCotizacion>();
 builder.Services.AddScoped<DAOrdenCompra>();
