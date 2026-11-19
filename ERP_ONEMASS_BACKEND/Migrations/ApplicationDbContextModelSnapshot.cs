@@ -5294,6 +5294,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("TipoCambio")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(18, 6)
@@ -5321,6 +5324,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("ProveedorId");
 
                     b.HasIndex("SolicitudCotizacionId");
+
+                    b.HasIndex("SucursalId");
 
                     b.ToTable("OrdenCompra");
                 });
@@ -7395,6 +7400,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(4)
                         .HasColumnType("nvarchar(4)");
 
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
                     b.Property<decimal?>("Temperatura")
                         .HasColumnType("decimal(5,2)");
 
@@ -7413,6 +7421,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsUnique();
 
                     b.HasIndex("OrdenCompraId");
+
+                    b.HasIndex("SucursalId");
 
                     b.HasIndex("Estado", "FechaLlegada");
 
@@ -9148,6 +9158,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasForeignKey("SolicitudCotizacionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId");
+
                     b.Navigation("CentroCosto");
 
                     b.Navigation("CondicionPago");
@@ -9155,6 +9169,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Moneda");
 
                     b.Navigation("Proveedor");
+
+                    b.Navigation("Sucursal");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.OrdenCompraDetalle", b =>
@@ -9857,11 +9873,17 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId");
+
                     b.Navigation("Almacen");
 
                     b.Navigation("OrdenCompra");
 
                     b.Navigation("Proveedor");
+
+                    b.Navigation("Sucursal");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle", b =>
