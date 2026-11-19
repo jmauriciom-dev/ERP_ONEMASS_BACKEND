@@ -523,6 +523,13 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.HasIndex(x => x.Codigo)
                     .IsUnique();
 
+                entity.HasIndex(x => x.Nombre)
+                    .IsUnique();
+
+                entity.HasIndex(x => x.CodigoSbs)
+                    .IsUnique()
+                    .HasFilter("[CodigoSbs] IS NOT NULL");
+
                 entity.HasIndex(x => x.Ruc)
                     .IsUnique()
                     .HasFilter("[Ruc] IS NOT NULL");

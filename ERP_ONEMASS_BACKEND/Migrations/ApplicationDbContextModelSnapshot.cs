@@ -4257,6 +4257,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("Codigo")
                         .IsUnique();
 
+                    b.HasIndex("CodigoSbs")
+                        .IsUnique()
+                        .HasFilter("[CodigoSbs] IS NOT NULL");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique();
+
                     b.HasIndex("Ruc")
                         .IsUnique()
                         .HasFilter("[Ruc] IS NOT NULL");
