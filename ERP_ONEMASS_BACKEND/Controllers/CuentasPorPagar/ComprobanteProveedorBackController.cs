@@ -1,8 +1,11 @@
-﻿using ERP_ONEMASS_BACKEND.Data;
+﻿using System.Security.Claims;
+using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +19,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         private readonly DAComprobanteProveedor
             _daComprobanteProveedor;
 
+        private const string RolesCuentasPorPagar = "ANALISTA_CXP," + RolesErp.AccesoGeneralPruebas;
+
         private readonly ApplicationDbContext _context;
+
+        private int? UsuarioActualId =>
+            int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                ? id
+                : null;
 
         public ComprobanteProveedorBackController(
             DAComprobanteProveedor daComprobanteProveedor,
@@ -94,7 +104,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // ORDEN DE COMPRA + RECEPCIÓN + FACTURA
         // =====================================================
 
+        // Derivar el alcance territorial por ComprobanteProveedor -> Recepcion -> SucursalId.
+        // Antes del FrontEnd, exigir PuedeConsultar para lectura y PuedeOperar para validar y generar CxP.
         [HttpPost("{id:long}/validar")]
+        [Authorize(Roles = RolesCuentasPorPagar)]
         [ProducesResponseType(
             StatusCodes.Status200OK
         )]
@@ -729,6 +742,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
             validacion.FechaModificacion =
                 ahoraUtc;
+            validacion.ModificadoPorUsuarioId =
+                UsuarioActualId;
 
             await _context.SaveChangesAsync(
                 cancellationToken
@@ -1129,6 +1144,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         [HttpPost(
             "{id:long}/generar-cuenta-por-pagar"
         )]
+        [Authorize(Roles = RolesCuentasPorPagar)]
         [ProducesResponseType(
             StatusCodes.Status200OK
         )]
@@ -1457,6 +1473,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                     FechaCreacion =
                                         ahoraUtc,
 
+                                    CreadoPorUsuarioId =
+                                        UsuarioActualId,
+
                                     FechaModificacion =
                                         null,
 
@@ -1547,6 +1566,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                         FechaCreacion =
                                             ahoraUtc,
 
+                                        CreadoPorUsuarioId =
+                                            UsuarioActualId,
+
                                         FechaModificacion =
                                             null,
 
@@ -1599,6 +1621,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
                                     FechaCreacion =
                                         ahoraUtc,
+
+                                    CreadoPorUsuarioId =
+                                        UsuarioActualId,
 
                                     FechaModificacion =
                                         null,
