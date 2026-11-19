@@ -101,4 +101,5 @@ public class AlmacenOpcionDto
     public string Codigo { get; set; } = "";
     public string Nombre { get; set; } = "";
     public string TipoAlmacen { get; set; } = "";
+    public int? SucursalId { get; set; }
 }
