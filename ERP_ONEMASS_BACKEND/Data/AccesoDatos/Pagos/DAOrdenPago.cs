@@ -214,6 +214,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     // ── 9. Validar CuentaBancaria ────────────────
                     var cuentaBancaria = await _context.CuentaBancaria
                         .AsNoTracking()
+                        .Include(x => x.EntidadBancaria)
                         .FirstOrDefaultAsync(
                             x => x.CuentaBancariaId == solicitud.CuentaBancariaOrigenId,
                             cancellationToken);
@@ -237,6 +238,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         throw new OrdenPagoException(
                             TipoErrorOrdenPago.EntidadInactiva,
                             "La cuenta bancaria de origen no tiene habilitados los pagos.");
+                    }
+
+                    if (!cuentaBancaria.EntidadBancaria.Habilitado)
+                    {
+                        throw new OrdenPagoException(
+                            TipoErrorOrdenPago.EntidadInactiva,
+                            "La entidad bancaria de origen está inactiva.");
+                    }
+
+                    if (cuentaBancaria.LimiteOperacion < programacion.ImporteTotal)
+                    {
+                        throw new OrdenPagoException(
+                            TipoErrorOrdenPago.EntidadInactiva,
+                            "El límite de operación de la cuenta bancaria es inferior al importe programado.");
                     }
 
                     // ── 10. Validar moneda compatible ────────────

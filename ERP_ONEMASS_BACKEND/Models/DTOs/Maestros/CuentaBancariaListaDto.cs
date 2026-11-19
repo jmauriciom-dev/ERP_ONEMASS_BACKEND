@@ -6,12 +6,13 @@
         string EntidadBancariaNombre,
         string MonedaCodigo,
         string MonedaNombre,
-        string NumeroCuenta,
-        string? CodigoCuentaInterbancario,
+        string NumeroCuentaEnmascarado,
+        string? CciEnmascarado,
         string Titular,
         string TipoCuentaCodigo,
         decimal LimiteOperacion,
         bool PermitePagos,
-        bool Habilitado
+        bool Habilitado,
+        string RowVersion
     );
 }
