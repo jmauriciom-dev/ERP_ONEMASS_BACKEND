@@ -8,6 +8,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
+public enum TipoErrorSeguridadTerritorial
+{
+    DatosInvalidos,
+    Prohibido,
+    NoEncontrado,
+    Conflicto,
+    NoProcesable
+}
+
+public sealed class SeguridadTerritorialException(TipoErrorSeguridadTerritorial tipo, string mensaje) : Exception(mensaje)
+{
+    public TipoErrorSeguridadTerritorial Tipo { get; } = tipo;
+}
+
 public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> hasher)
 {
     public async Task<SesionDto?> LoginAsync(LoginDto dto)
@@ -145,5 +159,405 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
         if (!roles.Any(x => x.Codigo == RolesErp.AccesoGeneralPruebas)) return;
         if (await db.UsuarioRol.AnyAsync(x => x.Rol.Codigo == RolesErp.AccesoGeneralPruebas && x.UsuarioId != usuarioId))
             throw new InvalidOperationException("Ya existe una cuenta con acceso general de pruebas.");
+    }
+
+    public async Task<UsuarioSucursalesAdminDto> ObtenerSucursalesUsuarioAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "El identificador del usuario no es válido.");
+        }
+
+        var usuario = await db.Usuario
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UsuarioId == usuarioId, cancellationToken)
+            ?? throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.NoEncontrado,
+                $"No existe el usuario {usuarioId}.");
+
+        var roles = await db.UsuarioRol
+            .AsNoTracking()
+            .Where(x => x.UsuarioId == usuarioId && x.Rol.Activo)
+            .OrderBy(x => x.RolId)
+            .Select(x => x.Rol.Codigo)
+            .ToArrayAsync(cancellationToken);
+
+        var filas = await db.UsuarioSucursal
+            .AsNoTracking()
+            .Where(us => us.UsuarioId == usuarioId)
+            .OrderByDescending(us => us.Habilitado)
+            .ThenByDescending(us => us.EsPrincipal)
+            .ThenBy(us => us.Sucursal.Codigo)
+            .Select(us => new
+            {
+                us.Id,
+                us.UsuarioId,
+                us.SucursalId,
+                SucursalCodigo = us.Sucursal.Codigo,
+                SucursalNombre = us.Sucursal.Nombre,
+                us.Sucursal.TipoSucursal,
+                us.EsPrincipal,
+                us.PuedeConsultar,
+                us.PuedeOperar,
+                us.FechaInicio,
+                us.FechaFin,
+                us.Habilitado,
+                us.RowVersion
+            })
+            .ToListAsync(cancellationToken);
+
+        return new UsuarioSucursalesAdminDto
+        {
+            UsuarioId = usuario.UsuarioId,
+            Correo = usuario.Correo,
+            Nombre = usuario.Nombre,
+            Apellidos = usuario.Apellidos,
+            Estado = usuario.EstadoCodigo,
+            Habilitado = usuario.Habilitado,
+            Roles = roles,
+            RowVersionUsuario = Convert.ToBase64String(usuario.RowVersion),
+            Asignaciones = filas.Select(f => new UsuarioSucursalAsignacionDto
+            {
+                Id = f.Id,
+                UsuarioId = f.UsuarioId,
+                SucursalId = f.SucursalId,
+                SucursalCodigo = f.SucursalCodigo,
+                SucursalNombre = f.SucursalNombre,
+                TipoSucursal = f.TipoSucursal,
+                EsPrincipal = f.EsPrincipal,
+                PuedeConsultar = f.PuedeConsultar,
+                PuedeOperar = f.PuedeOperar,
+                FechaInicio = f.FechaInicio,
+                FechaFin = f.FechaFin,
+                Habilitado = f.Habilitado,
+                RowVersion = Convert.ToBase64String(f.RowVersion)
+            }).ToList()
+        };
+    }
+
+    public async Task<UsuarioSucursalesAdminDto> ActualizarSucursalesUsuarioAsync(
+        int usuarioId,
+        ActualizarUsuarioSucursalesDto dto,
+        int actorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "El identificador del usuario no es válido.");
+        }
+
+        if (actorId <= 0)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Prohibido,
+                "La identidad del usuario autenticado no es válida.");
+        }
+
+        // Regla anti-autoasignación (Sección 19): ningún usuario administrador puede modificar
+        // sus propias asignaciones territoriales para evitar autoescalamiento de alcance.
+        if (actorId == usuarioId)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Prohibido,
+                "No puedes modificar tus propias asignaciones de sucursal.");
+        }
+
+        if (dto is null || dto.Asignaciones is null)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La solicitud de asignaciones territoriales no es válida.");
+        }
+
+        var rowVersionSolicitado = DecodificarRowVersion(dto.RowVersionUsuario, "RowVersionUsuario");
+
+        var sucursalIdsVisitados = new HashSet<int>();
+        var itemsNormalizados = new List<(
+            int SucursalId,
+            bool EsPrincipal,
+            bool PuedeConsultar,
+            bool PuedeOperar,
+            DateTime FechaInicioUtc,
+            DateTime? FechaFinUtc,
+            bool Habilitado)>(dto.Asignaciones.Count);
+
+        foreach (var item in dto.Asignaciones)
+        {
+            if (item.SucursalId <= 0)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    "El identificador de la sucursal debe ser mayor que cero.");
+            }
+
+            if (!sucursalIdsVisitados.Add(item.SucursalId))
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    $"La sucursal {item.SucursalId} está duplicada en la solicitud.");
+            }
+
+            if (!item.FechaInicio.HasValue || item.FechaInicio.Value == default)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    "La fecha de inicio es obligatoria en todas las asignaciones.");
+            }
+
+            var inicioUtc = NormalizarUtc(item.FechaInicio.Value);
+            DateTime? finUtc = item.FechaFin.HasValue ? NormalizarUtc(item.FechaFin.Value) : null;
+
+            if (finUtc.HasValue && finUtc.Value < inicioUtc)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    "La fecha de fin no puede ser anterior a la fecha de inicio.");
+            }
+
+            if (item.PuedeOperar && !item.PuedeConsultar)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.NoProcesable,
+                    "El permiso PuedeOperar requiere que PuedeConsultar sea verdadero.");
+            }
+
+            if (item.EsPrincipal && !item.PuedeConsultar)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.NoProcesable,
+                    "Una sucursal marcada como principal requiere que PuedeConsultar sea verdadero.");
+            }
+
+            var esPrincipalEfectiva = item.Habilitado && item.EsPrincipal;
+
+            itemsNormalizados.Add((
+                item.SucursalId,
+                esPrincipalEfectiva,
+                item.PuedeConsultar,
+                item.PuedeOperar,
+                inicioUtc,
+                finUtc,
+                item.Habilitado));
+        }
+
+        if (itemsNormalizados.Count(x => x.Habilitado && x.EsPrincipal) > 1)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Conflicto,
+                "El usuario solo puede tener una sucursal principal habilitada.");
+        }
+
+        var estrategia = db.Database.CreateExecutionStrategy();
+        await estrategia.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaccion = await db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            try
+            {
+                var usuario = await db.Usuario
+                    .FirstOrDefaultAsync(u => u.UsuarioId == usuarioId, cancellationToken)
+                    ?? throw new SeguridadTerritorialException(
+                        TipoErrorSeguridadTerritorial.NoEncontrado,
+                        $"No existe el usuario {usuarioId}.");
+
+                if (!usuario.Habilitado || !string.Equals(usuario.EstadoCodigo, "ACTIVO", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new SeguridadTerritorialException(
+                        TipoErrorSeguridadTerritorial.NoProcesable,
+                        "El usuario debe estar activo y habilitado para asignar sucursales.");
+                }
+
+                if (usuario.RowVersion.Length != rowVersionSolicitado.Length ||
+                    !CryptographicOperations.FixedTimeEquals(usuario.RowVersion, rowVersionSolicitado))
+                {
+                    throw new SeguridadTerritorialException(
+                        TipoErrorSeguridadTerritorial.Conflicto,
+                        "El usuario o sus asignaciones territoriales fueron modificados por otro usuario. Recarga e intenta de nuevo.");
+                }
+
+                db.Entry(usuario).Property(x => x.RowVersion).OriginalValue = rowVersionSolicitado;
+
+                if (sucursalIdsVisitados.Count > 0)
+                {
+                    var sucursalesDb = await db.Sucursal
+                        .AsNoTracking()
+                        .Where(s => sucursalIdsVisitados.Contains(s.Id))
+                        .Select(s => new { s.Id, s.Codigo, s.Activo, s.Habilitado })
+                        .ToDictionaryAsync(s => s.Id, cancellationToken);
+
+                    foreach (var item in itemsNormalizados)
+                    {
+                        if (!sucursalesDb.TryGetValue(item.SucursalId, out var suc))
+                        {
+                            throw new SeguridadTerritorialException(
+                                TipoErrorSeguridadTerritorial.NoEncontrado,
+                                $"No existe la sucursal {item.SucursalId}.");
+                        }
+
+                        if (item.Habilitado && (!suc.Habilitado || !suc.Activo))
+                        {
+                            throw new SeguridadTerritorialException(
+                                TipoErrorSeguridadTerritorial.NoProcesable,
+                                $"La sucursal {suc.Codigo} está inactiva o deshabilitada y no puede asignarse como habilitada.");
+                        }
+                    }
+                }
+
+                var actuales = await db.UsuarioSucursal
+                    .Where(us => us.UsuarioId == usuarioId)
+                    .ToListAsync(cancellationToken);
+
+                var mapaActuales = actuales.ToDictionary(us => us.SucursalId);
+                var ahora = DateTime.UtcNow;
+
+                var nuevaPrincipalSucursalId = itemsNormalizados
+                    .Where(x => x.Habilitado && x.EsPrincipal)
+                    .Select(x => (int?)x.SucursalId)
+                    .FirstOrDefault();
+
+                // Si existía una sucursal principal habilitada distinta a la nueva,
+                // liberamos primero EsPrincipal = false dentro de la transacción para evitar
+                // colisión de orden de sentencias en IX_UsuarioSucursal_UsuarioId_PrincipalUnica.
+                var principalAnterior = actuales.FirstOrDefault(
+                    x => x.EsPrincipal && x.Habilitado && x.SucursalId != nuevaPrincipalSucursalId);
+
+                if (principalAnterior is not null)
+                {
+                    principalAnterior.EsPrincipal = false;
+                    principalAnterior.FechaModificacion = ahora;
+                    principalAnterior.ModificadoPorUsuarioId = actorId;
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+
+                // Deshabilitar lógicamente asignaciones omitidas en el payload (sin eliminar físicamente).
+                foreach (var existente in actuales)
+                {
+                    if (!sucursalIdsVisitados.Contains(existente.SucursalId))
+                    {
+                        if (existente.Habilitado || existente.EsPrincipal)
+                        {
+                            existente.Habilitado = false;
+                            existente.EsPrincipal = false;
+                            existente.FechaModificacion = ahora;
+                            existente.ModificadoPorUsuarioId = actorId;
+                        }
+                    }
+                }
+
+                // Crear, actualizar o reactivar asignaciones enviadas.
+                foreach (var item in itemsNormalizados)
+                {
+                    if (mapaActuales.TryGetValue(item.SucursalId, out var existente))
+                    {
+                        existente.EsPrincipal = item.EsPrincipal;
+                        existente.PuedeConsultar = item.PuedeConsultar;
+                        existente.PuedeOperar = item.PuedeOperar;
+                        existente.FechaInicio = item.FechaInicioUtc;
+                        existente.FechaFin = item.FechaFinUtc;
+                        existente.Habilitado = item.Habilitado;
+                        existente.FechaModificacion = ahora;
+                        existente.ModificadoPorUsuarioId = actorId;
+                    }
+                    else
+                    {
+                        db.UsuarioSucursal.Add(new UsuarioSucursal
+                        {
+                            UsuarioId = usuarioId,
+                            SucursalId = item.SucursalId,
+                            EsPrincipal = item.EsPrincipal,
+                            PuedeConsultar = item.PuedeConsultar,
+                            PuedeOperar = item.PuedeOperar,
+                            FechaInicio = item.FechaInicioUtc,
+                            FechaFin = item.FechaFinUtc,
+                            Habilitado = item.Habilitado,
+                            FechaCreacion = ahora,
+                            CreadoPorUsuarioId = actorId
+                        });
+                    }
+                }
+
+                // Actualiza la marca de auditoría de Usuario para regenerar su RowVersion como versión agregada.
+                usuario.FechaModificacion = ahora;
+                usuario.ModificadoPorUsuarioId = actorId;
+
+                await db.SaveChangesAsync(cancellationToken);
+                await transaccion.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await transaccion.RollbackAsync(cancellationToken);
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.Conflicto,
+                    "El usuario o sus asignaciones territoriales fueron modificados simultáneamente por otro proceso.");
+            }
+            catch (DbUpdateException ex) when (EsErrorIndiceUnicoUsuarioSucursal(ex))
+            {
+                await transaccion.RollbackAsync(cancellationToken);
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.Conflicto,
+                    "Conflicto de unicidad en las asignaciones territoriales (sucursal duplicada o más de una sucursal principal).");
+            }
+            catch
+            {
+                await transaccion.RollbackAsync(cancellationToken);
+                throw;
+            }
+        });
+
+        return await ObtenerSucursalesUsuarioAsync(usuarioId, cancellationToken);
+    }
+
+    private static byte[] DecodificarRowVersion(string? rowVersionBase64, string nombreCampo)
+    {
+        if (string.IsNullOrWhiteSpace(rowVersionBase64))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                $"El campo {nombreCampo} es obligatorio y debe estar en formato Base64.");
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(rowVersionBase64.Trim());
+            if (bytes.Length != 8)
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    $"El campo {nombreCampo} no tiene una longitud de token RowVersion válida.");
+            }
+
+            return bytes;
+        }
+        catch (FormatException)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                $"El campo {nombreCampo} no tiene un formato Base64 válido.");
+        }
+    }
+
+    private static DateTime NormalizarUtc(DateTime fecha)
+        => fecha.Kind switch
+        {
+            DateTimeKind.Utc => fecha,
+            DateTimeKind.Local => fecha.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(fecha, DateTimeKind.Utc)
+        };
+
+    private static bool EsErrorIndiceUnicoUsuarioSucursal(DbUpdateException ex)
+    {
+        var mensaje = ex.InnerException?.Message ?? ex.Message;
+        return mensaje.Contains("IX_UsuarioSucursal_", StringComparison.OrdinalIgnoreCase)
+            || mensaje.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
+            || mensaje.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase);
     }
 }

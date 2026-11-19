@@ -45,8 +45,10 @@ builder.Services.AddControllersWithViews()
 builder.Services.AddAuthentication(SesionAuthenticationHandler.Esquema)
     .AddScheme<AuthenticationSchemeOptions, SesionAuthenticationHandler>(SesionAuthenticationHandler.Esquema, _ => { });
 builder.Services.AddAuthorization();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 builder.Services.AddScoped<SeguridadService>();
+builder.Services.AddScoped<ISucursalScopeService, SucursalScopeService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
