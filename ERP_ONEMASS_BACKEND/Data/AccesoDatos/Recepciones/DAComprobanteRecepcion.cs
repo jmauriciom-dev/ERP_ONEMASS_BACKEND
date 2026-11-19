@@ -128,6 +128,15 @@ public class DAComprobanteRecepcion
             if (controlExistente != null)
             {
                 comprobante = controlExistente.ComprobanteProveedor;
+                var validacionConformeExistente = await _db.ValidacionDocumentaria
+                    .AnyAsync(v => v.ComprobanteProveedorId == comprobante.ComprobanteProveedorId
+                        && v.ResultadoCodigo == "CONFORME");
+
+                if (validacionConformeExistente)
+                    throw new InvalidOperationException(
+                        "El comprobante ya fue validado documentalmente como conforme y no puede reemplazarse.");
+
+                var ahoraUtc = DateTime.UtcNow;
                 comprobante.TipoComprobanteCodigo = tipo;
                 comprobante.Serie = serie;
                 comprobante.Numero = numero;
@@ -135,12 +144,14 @@ public class DAComprobanteRecepcion
                 comprobante.Subtotal = subtotal;
                 comprobante.Impuesto = total - subtotal;
                 comprobante.ImporteTotal = total;
+                comprobante.FechaModificacion = ahoraUtc;
+                comprobante.ModificadoPorUsuarioId = usuarioId;
 
                 _db.ComprobanteProveedorDetalle.RemoveRange(comprobante.Detalles);
                 comprobante.Detalles.Clear();
 
                 controlExistente.ImporteFacturado = total;
-                controlExistente.FechaModificacion = DateTime.UtcNow;
+                controlExistente.FechaModificacion = ahoraUtc;
                 controlExistente.ModificadoPorUsuarioId = usuarioId;
             }
             else
@@ -168,7 +179,9 @@ public class DAComprobanteRecepcion
                     ImporteTotal = total,
                     OrdenCompraId = recepcion.OrdenCompraId,
                     RecepcionId = recepcion.Id,
-                    CreadoPorUsuarioId = usuarioId
+                    FechaCreacion = DateTime.UtcNow,
+                    CreadoPorUsuarioId = usuarioId,
+                    Habilitado = true
                 };
 
                 var control = new ControlComprobante
@@ -180,7 +193,9 @@ public class DAComprobanteRecepcion
                     SerieNumeroUnico = true,
                     ImporteFacturado = total,
                     Resultado = ResultadoComprobante.Pendiente,
-                    CreadoPorUsuarioId = usuarioId
+                    FechaCreacion = DateTime.UtcNow,
+                    CreadoPorUsuarioId = usuarioId,
+                    Habilitado = true
                 };
 
                 recepcion.ControlesComprobante.Add(control);
@@ -226,7 +241,9 @@ public class DAComprobanteRecepcion
                     ImporteImpuesto = igvLinea,
                     ImporteTotal = totalLinea,
                     OrdenCompraDetalleId = linea?.OrdenCompraDetalleId,
-                    RecepcionDetalleId = linea?.Id
+                    OrdenCompraDetalle = linea?.OrdenCompraDetalle,
+                    RecepcionDetalleId = linea?.Id,
+                    RecepcionDetalle = linea
                 });
 
                 respuesta.Items.Add(new ComprobanteRegistradoDto.ItemDto
@@ -235,6 +252,49 @@ public class DAComprobanteRecepcion
                     Producto = producto.Nombre,
                     CantidadFacturada = cantidad
                 });
+            }
+
+            var validacionPendiente = controlExistente is null
+                ? null
+                : await _db.ValidacionDocumentaria
+                    .Where(v => v.ComprobanteProveedorId == comprobante.ComprobanteProveedorId
+                        && v.ResultadoCodigo == "PENDIENTE")
+                    .OrderByDescending(v => v.FechaValidacion)
+                    .FirstOrDefaultAsync();
+
+            if (validacionPendiente is null)
+            {
+                validacionPendiente = new ValidacionDocumentaria
+                {
+                    ComprobanteProveedor = comprobante,
+                    FechaValidacion = DateTimeOffset.UtcNow,
+                    ExpedienteCompleto = true,
+                    ProveedorValido = true,
+                    ComprobanteValido = true,
+                    ComprobanteDuplicado = false,
+                    DocumentosCoincidentes = false,
+                    ResultadoCodigo = "PENDIENTE",
+                    ObservacionGeneral = "Comprobante registrado desde Recepción. Pendiente de validación documentaria.",
+                    FechaCreacion = DateTime.UtcNow,
+                    CreadoPorUsuarioId = usuarioId,
+                    Habilitado = true
+                };
+                _db.ValidacionDocumentaria.Add(validacionPendiente);
+            }
+            else
+            {
+                var ahoraUtc = DateTime.UtcNow;
+                validacionPendiente.FechaValidacion = DateTimeOffset.UtcNow;
+                validacionPendiente.ExpedienteCompleto = true;
+                validacionPendiente.ProveedorValido = true;
+                validacionPendiente.ComprobanteValido = true;
+                validacionPendiente.ComprobanteDuplicado = false;
+                validacionPendiente.DocumentosCoincidentes = false;
+                validacionPendiente.ResultadoCodigo = "PENDIENTE";
+                validacionPendiente.ObservacionGeneral = "Comprobante registrado desde Recepción. Pendiente de validación documentaria.";
+                validacionPendiente.FechaModificacion = ahoraUtc;
+                validacionPendiente.ModificadoPorUsuarioId = usuarioId;
+                validacionPendiente.Habilitado = true;
             }
 
             _recepcion.RegistrarBitacora(
