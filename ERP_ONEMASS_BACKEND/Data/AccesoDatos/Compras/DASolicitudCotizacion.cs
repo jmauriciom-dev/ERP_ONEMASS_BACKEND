@@ -658,6 +658,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                         var saldo = item.CantidadTotal - comprado;
                         if (saldo < 0) throw new InvalidOperationException("Las órdenes existentes exceden la cantidad solicitada.");
                         var cantidad = seleccionadas is null ? saldo : seleccionadas.GetValueOrDefault(item.Id);
+                        if (cantidad != decimal.Truncate(cantidad))
+                            throw new InvalidOperationException("Las cantidades de la orden deben ser unidades enteras.");
                         if (cantidad < 0 || cantidad > saldo)
                             throw new InvalidOperationException($"La cantidad de {item.Descripcion} excede el saldo pendiente ({saldo}).");
                         if (cantidad > 0)
