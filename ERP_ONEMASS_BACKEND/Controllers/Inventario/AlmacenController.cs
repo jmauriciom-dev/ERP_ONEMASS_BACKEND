@@ -136,18 +136,17 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
         {
             try
             {
-                // MODO 1: Si el formulario de Angular envía directamente el SKU y la Cantidad
-                if (!string.IsNullOrWhiteSpace(dto.Sku) && dto.Cantidad > 0)
+                // MODO 1 está deshabilitado: el inventario solo puede ingresar
+                // desde una OrdenIngreso válida generada por Recepción.
+                if (!string.IsNullOrWhiteSpace(dto.Sku) || dto.Cantidad > 0)
                 {
-                    var mov = await _daInventario.UbicarIngresoDirectoAsync(dto);
-                    return Ok(new
-                    {
-                        mensaje = $"Ingreso de {mov.Entrada} und. ({mov.Sku}) ubicado y registrado en el Kardex.",
-                        costoPromedioUnitario = mov.CostoUnitario,
-                        resultado = mov
-                    });
+                    return StatusCode(
+                        StatusCodes.Status403Forbidden,
+                        new
+                        {
+                            mensaje = "No se permite el ingreso directo de mercadería. Debes ubicar una orden de ingreso generada desde Recepción."
+                        });
                 }
-
                 // MODO 2: Flujo por OrdenIngresoId y lista de Lineas
                 if (dto.Lineas == null || dto.Lineas.Count == 0)
                     return BadRequest(new { mensaje = "Debes asignar ubicación a los productos de la orden." });
@@ -163,6 +162,12 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                     costoPromedioUnitario = resultado.Movimientos.FirstOrDefault()?.CostoUnitario,
                     resultado
                 });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new { mensaje = ex.Message });
             }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
             catch (DbUpdateConcurrencyException)
