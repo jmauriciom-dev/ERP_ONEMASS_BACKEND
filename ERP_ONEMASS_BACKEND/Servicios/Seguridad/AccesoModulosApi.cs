@@ -41,7 +41,7 @@ public static class AccesoModulosApi
         new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia], ["GESTOR_MAESTROS"]),
-        new("/api/entidades-bancarias", Finanzas, ["GESTOR_MAESTROS", "EJECUTOR_TESORERIA"]),
+        new("/api/entidades-bancarias", [.. Finanzas, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA", "GESTOR_MAESTROS"]),
         new("/api/cuentas-contables", Finanzas, ["CONTADOR"]),
         new("/api/motivos-bloqueo", Finanzas, ["GESTOR_MAESTROS", "ANALISTA_CXP"]),
