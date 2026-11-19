@@ -133,6 +133,32 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
         return await PerfilAsync(usuarioId);
     }
 
+    public async Task<UsuarioDto?> CambiarEstadoUsuarioAsync(int usuarioId, bool activar, int actorId)
+    {
+        var usuario = await db.Usuario.FindAsync(usuarioId);
+        if (usuario is null) return null;
+        if (usuarioId == actorId && !activar)
+            throw new InvalidOperationException("No puedes desactivar tu propia cuenta.");
+        if (!activar && await db.UsuarioRol.AnyAsync(x => x.UsuarioId == usuarioId && x.Rol.Codigo == RolesErp.Administrador))
+        {
+            var administradores = await db.UsuarioRol.CountAsync(x => x.Rol.Codigo == RolesErp.Administrador
+                && x.Usuario.EstadoCodigo == "ACTIVO" && x.Usuario.Habilitado);
+            if (administradores <= 1 && usuario.Habilitado)
+                throw new InvalidOperationException("No se puede desactivar al último Administrador ERP activo.");
+        }
+        usuario.Habilitado = activar;
+        usuario.EstadoCodigo = activar ? "ACTIVO" : "INACTIVO";
+        usuario.FechaModificacion = DateTime.UtcNow;
+        usuario.ModificadoPorUsuarioId = actorId;
+        if (!activar)
+        {
+            var sesiones = await db.SesionUsuario.Where(x => x.UsuarioId == usuarioId && x.RevocadaUtc == null).ToListAsync();
+            foreach (var sesion in sesiones) sesion.RevocadaUtc = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        return await PerfilAsync(usuarioId);
+    }
+
     public async Task CerrarSesionAsync(string token)
     {
         var hash = HashToken(token);

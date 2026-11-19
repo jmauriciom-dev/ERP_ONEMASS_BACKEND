@@ -16,6 +16,7 @@ public class CrearUsuarioDto
 }
 
 public record AsignarRolesDto([Required] string[] Roles);
+public record CambiarEstadoUsuarioDto(bool Activar);
 public record RolDto(string Codigo, string Nombre);
 public record UsuarioDto(int UsuarioId, string Correo, string Nombre, string Apellidos, string Estado, string[] Roles);
 public record SesionDto(string Token, DateTime ExpiraUtc, UsuarioDto Usuario);

@@ -99,6 +99,19 @@ public class SeguridadController(
         catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
     }
 
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
+    [HttpPut("usuarios/{id:int}/estado")]
+    public async Task<IActionResult> CambiarEstadoUsuario(int id, [FromBody] CambiarEstadoUsuarioDto dto)
+    {
+        try
+        {
+            var actorId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var usuario = await seguridad.CambiarEstadoUsuarioAsync(id, dto.Activar, actorId);
+            return usuario is null ? NotFound() : Ok(usuario);
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
+    }
+
     [Authorize]
     [HttpGet("me/sucursales")]
     [ProducesResponseType(typeof(AlcanceSucursalUsuarioDto), StatusCodes.Status200OK)]
