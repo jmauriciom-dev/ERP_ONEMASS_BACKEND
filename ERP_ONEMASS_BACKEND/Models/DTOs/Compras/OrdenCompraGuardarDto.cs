@@ -26,6 +26,9 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         public DateOnly? FechaEntregaEsperada { get; set; }
 
         public int? CentroCostoId { get; set; }
+        // Sucursal destino para las compras que requieren recepción física.
+        [Range(1, int.MaxValue, ErrorMessage = "Selecciona una sucursal válida.")]
+        public int? SucursalId { get; set; }
 
         [StringLength(500, ErrorMessage = "La observación admite como máximo 500 caracteres.")]
         public string? Observacion { get; set; }
