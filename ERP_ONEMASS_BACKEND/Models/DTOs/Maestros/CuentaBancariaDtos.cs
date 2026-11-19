@@ -22,8 +22,13 @@ public sealed class CuentaBancariaCrearDto
     [Required, RegularExpression("^(CORRIENTE|AHORROS)$")]
     public string TipoCuentaCodigo { get; init; } = string.Empty;
 
-    [Range(typeof(decimal), "0", "9999999999999999.99")]
-    public decimal LimiteOperacion { get; init; }
+    [Range(
+        typeof(decimal),
+        "0.00",
+        "9999999999999999.99",
+        ErrorMessage = "El límite de operación debe estar entre 0.00 y 9999999999999999.99.",
+        ParseLimitsInInvariantCulture = true)]
+    public decimal LimiteOperacion { get; set; }
 
     public bool PermitePagos { get; init; } = true;
 
@@ -51,8 +56,13 @@ public sealed class CuentaBancariaEditarDto
     [Required, RegularExpression("^(CORRIENTE|AHORROS)$")]
     public string TipoCuentaCodigo { get; init; } = string.Empty;
 
-    [Range(typeof(decimal), "0", "9999999999999999.99")]
-    public decimal LimiteOperacion { get; init; }
+    [Range(
+        typeof(decimal),
+        "0.00",
+        "9999999999999999.99",
+        ErrorMessage = "El límite de operación debe estar entre 0.00 y 9999999999999999.99.",
+        ParseLimitsInInvariantCulture = true)]
+    public decimal LimiteOperacion { get; set; }
 
     public bool PermitePagos { get; init; }
 
