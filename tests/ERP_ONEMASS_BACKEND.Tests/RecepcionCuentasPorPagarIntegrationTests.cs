@@ -305,7 +305,7 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
             Db = db;
             var daRecepcion = new DARecepcion(db, _scope);
             var daComprobanteRecepcion = new DAComprobanteRecepcion(db, daRecepcion);
-            Controller = new ComprobanteProveedorBackController(new DAComprobanteProveedor(db), db);
+            Controller = new ComprobanteProveedorBackController(new DAComprobanteProveedor(db, _scope), db, _scope);
             Autenticar("ANALISTA_CXP");
             ComprobanteRecepcion = daComprobanteRecepcion;
         }
@@ -442,10 +442,22 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
                 ImporteTotal = 59m,
                 Estado = "RECIBIDA"
             };
+            var sucursal = new Sucursal
+            {
+                Id = 2,
+                Codigo = "CEDI-CENTRAL",
+                Nombre = "CEDI Central",
+                TipoSucursal = "CEDI",
+                Direccion = "Av. Prueba 100",
+                Ubigeo = "150101",
+                Activo = true
+            };
             var recepcion = new Recepcion
             {
                 Id = 6,
                 Numero = "REC-2026-000001",
+                SucursalId = sucursal.Id,
+                Sucursal = sucursal,
                 OrdenCompraId = orden.Id,
                 OrdenCompra = orden,
                 ProveedorId = proveedor.ProveedorId,
@@ -475,7 +487,7 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
             };
             recepcion.Detalles.Add(detalleRecepcion);
 
-            Db.AddRange(proveedor, moneda, condicionPago, unidad, producto, tipoComprobante, orden, lineaOrden, recepcion);
+            Db.AddRange(proveedor, moneda, condicionPago, unidad, producto, tipoComprobante, sucursal, orden, lineaOrden, recepcion);
             if (conComprobantePendiente)
             {
                 var comprobante = CrearComprobante(proveedor, orden, recepcion, lineaOrden, detalleRecepcion);

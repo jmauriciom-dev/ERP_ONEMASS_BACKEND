@@ -5,6 +5,7 @@ using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         private const string RolesCuentasPorPagar = "ANALISTA_CXP," + RolesErp.AccesoGeneralPruebas;
 
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
         private int? UsuarioActualId =>
             int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
@@ -30,12 +32,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
         public ComprobanteProveedorBackController(
             DAComprobanteProveedor daComprobanteProveedor,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            ISucursalScopeService sucursalScope)
         {
             _daComprobanteProveedor =
                 daComprobanteProveedor;
 
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         // =====================================================
@@ -43,6 +47,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         [ProducesResponseType(
             typeof(List<ComprobanteProveedorListaDto>),
             StatusCodes.Status200OK
@@ -61,6 +66,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet("{id:long}")]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         [ProducesResponseType(
             typeof(ComprobanteProveedorListaDto),
             StatusCodes.Status200OK
@@ -145,13 +151,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         cancellationToken
                     );
 
-            if (comprobante is null)
+            if (comprobante is null || !await TieneAlcanceSucursalAsync(id, operar: true, cancellationToken))
             {
-                return NotFound(new
-                {
-                    mensaje =
-                        "El comprobante del proveedor no existe."
-                });
+                return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
             }
 
             if (!comprobante.OrdenCompraId.HasValue ||
@@ -849,6 +851,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet("{id:long}/validacion")]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         public async Task<IActionResult> ObtenerValidacion(
     long id,
     CancellationToken cancellationToken)
@@ -871,13 +874,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         cancellationToken
                     );
 
-            if (comprobante is null)
+            if (comprobante is null || !await TieneAlcanceSucursalAsync(id, operar: false, cancellationToken))
             {
-                return NotFound(new
-                {
-                    mensaje =
-                        "El comprobante del proveedor no existe."
-                });
+                return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
             }
 
             var validacion =
@@ -1043,6 +1042,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet("{id:long}/cuenta-por-pagar")]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -1058,6 +1058,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         "El identificador del comprobante no es válido."
                 });
             }
+
+            if (!await TieneAlcanceSucursalAsync(id, operar: false, cancellationToken))
+                return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
 
             var comprobanteExiste =
                 await _context.ComprobanteProveedor
@@ -1171,6 +1174,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         "no es válido."
                 });
             }
+            if (!await TieneAlcanceSucursalAsync(id, operar: true, cancellationToken))
+                return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
 
             var estrategia =
                 _context.Database.CreateExecutionStrategy();
@@ -1748,6 +1753,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             }
 
             return Ok(resultadoOperacion);
+        }
+
+        private async Task<bool> TieneAlcanceSucursalAsync(long comprobanteId, bool operar, CancellationToken cancellationToken)
+        {
+            var sucursalId = await _context.ComprobanteProveedor
+                .Where(x => x.ComprobanteProveedorId == comprobanteId)
+                .Select(x => x.Recepcion == null ? (int?)null : x.Recepcion.SucursalId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!sucursalId.HasValue) return false;
+            try
+            {
+                if (operar)
+                    await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId.Value, cancellationToken);
+                else
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+                return true;
+            }
+            catch (AlcanceSucursalException)
+            {
+                return false;
+            }
         }
     }
 }

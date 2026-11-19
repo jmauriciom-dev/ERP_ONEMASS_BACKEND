@@ -94,8 +94,8 @@ public sealed class DAPeriodoContable
         Enum.TryParse(estado?.Trim(), true, out valor) && Enum.IsDefined(valor);
 
     private static PeriodoContableDto Proyectar(PeriodoContable x) => new(
-        x.PeriodoContableId, x.Anio, x.Mes, x.Estado.ToString(), x.FechaCierre, x.CerradoPorUsuarioId,
-        x.FechaReapertura, x.ReabiertoPorUsuarioId, x.Habilitado, Convert.ToBase64String(x.RowVersion));
+        x.PeriodoContableId, x.Anio, x.Mes, x.Estado.ToString(), x.FechaCierre,
+        x.FechaReapertura, x.Habilitado, Convert.ToBase64String(x.RowVersion));
 
     private async Task GuardarAsync(CancellationToken cancellationToken)
     {

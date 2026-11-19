@@ -29,20 +29,20 @@ public static class AccesoModulosApi
         new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
         new("/api/planeamiento", ["ANALISTA_PLANEAMIENTO"], ["ANALISTA_PLANEAMIENTO"]),
         new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP"], ["ANALISTA_CXP"]),
-        new("/api/comprobantes-proveedor", ["ANALISTA_CXP", "CONTADOR"], ["ANALISTA_CXP"]),
-        new("/api/cuentas-por-pagar", Finanzas, ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "CONTADOR"]),
+        new("/api/comprobantes-proveedor", [.. Finanzas, .. Supervision], ["ANALISTA_CXP"]),
+        new("/api/cuentas-por-pagar", [.. Finanzas, .. Supervision], ["ANALISTA_CXP"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
-        new("/api/ordenes-pago", Finanzas, ["AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
-        new("/api/pagos-proveedor", [.. Finanzas, RolesErp.Auditor, RolesErp.Gerencia], ["EJECUTOR_TESORERIA"]),
-        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", RolesErp.Auditor, RolesErp.Gerencia], []),
+        new("/api/ordenes-pago", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
+        new("/api/pagos-proveedor", ["EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["EJECUTOR_TESORERIA"]),
+        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia], ["GESTOR_MAESTROS"]),
-        new("/api/entidades-bancarias", [.. Finanzas, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
-        new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA", "GESTOR_MAESTROS"]),
+        new("/api/entidades-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
+        new("/api/cuentas-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
         new("/api/periodos-contables", [.. Finanzas, .. Supervision], ["CONTADOR"]),
         new("/api/parametrizaciones-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
@@ -50,13 +50,13 @@ public static class AccesoModulosApi
         new("/api/motivos-rechazo-pago", Finanzas, ["GESTOR_MAESTROS", "AUTORIZADOR_PAGOS"])
     ];
 
-    public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
+    public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario, bool entornoPruebas = false)
     {
+        if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas) && entornoPruebas) return true;
         if (ruta.StartsWithSegments("/api/solicitudes-area", StringComparison.OrdinalIgnoreCase))
             return metodo is "GET" or "HEAD" ||
                 (metodo is "POST" or "PUT" &&
                  (usuario.IsInRole("SOLICITANTE_AREA") || usuario.IsInRole(RolesErp.AccesoGeneralPruebas)));
-        if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
         // Compras: el permiso de entrar al módulo no autoriza todas sus decisiones.
         // La API aplica estas reglas aunque se invoque sin la interfaz del ERP.
         if (ruta.StartsWithSegments("/api/solicitudes-pedido", StringComparison.OrdinalIgnoreCase))

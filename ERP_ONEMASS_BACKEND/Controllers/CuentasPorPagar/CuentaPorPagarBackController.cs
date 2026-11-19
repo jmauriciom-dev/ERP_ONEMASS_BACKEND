@@ -1,5 +1,6 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
@@ -17,6 +18,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         [ProducesResponseType(
             typeof(List<CuentaPorPagarListaDto>),
             StatusCodes.Status200OK
@@ -32,6 +34,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet("{id:long}")]
+        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
         [ProducesResponseType(
             typeof(CuentaPorPagarDetalleDto),
             StatusCodes.Status200OK

@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
@@ -17,6 +18,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
         DatosInvalidos,
         NoEncontrado,
         Conflicto,
+        NoAutorizado,
         NoProcesable
     }
 
@@ -47,10 +49,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
 
         private readonly ApplicationDbContext _context;
         private readonly ILogger<DAAsientoContable> _logger;
+        private readonly ISucursalScopeService? _sucursalScope;
 
-        public DAAsientoContable(
-            ApplicationDbContext context,
-            ILogger<DAAsientoContable> logger)
+        public DAAsientoContable(ApplicationDbContext context, ILogger<DAAsientoContable> logger, ISucursalScopeService sucursalScope)
+        {
+            _context = context;
+            _logger = logger;
+            _sucursalScope = sucursalScope;
+        }
+
+        public DAAsientoContable(ApplicationDbContext context, ILogger<DAAsientoContable> logger)
         {
             _context = context;
             _logger = logger;
@@ -109,6 +117,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                             TipoErrorAsientoContable.NoEncontrado,
                             "Pago a proveedor no encontrado o inactivo.");
                     }
+                    await ValidarAlcanceProgramacionAsync(pago.OrdenPago.ProgramacionPagoId, operar: true, cancellationToken);
 
                     ValidarRowVersion(
                         pago.RowVersion,
@@ -262,6 +271,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     "El identificador del asiento contable debe ser mayor que cero.");
             }
 
+            var programacionId = await _context.PagoProveedor
+                .Where(x => x.AsientoContableId == asientoContableId && x.Habilitado)
+                .Select(x => (long?)x.OrdenPago.ProgramacionPagoId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!programacionId.HasValue) return null;
+            await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: false, cancellationToken);
             return await ObtenerConsultaInternoAsync(asientoContableId, cancellationToken);
         }
 
@@ -292,6 +307,11 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     TipoErrorAsientoContable.NoEncontrado,
                     "Pago a proveedor no encontrado.");
             }
+            var programacionId = await _context.PagoProveedor
+                .Where(x => x.PagoProveedorId == pagoProveedorId)
+                .Select(x => x.OrdenPago.ProgramacionPagoId)
+                .FirstAsync(cancellationToken);
+            await ValidarAlcanceProgramacionAsync(programacionId, operar: false, cancellationToken);
 
             if (!pago.AsientoContableId.HasValue)
             {
@@ -366,11 +386,23 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                             TipoErrorAsientoContable.NoEncontrado,
                             "Asiento contable no encontrado o inhabilitado.");
                     }
+                    var programacionId = await _context.PagoProveedor
+                        .Where(x => x.AsientoContableId == asientoContableId && x.Habilitado)
+                        .Select(x => (long?)x.OrdenPago.ProgramacionPagoId)
+                        .FirstOrDefaultAsync(cancellationToken);
+                    if (!programacionId.HasValue)
+                        throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, "Asiento contable no encontrado o inhabilitado.");
+                    await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: true, cancellationToken);
 
                     ValidarRowVersion(
                         asiento.RowVersion,
                         rowVersionSolicitado,
                         "El asiento contable fue modificado por otro proceso. Recargue los datos e intente de nuevo.");
+
+                    var ejecutadoPorMismoUsuario = await _context.PagoProveedor
+                        .AnyAsync(x => x.AsientoContableId == asientoContableId && x.OrdenPago.UsuarioEjecutorId == usuarioId, cancellationToken);
+                    if (ejecutadoPorMismoUsuario)
+                        throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó el pago no puede contabilizar su asiento.");
 
                     if (asiento.Estado != EstadoAsientoContable.Propuesto &&
                         asiento.Estado != EstadoAsientoContable.Contabilizado)
@@ -405,7 +437,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                             TotalHaber:             asiento.TotalHaber,
                             Estado:                 asiento.Estado.ToString(),
                             FechaModificacion:      asiento.FechaModificacion,
-                            ModificadoPorUsuarioId: asiento.ModificadoPorUsuarioId,
                             RowVersion:             Convert.ToBase64String(asiento.RowVersion),
                             TipoResultado:          "EXISTENTE",
                             Mensaje:                "El asiento contable ya se encontraba contabilizado.",
@@ -437,7 +468,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                         TotalHaber:             asiento.TotalHaber,
                         Estado:                 asiento.Estado.ToString(),
                         FechaModificacion:      asiento.FechaModificacion,
-                        ModificadoPorUsuarioId: asiento.ModificadoPorUsuarioId,
                         RowVersion:             Convert.ToBase64String(asiento.RowVersion),
                         TipoResultado:          "CONTABILIZADO",
                         Mensaje:                "Asiento contable contabilizado exitosamente.",
@@ -827,6 +857,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
         // Helpers privados
         // ---------------------------------------------------------
 
+        private async Task ValidarAlcanceProgramacionAsync(long programacionId, bool operar, CancellationToken cancellationToken)
+        {
+            if (_sucursalScope is null) return;
+            var sucursales = await _context.ProgramacionPagoDetalle
+                .Where(x => x.ProgramacionPagoId == programacionId)
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                .Distinct().ToListAsync(cancellationToken);
+            if (sucursales.Count != 1 || !sucursales[0].HasValue)
+                throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, "El asiento contable no existe o está fuera del alcance.");
+            try
+            {
+                if (operar) await _sucursalScope.ValidarOperacionSucursalAsync(sucursales[0].GetValueOrDefault(), cancellationToken);
+                else await _sucursalScope.ValidarConsultaSucursalAsync(sucursales[0].GetValueOrDefault(), cancellationToken);
+            }
+            catch (AlcanceSucursalException)
+            {
+                throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, "El asiento contable no existe o está fuera del alcance.");
+            }
+        }
+
         private async Task<AsientoContableConsultaDto?> ObtenerConsultaInternoAsync(
             long asientoContableId,
             CancellationToken cancellationToken)
@@ -896,10 +946,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 TotalHaber:             asiento.TotalHaber,
                 Estado:                 asiento.Estado.ToString(),
                 FechaCreacion:          asiento.FechaCreacion,
-                CreadoPorUsuarioId:     asiento.CreadoPorUsuarioId,
                 Creador:                nombreCreador,
                 FechaModificacion:      asiento.FechaModificacion,
-                ModificadoPorUsuarioId: asiento.ModificadoPorUsuarioId,
                 Habilitado:             asiento.Habilitado,
                 RowVersion:             Convert.ToBase64String(asiento.RowVersion),
                 PagoProveedorId:        pagoVinculado?.PagoProveedorId,

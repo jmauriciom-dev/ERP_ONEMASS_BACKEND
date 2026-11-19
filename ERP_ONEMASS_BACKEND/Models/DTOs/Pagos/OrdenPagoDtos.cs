@@ -21,12 +21,9 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
             ErrorMessage = "El identificador de cuenta bancaria debe ser mayor que cero.")]
         public int CuentaBancariaOrigenId { get; init; }
 
-        /// <summary>
-        /// Token de control de concurrencia de ProgramacionPago,
-        /// codificado en Base64. Opcional; cuando se envía se
-        /// valida contra el RowVersion almacenado.
-        /// </summary>
-        public string? RowVersion { get; init; }
+        /// <summary>Token obligatorio de concurrencia de ProgramacionPago en Base64.</summary>
+        [Required]
+        public string RowVersion { get; init; } = string.Empty;
     }
 
     // =========================================================
