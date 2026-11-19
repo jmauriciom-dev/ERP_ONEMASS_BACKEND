@@ -69,6 +69,7 @@ builder.Services.AddOptions<PaymentsOptions>()
 
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
+builder.Services.AddScoped<DAPrecioProveedorProducto>();
 builder.Services.AddScoped<DAProducto>();
 builder.Services.AddScoped<DAInventario>();
 builder.Services.AddScoped<DAAlmacen>();
