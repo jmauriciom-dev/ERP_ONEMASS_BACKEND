@@ -46,7 +46,9 @@ public static class AccesoModulosApi
         new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia], ["GESTOR_MAESTROS"]),
         new("/api/entidades-bancarias", [.. Finanzas, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/cuentas-bancarias", Finanzas, ["EJECUTOR_TESORERIA", "GESTOR_MAESTROS"]),
-        new("/api/cuentas-contables", Finanzas, ["CONTADOR"]),
+        new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
+        new("/api/periodos-contables", [.. Finanzas, .. Supervision], ["CONTADOR"]),
+        new("/api/parametrizaciones-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
         new("/api/motivos-bloqueo", Finanzas, ["GESTOR_MAESTROS", "ANALISTA_CXP"]),
         new("/api/motivos-rechazo-pago", Finanzas, ["GESTOR_MAESTROS", "AUTORIZADOR_PAGOS"])
     ];
