@@ -33,7 +33,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion
         [Range(1, int.MaxValue, ErrorMessage = "Selecciona un producto.")]
         public int ProductoId { get; set; }
 
-        [Range(0.0001, 999999999, ErrorMessage = "La cantidad debe ser mayor que cero.")]
+        [Range(1, 999999999, ErrorMessage = "La cantidad debe ser al menos una unidad.")]
         public decimal Cantidad { get; set; }
     }
 
