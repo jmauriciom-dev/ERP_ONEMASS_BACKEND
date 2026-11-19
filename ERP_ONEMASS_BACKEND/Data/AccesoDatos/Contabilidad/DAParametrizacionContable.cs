@@ -25,96 +25,117 @@ public sealed class DAParametrizacionContable
 
     public async Task<ParametrizacionContableDto> CrearAsync(ParametrizacionContableCrearDto dto, int usuarioId, CancellationToken cancellationToken = default)
     {
-        await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var valores = await ValidarAsync(dto, null, cancellationToken);
-        await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, null, cancellationToken);
-
-        var ahora = DateTime.UtcNow;
-        var entity = new ParametrizacionContable
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            TipoOperacionCodigo = valores.Operacion,
-            TipoMovimientoCodigo = valores.Movimiento,
-            CuentaDebeId = valores.CuentaDebeId,
-            CuentaHaberId = valores.CuentaHaberId,
-            CentroCostoId = valores.CentroCostoId,
-            MonedaCodigo = valores.Moneda,
-            FechaInicio = valores.FechaInicio,
-            FechaFin = valores.FechaFin,
-            Habilitado = true,
-            FechaCreacion = ahora,
-            CreadoPorUsuarioId = usuarioId
-        };
-        _context.ParametrizacionContable.Add(entity);
-        await GuardarAsync(cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return (await ObtenerPorIdAsync(entity.ParametrizacionContableId, cancellationToken))!;
+            _context.ChangeTracker.Clear();
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var valores = await ValidarAsync(dto, null, cancellationToken);
+            await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, null, cancellationToken);
+
+            var ahora = DateTime.UtcNow;
+            var entity = new ParametrizacionContable
+            {
+                TipoOperacionCodigo = valores.Operacion,
+                TipoMovimientoCodigo = valores.Movimiento,
+                CuentaDebeId = valores.CuentaDebeId,
+                CuentaHaberId = valores.CuentaHaberId,
+                CentroCostoId = valores.CentroCostoId,
+                MonedaCodigo = valores.Moneda,
+                FechaInicio = valores.FechaInicio,
+                FechaFin = valores.FechaFin,
+                Habilitado = true,
+                FechaCreacion = ahora,
+                CreadoPorUsuarioId = usuarioId
+            };
+            _context.ParametrizacionContable.Add(entity);
+            await GuardarAsync(cancellationToken);
+            var creada = await ObtenerPorIdAsync(entity.ParametrizacionContableId, cancellationToken)
+                ?? throw new InvalidOperationException("No fue posible recuperar la parametrización contable creada.");
+            await tx.CommitAsync(cancellationToken);
+            return creada;
+        });
     }
 
     public async Task<ParametrizacionContableDto> ActualizarAsync(int id, ParametrizacionContableEditarDto dto, int usuarioId, CancellationToken cancellationToken = default)
     {
         var rowVersion = RowVersionContabilidad.Decodificar(dto.RowVersion);
-        await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var entity = await _context.ParametrizacionContable.FirstOrDefaultAsync(x => x.ParametrizacionContableId == id, cancellationToken)
-            ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
-        RowVersionContabilidad.Validar(entity.RowVersion, rowVersion, "La parametrización contable cambió. Recargue los datos.");
-        var valores = await ValidarAsync(dto, id, cancellationToken);
-        if (entity.Habilitado)
-            await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, id, cancellationToken);
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var entity = await _context.ParametrizacionContable.FirstOrDefaultAsync(x => x.ParametrizacionContableId == id, cancellationToken)
+                ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
+            RowVersionContabilidad.Validar(entity.RowVersion, rowVersion, "La parametrización contable cambió. Recargue los datos.");
+            var valores = await ValidarAsync(dto, id, cancellationToken);
+            if (entity.Habilitado)
+                await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, id, cancellationToken);
 
-        Aplicar(entity, valores);
-        entity.FechaModificacion = DateTime.UtcNow;
-        entity.ModificadoPorUsuarioId = usuarioId;
-        _context.Entry(entity).Property(x => x.RowVersion).OriginalValue = rowVersion;
-        await GuardarAsync(cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return (await ObtenerPorIdAsync(id, cancellationToken))!;
+            Aplicar(entity, valores);
+            entity.FechaModificacion = DateTime.UtcNow;
+            entity.ModificadoPorUsuarioId = usuarioId;
+            _context.Entry(entity).Property(x => x.RowVersion).OriginalValue = rowVersion;
+            await GuardarAsync(cancellationToken);
+            var actualizada = await ObtenerPorIdAsync(id, cancellationToken)
+                ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
+            await tx.CommitAsync(cancellationToken);
+            return actualizada;
+        });
     }
 
     public async Task<ParametrizacionContableDto> CambiarEstadoAsync(int id, EstadoMaestroContableDto dto, int usuarioId, CancellationToken cancellationToken = default)
     {
         var rowVersion = RowVersionContabilidad.Decodificar(dto.RowVersion);
-        await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var entity = await _context.ParametrizacionContable.FirstOrDefaultAsync(x => x.ParametrizacionContableId == id, cancellationToken)
-            ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
-        RowVersionContabilidad.Validar(entity.RowVersion, rowVersion, "La parametrización contable cambió. Recargue los datos.");
-        if (entity.Habilitado == dto.Habilitado)
-            throw Error(TipoErrorContabilidadMantenimiento.DatosInvalidos, "La parametrización ya tiene el estado solicitado.");
-
-        if (dto.Habilitado)
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            var input = new ParametrizacionContableCrearDto
+            _context.ChangeTracker.Clear();
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var entity = await _context.ParametrizacionContable.FirstOrDefaultAsync(x => x.ParametrizacionContableId == id, cancellationToken)
+                ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
+            RowVersionContabilidad.Validar(entity.RowVersion, rowVersion, "La parametrización contable cambió. Recargue los datos.");
+            if (entity.Habilitado == dto.Habilitado)
+                throw Error(TipoErrorContabilidadMantenimiento.DatosInvalidos, "La parametrización ya tiene el estado solicitado.");
+
+            if (dto.Habilitado)
             {
-                TipoOperacionCodigo = entity.TipoOperacionCodigo,
-                TipoMovimientoCodigo = entity.TipoMovimientoCodigo,
-                CuentaDebeId = entity.CuentaDebeId,
-                CuentaHaberId = entity.CuentaHaberId,
-                CentroCostoId = entity.CentroCostoId,
-                MonedaCodigo = entity.MonedaCodigo ?? string.Empty,
-                FechaInicio = entity.FechaInicio,
-                FechaFin = entity.FechaFin
-            };
-            var valores = await ValidarAsync(input, id, cancellationToken);
-            await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, id, cancellationToken);
-        }
-        else
-        {
-            var usadaPorAsientoContabilizado = await _context.AsientoContable.AnyAsync(a =>
-                a.Habilitado && a.TipoOperacionCodigo == entity.TipoOperacionCodigo &&
-                a.Estado == EstadoAsientoContable.Contabilizado && a.FechaContable >= entity.FechaInicio &&
-                (!entity.FechaFin.HasValue || a.FechaContable <= entity.FechaFin.Value) &&
-                a.Detalles.Any(d => d.CuentaContableId == entity.CuentaDebeId || d.CuentaContableId == entity.CuentaHaberId),
-                cancellationToken);
-            if (usadaPorAsientoContabilizado)
-                throw Error(TipoErrorContabilidadMantenimiento.Conflicto, "No se puede desactivar una parametrización respaldada por un asiento contabilizado.");
-        }
+                var input = new ParametrizacionContableCrearDto
+                {
+                    TipoOperacionCodigo = entity.TipoOperacionCodigo,
+                    TipoMovimientoCodigo = entity.TipoMovimientoCodigo,
+                    CuentaDebeId = entity.CuentaDebeId,
+                    CuentaHaberId = entity.CuentaHaberId,
+                    CentroCostoId = entity.CentroCostoId,
+                    MonedaCodigo = entity.MonedaCodigo ?? string.Empty,
+                    FechaInicio = entity.FechaInicio,
+                    FechaFin = entity.FechaFin
+                };
+                var valores = await ValidarAsync(input, id, cancellationToken);
+                await ValidarSolapamientoAsync(valores.Operacion, valores.Moneda, valores.FechaInicio, valores.FechaFin, id, cancellationToken);
+            }
+            else
+            {
+                var usadaPorAsientoContabilizado = await _context.AsientoContable.AnyAsync(a =>
+                    a.Habilitado && a.TipoOperacionCodigo == entity.TipoOperacionCodigo &&
+                    a.Estado == EstadoAsientoContable.Contabilizado && a.FechaContable >= entity.FechaInicio &&
+                    (!entity.FechaFin.HasValue || a.FechaContable <= entity.FechaFin.Value) &&
+                    a.Detalles.Any(d => d.CuentaContableId == entity.CuentaDebeId || d.CuentaContableId == entity.CuentaHaberId),
+                    cancellationToken);
+                if (usadaPorAsientoContabilizado)
+                    throw Error(TipoErrorContabilidadMantenimiento.Conflicto, "No se puede desactivar una parametrización respaldada por un asiento contabilizado.");
+            }
 
-        entity.Habilitado = dto.Habilitado;
-        entity.FechaModificacion = DateTime.UtcNow;
-        entity.ModificadoPorUsuarioId = usuarioId;
-        _context.Entry(entity).Property(x => x.RowVersion).OriginalValue = rowVersion;
-        await GuardarAsync(cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return (await ObtenerPorIdAsync(id, cancellationToken))!;
+            entity.Habilitado = dto.Habilitado;
+            entity.FechaModificacion = DateTime.UtcNow;
+            entity.ModificadoPorUsuarioId = usuarioId;
+            _context.Entry(entity).Property(x => x.RowVersion).OriginalValue = rowVersion;
+            await GuardarAsync(cancellationToken);
+            var actualizada = await ObtenerPorIdAsync(id, cancellationToken)
+                ?? throw Error(TipoErrorContabilidadMantenimiento.NoEncontrado, "La parametrización contable no existe.");
+            await tx.CommitAsync(cancellationToken);
+            return actualizada;
+        });
     }
 
     private async Task<(string Operacion, string? Movimiento, int CuentaDebeId, int CuentaHaberId, int? CentroCostoId, string Moneda, DateOnly FechaInicio, DateOnly? FechaFin)> ValidarAsync(
