@@ -19,7 +19,6 @@
   <ItemGroup>
     <Folder Include="Controllers\Distribucion\" />
     <Folder Include="Data\AccesoDatos\Distribucion\" />
-    <Folder Include="Migrations\" />
     <Folder Include="Models\DTOs\Distribucion\" />
     <Folder Include="Models\DTOs\NewFolder\" />
 
