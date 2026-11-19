@@ -16,6 +16,7 @@ public static class AccesoModulosApi
     private static readonly Regla[] Reglas =
     [
         new("/api/solicitudes-pedido", Compras, Compras),
+        new("/api/solicitudes-area", Compras, Compras),
         new("/api/solicitudes-cotizacion", Compras, Compras),
         new("/api/ordenes-compra", [.. Compras, "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], Compras),
         new("/api/catalogo-servicios", [.. Compras, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
