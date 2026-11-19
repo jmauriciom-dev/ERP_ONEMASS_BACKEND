@@ -14,7 +14,12 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Seguridad;
 
 [ApiController]
 [Route("api/seguridad")]
-public class SeguridadController(SeguridadService seguridad, ApplicationDbContext db, IConfiguration configuracion) : ControllerBase
+public class SeguridadController(
+    SeguridadService seguridad,
+    ISucursalScopeService sucursalScope,
+    ApplicationDbContext db,
+    IConfiguration configuracion,
+    ILogger<SeguridadController> logger) : ControllerBase
 {
     [AllowAnonymous]
     [EnableRateLimiting("AccesoSeguridad")]
@@ -92,5 +97,169 @@ public class SeguridadController(SeguridadService seguridad, ApplicationDbContex
             return usuario is null ? NotFound() : Ok(usuario);
         }
         catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
+    }
+
+    [Authorize]
+    [HttpGet("me/sucursales")]
+    [ProducesResponseType(typeof(AlcanceSucursalUsuarioDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> MisSucursales(CancellationToken cancellationToken = default)
+    {
+        if (!TryObtenerUsuarioAutenticadoId(out _))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var alcance = await sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var puedeCambiar = alcance.AlcanceGlobalConsulta || alcance.SucursalesConsultaIds.Count > 1;
+
+            var respuesta = new AlcanceSucursalUsuarioDto
+            {
+                UsuarioId = alcance.UsuarioId,
+                AlcanceGlobalConsulta = alcance.AlcanceGlobalConsulta,
+                AlcanceGlobalOperacion = alcance.AlcanceGlobalOperacion,
+                PuedeCambiarSucursal = puedeCambiar,
+                SucursalPrincipalId = alcance.SucursalPrincipalId,
+                Sucursales = alcance.Sucursales.Select(s => new SucursalAutorizadaDto
+                {
+                    SucursalId = s.SucursalId,
+                    Codigo = s.Codigo,
+                    Nombre = s.Nombre,
+                    TipoSucursal = s.TipoSucursal,
+                    EsPrincipal = s.EsPrincipal,
+                    PuedeConsultar = s.PuedeConsultar,
+                    PuedeOperar = s.PuedeOperar
+                }).ToList()
+            };
+
+            return Ok(respuesta);
+        }
+        catch (AlcanceSucursalException ex)
+        {
+            return ex.Tipo switch
+            {
+                TipoErrorAlcanceSucursal.NoAutenticado => Unauthorized(new { mensaje = ex.Message }),
+                TipoErrorAlcanceSucursal.AccesoDenegado => StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message }),
+                _ => BadRequest(new { mensaje = ex.Message })
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error inesperado al resolver el alcance territorial del usuario actual.");
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible consultar el alcance territorial del usuario." });
+        }
+    }
+
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
+    [HttpGet("usuarios/{usuarioId:int}/sucursales")]
+    [ProducesResponseType(typeof(UsuarioSucursalesAdminDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> ObtenerSucursalesUsuario(
+        int usuarioId,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            return BadRequest(new { mensaje = "El identificador del usuario no es válido." });
+        }
+
+        try
+        {
+            var resultado = await seguridad.ObtenerSucursalesUsuarioAsync(usuarioId, cancellationToken);
+            return Ok(resultado);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            return MapearErrorTerritorial(ex);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error inesperado al consultar las asignaciones territoriales del usuario {UsuarioId}.", usuarioId);
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible consultar las asignaciones territoriales del usuario." });
+        }
+    }
+
+    [Authorize(Roles = RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas)]
+    [HttpPut("usuarios/{usuarioId:int}/sucursales")]
+    [ProducesResponseType(typeof(UsuarioSucursalesAdminDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> ActualizarSucursalesUsuario(
+        int usuarioId,
+        [FromBody] ActualizarUsuarioSucursalesDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            return BadRequest(new { mensaje = "El identificador del usuario no es válido." });
+        }
+
+        if (!TryObtenerUsuarioAutenticadoId(out var actorId))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var resultado = await seguridad.ActualizarSucursalesUsuarioAsync(
+                usuarioId,
+                dto,
+                actorId,
+                cancellationToken);
+
+            return Ok(resultado);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            return MapearErrorTerritorial(ex);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Error inesperado al actualizar las asignaciones territoriales del usuario {UsuarioId} por Actor {ActorId}.",
+                usuarioId,
+                actorId);
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible actualizar las asignaciones territoriales del usuario." });
+        }
+    }
+
+    private bool TryObtenerUsuarioAutenticadoId(out int usuarioId)
+    {
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out usuarioId) && usuarioId > 0;
+    }
+
+    private IActionResult MapearErrorTerritorial(SeguridadTerritorialException ex)
+    {
+        var cuerpo = new { mensaje = ex.Message };
+        return ex.Tipo switch
+        {
+            TipoErrorSeguridadTerritorial.Prohibido => StatusCode(StatusCodes.Status403Forbidden, cuerpo),
+            TipoErrorSeguridadTerritorial.NoEncontrado => NotFound(cuerpo),
+            TipoErrorSeguridadTerritorial.Conflicto => Conflict(cuerpo),
+            TipoErrorSeguridadTerritorial.NoProcesable => UnprocessableEntity(cuerpo),
+            _ => BadRequest(cuerpo)
+        };
     }
 }
