@@ -27,9 +27,6 @@ public static class AccesoModulosApi
         new("/api/inventario", [.. Inventario, .. Supervision, "JEFATURA_AREA", "CONTADOR"], ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION", "JEFATURA_AREA"]),
         new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTROL_INVENTARIO", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL", "CONTADOR"]),
         new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
-        new("/api/pedidos-reposicion", Distribucion, Distribucion),
-        new("/api/transporte", Distribucion, ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
-        new("/api/cadena-frio", [.. Distribucion, "CONTROL_INVENTARIO"], ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
         new("/api/planeamiento", ["ANALISTA_PLANEAMIENTO"], ["ANALISTA_PLANEAMIENTO"]),
         new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP"], ["ANALISTA_CXP"]),
         new("/api/comprobantes-proveedor", ["ANALISTA_CXP", "CONTADOR"], ["ANALISTA_CXP"]),
@@ -84,6 +81,48 @@ public static class AccesoModulosApi
             if (metodo == "POST" && TerminaEn(ruta, "/anular"))
                 return TieneRol(usuario, ["ANALISTA_COMPRAS", "COMITE_COMPRAS"]);
             return metodo is "POST" or "PUT" && usuario.IsInRole("ANALISTA_COMPRAS");
+        }
+        if (ruta.StartsWithSegments("/api/pedidos-reposicion", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, Distribucion);
+            if (metodo == "PUT" && TerminaEn(ruta, "/hoja-picking/recoleccion"))
+                return usuario.IsInRole("OPERARIO_CEDI");
+            if (metodo != "POST") return false;
+            if (string.Equals(ruta.Value?.TrimEnd('/'), "/api/pedidos-reposicion", StringComparison.OrdinalIgnoreCase)
+                || TerminaEn(ruta, "/recepcion")) return usuario.IsInRole("OPERADOR_TIENDA");
+            if (TerminaEn(ruta, "/validar-stock") || TerminaEn(ruta, "/hoja-picking")
+                || TerminaEn(ruta, "/empaque/verificar") || TerminaEn(ruta, "/guia-remision")
+                || TerminaEn(ruta, "/transporte/asignar")) return usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            if (TerminaEn(ruta, "/hoja-picking/confirmar") || TerminaEn(ruta, "/empaque")
+                || TerminaEn(ruta, "/transporte/despachar")) return usuario.IsInRole("OPERARIO_CEDI");
+            if (TerminaEn(ruta, "/transporte/llegada")) return usuario.IsInRole("CONDUCTOR");
+            return false;
+        }
+        if (ruta.StartsWithSegments("/api/transporte", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, Distribucion);
+            if (metodo == "POST" && (TerminaEn(ruta, "/incidencias") || TerminaEn(ruta, "/evidencias")))
+                return usuario.IsInRole("CONDUCTOR");
+            if (metodo == "POST" && TerminaEn(ruta, "/resolver"))
+                return usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            if (ruta.StartsWithSegments("/api/transporte/vehiculos", StringComparison.OrdinalIgnoreCase)
+                || ruta.StartsWithSegments("/api/transporte/conductores", StringComparison.OrdinalIgnoreCase)
+                || ruta.StartsWithSegments("/api/transporte/rutas", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" or "DELETE" && usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            if (metodo == "PUT" && TerminaEn(ruta, "/flete"))
+                return usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            return false;
+        }
+        if (ruta.StartsWithSegments("/api/cadena-frio", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Distribucion, "CONTROL_INVENTARIO"]);
+            if (metodo == "POST" && TerminaEn(ruta, "/lecturas"))
+                return usuario.IsInRole("CONDUCTOR");
+            if (metodo == "POST" && TerminaEn(ruta, "/atender"))
+                return usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            if (ruta.StartsWithSegments("/api/cadena-frio/camaras", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" or "DELETE" && usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            return false;
         }
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
             metodo is not ("GET" or "HEAD") &&
