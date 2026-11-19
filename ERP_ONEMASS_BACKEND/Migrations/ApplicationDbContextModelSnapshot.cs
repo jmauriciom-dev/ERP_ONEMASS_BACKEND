@@ -4417,6 +4417,82 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("MotivoRechazoPago");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.PrecioProveedorProducto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Fuente")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MonedaCodigo")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<int>("PlazoEntregaDias")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PrecioUnitario")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProveedorId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly?>("VigenteHasta")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MonedaCodigo");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("ProveedorId", "ProductoId")
+                        .IsUnique();
+
+                    b.ToTable("PrecioProveedorProducto", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PrecioProveedorProducto_Fuente", "[Fuente] IN ('REFERENCIAL_DEMO','INFORMADO_PROVEEDOR')");
+
+                            t.HasCheckConstraint("CK_PrecioProveedorProducto_Plazo", "[PlazoEntregaDias] BETWEEN 1 AND 365");
+
+                            t.HasCheckConstraint("CK_PrecioProveedorProducto_Precio", "[PrecioUnitario] > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", b =>
                 {
                     b.Property<int>("Id")
@@ -8932,6 +9008,33 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("Producto");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.PrecioProveedorProducto", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Moneda", "Moneda")
+                        .WithMany()
+                        .HasForeignKey("MonedaCodigo")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Moneda");
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Producto", b =>

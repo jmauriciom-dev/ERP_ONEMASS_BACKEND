@@ -131,11 +131,30 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
+        public Task<bool> EsCreadorAsync(long id, int usuarioId, CancellationToken cancellationToken = default) =>
+            _context.SolicitudPedido.AsNoTracking()
+                .AnyAsync(s => s.Id == id && s.CreadoPorUsuarioId == usuarioId, cancellationToken);
+
+        public async Task<bool> PuedeDecidirAsync(
+            long id,
+            int usuarioId,
+            bool accesoGlobal,
+            CancellationToken cancellationToken = default)
+        {
+            if (accesoGlobal) return true;
+            var creador = await _context.SolicitudPedido.AsNoTracking()
+                .Where(s => s.Id == id)
+                .Select(s => s.CreadoPorUsuarioId)
+                .FirstOrDefaultAsync(cancellationToken);
+            return creador.HasValue && creador.Value != usuarioId;
+        }
+
         // ---------- Registrar / Corregir ----------
 
         public async Task<SolicitudPedidoDto> CrearAsync(
             SolicitudPedidoGuardarDto dto,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? actorId = null)
         {
             if (dto.SucursalId <= 0)
             {
@@ -161,6 +180,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 try
                 {
                     var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                    var usuarioId = ResolverActorId(actorId, alcance.UsuarioId);
                     await _sucursalScope.ValidarOperacionSucursalAsync(dto.SucursalId, cancellationToken);
 
                     var tipo = await ValidarCabeceraAsync(dto, cancellationToken);
@@ -170,7 +190,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     {
                         Numero = numero,
                         AreaSolicitante = dto.AreaSolicitante.Trim(),
-                        CreadoPorUsuarioId = alcance.UsuarioId,
+                        CreadoPorUsuarioId = usuarioId,
                         SucursalId = dto.SucursalId,
                         CentroCostoId = dto.CentroCostoId,
                         Tipo = tipo,
@@ -206,13 +226,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             long id,
             SolicitudPedidoGuardarDto dto,
             int? solicitanteId = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var usuarioId = ResolverActorId(actorId, alcance.UsuarioId);
             await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
 
             if (solicitanteId.HasValue && solicitud.CreadoPorUsuarioId != solicitanteId)
@@ -256,6 +279,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     solicitud.MotivoRechazo = null;
                     solicitud.FechaDecision = null;
                     solicitud.FechaModificacion = DateTime.UtcNow;
+                    solicitud.ModificadoPorUsuarioId = usuarioId;
 
                     foreach (var d in detalles)
                     {
@@ -282,13 +306,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Autorización de la jefatura ----------
 
-        public async Task<SolicitudPedidoDto?> AprobarAsync(long id, CancellationToken cancellationToken = default)
+        public async Task<SolicitudPedidoDto?> AprobarAsync(
+            long id,
+            CancellationToken cancellationToken = default,
+            int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var usuarioId = ResolverActorId(actorId, alcance.UsuarioId);
             await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
 
             if (solicitud.Estado != EstadoSolicitudPedido.PendienteAutorizacion)
@@ -301,6 +330,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = null;
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = usuarioId;
 
             await _context.SaveChangesAsync(cancellationToken);
             return await ObtenerAsync(id, cancellationToken: cancellationToken);
@@ -309,13 +339,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         public async Task<SolicitudPedidoDto?> RechazarAsync(
             long id,
             string motivo,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var usuarioId = ResolverActorId(actorId, alcance.UsuarioId);
             await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
 
             if (solicitud.Estado != EstadoSolicitudPedido.PendienteAutorizacion)
@@ -328,12 +361,25 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = motivo.Trim();
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = usuarioId;
 
             await _context.SaveChangesAsync(cancellationToken);
             return await ObtenerAsync(id, cancellationToken: cancellationToken);
         }
 
         // ---------- Auxiliares ----------
+
+        private static int ResolverActorId(int? actorId, int usuarioId)
+        {
+            if (actorId.HasValue && actorId.Value != usuarioId)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "El usuario de auditoría no coincide con la sesión autenticada.");
+            }
+
+            return usuarioId;
+        }
 
         private async Task ValidarPermisoConsultaAsync(
             SolicitudPedido solicitud,
@@ -416,6 +462,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var detalles = new List<SolicitudPedidoDetalle>();
             var linea = 1;
+
+            if (dto.Detalles.Any(d => d.Cantidad <= 0 || d.Cantidad != decimal.Truncate(d.Cantidad)))
+                throw new SolicitudPedidoValidacionException("Las cantidades deben ser unidades enteras mayores que cero.");
 
             if (tipo == TipoSolicitudPedido.Material || tipo == TipoSolicitudPedido.Activo)
             {
