@@ -1,0 +1,92 @@
+/*
+  Carga de demostración. NO son tarifas reales ni ofertas recibidas de estas empresas.
+  Requiere la migración ListasPreciosProveedor_Dylan.
+  No cambia ni borra proveedores, productos o precios existentes.
+  Cambiar @Aplicar a 1 únicamente después de revisar la vista previa.
+*/
+SET NOCOUNT ON;
+DECLARE @Aplicar bit = 0;
+DECLARE @BaseEsperada sysname = N'bd-erp-onemass-2026';
+
+IF DB_NAME() <> @BaseEsperada
+    THROW 51070, 'La base seleccionada no es la base esperada. No se aplico la carga.', 1;
+IF OBJECT_ID(N'dbo.PrecioProveedorProducto', N'U') IS NULL
+    THROW 51071, 'Falta aplicar la migracion de listas de precios.', 1;
+IF NOT EXISTS (SELECT 1 FROM dbo.Moneda WHERE MonedaCodigo = 'PEN' AND Habilitada = 1)
+    THROW 51072, 'PEN no esta habilitada en Moneda.', 1;
+
+DECLARE @Empresas TABLE (
+    Ruc varchar(11) PRIMARY KEY,
+    RazonSocial nvarchar(200),
+    NombreComercial nvarchar(200),
+    Factor decimal(5,4),
+    PlazoDias int
+);
+INSERT INTO @Empresas VALUES
+    ('20100055237', N'ALICORP S.A.A.', N'Alicorp', 0.7000, 5),
+    ('20608300393', N'COMPAÑÍA FOOD RETAIL S.A.C.', N'Food Retail', 0.7300, 3),
+    ('20251995967', N'PERUANA DE MOLDEADOS S.A.C.', N'Pamolsa', 0.7600, 2);
+
+-- El RUC 20251993748 no corresponde al RUC oficial de Pamolsa.
+IF EXISTS (SELECT 1 FROM dbo.Proveedor
+           WHERE Ruc = '20251993748'
+             AND (UPPER(RazonSocial) LIKE '%PAMOLSA%' OR UPPER(RazonSocial) LIKE '%MOLDEADOS%'))
+    THROW 51073, 'Hay una ficha Pamolsa con otro RUC. Revisarla antes de la carga; este script no la modifica.', 1;
+
+SELECT DB_NAME() AS BaseActual, @Aplicar AS Aplicar,
+       (SELECT COUNT(*) FROM dbo.Producto WHERE TipoCatalogo = 'MATERIAL' AND Activo = 1 AND Habilitado = 1 AND PrecioVentaBase > 0) AS MaterialesConPrecioVenta,
+       (SELECT COUNT(*) FROM @Empresas) AS ProveedoresPropuestos;
+SELECT e.Ruc, e.RazonSocial AS RazonSocialPropuesta,
+       p.ProveedorId, p.RazonSocial AS RazonSocialActual,
+       e.Factor, e.PlazoDias
+FROM @Empresas e LEFT JOIN dbo.Proveedor p ON p.Ruc = e.Ruc;
+SELECT TOP (30) p.SKU, p.Nombre, p.PrecioVentaBase AS PrecioVentaSoloParaCalculo,
+       e.NombreComercial,
+       CAST(ROUND(p.PrecioVentaBase * e.Factor, 2) AS decimal(18,2)) AS PrecioReferencialDemo,
+       e.PlazoDias
+FROM dbo.Producto p CROSS JOIN @Empresas e
+WHERE p.TipoCatalogo = 'MATERIAL' AND p.Activo = 1 AND p.Habilitado = 1 AND p.PrecioVentaBase > 0
+ORDER BY p.SKU, e.Ruc;
+
+IF @Aplicar = 0 RETURN;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+    INSERT INTO dbo.Proveedor
+        (Ruc, RazonSocial, NombreComercial, MonedaCodigo, CondicionPagoDias,
+         Estado, Habilitado, FechaCreacion)
+    SELECT e.Ruc, e.RazonSocial, e.NombreComercial, 'PEN', 30,
+           'ACTIVO', 1, SYSUTCDATETIME()
+    FROM @Empresas e
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.Proveedor p WITH (UPDLOCK, HOLDLOCK) WHERE p.Ruc = e.Ruc);
+
+    IF EXISTS (SELECT 1 FROM @Empresas e JOIN dbo.Proveedor p ON p.Ruc = e.Ruc
+               WHERE p.MonedaCodigo <> 'PEN' OR p.Estado <> 'ACTIVO' OR p.Habilitado = 0)
+        THROW 51074, 'Uno de los proveedores existentes no esta activo o no usa PEN.', 1;
+
+    INSERT INTO dbo.PrecioProveedorProducto
+        (ProveedorId, ProductoId, PrecioUnitario, MonedaCodigo, PlazoEntregaDias,
+         Fuente, VigenteHasta, Habilitado, FechaCreacion)
+    SELECT proveedor.ProveedorId, producto.Id,
+           CAST(ROUND(producto.PrecioVentaBase * e.Factor, 2) AS decimal(18,2)),
+           'PEN', e.PlazoDias, 'REFERENCIAL_DEMO', NULL, 1, SYSUTCDATETIME()
+    FROM @Empresas e
+    JOIN dbo.Proveedor proveedor ON proveedor.Ruc = e.Ruc
+    CROSS JOIN dbo.Producto producto
+    WHERE producto.TipoCatalogo = 'MATERIAL' AND producto.Activo = 1
+      AND producto.Habilitado = 1 AND producto.PrecioVentaBase > 0
+      AND ROUND(producto.PrecioVentaBase * e.Factor, 2) > 0
+      AND NOT EXISTS (SELECT 1 FROM dbo.PrecioProveedorProducto lista WITH (UPDLOCK, HOLDLOCK)
+                      WHERE lista.ProveedorId = proveedor.ProveedorId AND lista.ProductoId = producto.Id);
+
+    COMMIT TRANSACTION;
+    SELECT proveedor.Ruc, proveedor.RazonSocial, COUNT(*) AS PreciosReferenciales
+    FROM dbo.PrecioProveedorProducto lista
+    JOIN dbo.Proveedor proveedor ON proveedor.ProveedorId = lista.ProveedorId
+    JOIN @Empresas e ON e.Ruc = proveedor.Ruc
+    GROUP BY proveedor.Ruc, proveedor.RazonSocial;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;

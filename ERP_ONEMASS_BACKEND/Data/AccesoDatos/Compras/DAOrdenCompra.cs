@@ -341,6 +341,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 throw new InvalidOperationException("La orden debe tener al menos un ítem.");
             }
+            if (dto.Detalles.Any(d => d.CantidadOrdenada <= 0 || d.CantidadOrdenada != decimal.Truncate(d.CantidadOrdenada)))
+                throw new InvalidOperationException("Las cantidades de la orden deben ser unidades enteras mayores que cero.");
 
             var tipo = dto.TipoCompra.Trim().ToUpperInvariant();
             if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)
