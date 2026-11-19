@@ -1,5 +1,8 @@
+using System.Security.Claims;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 
@@ -9,6 +12,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
     [Route("api/programaciones-pago")]
     public class ProgramacionPagoBackController : ControllerBase
     {
+        private const string RolesLectura = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
         private readonly DAProgramacionPago _daProgramacionPago;
         private readonly DAOrdenPago _daOrdenPago;
         private readonly ILogger<ProgramacionPagoBackController> _logger;
@@ -24,6 +28,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         }
 
         [HttpGet]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(List<ProgramacionPagoListaDto>),
             StatusCodes.Status200OK
@@ -39,6 +44,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         }
 
         [HttpGet("{id:long}")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(ProgramacionPagoDetalleRespuestaDto),
             StatusCodes.Status200OK
@@ -74,6 +80,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         }
 
         [HttpPost("{id:long}/enviar-autorizacion")]
+        [Authorize(Roles = "PROGRAMADOR_PAGOS," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(
             typeof(EnviarAutorizacionProgramacionPagoDto),
             StatusCodes.Status200OK
@@ -87,8 +94,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         {
             try
             {
+                if (!TryUsuarioId(out var usuarioId)) return Forbid();
                 var respuesta = await _daProgramacionPago.EnviarAAutorizacionAsync(
                     id,
+                    usuarioId,
                     cancellationToken
                 );
 
@@ -101,12 +110,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                 {
                     TipoErrorProgramacionPago.NoEncontrado => NotFound(respuesta),
                     TipoErrorProgramacionPago.Conflicto => Conflict(respuesta),
+                    TipoErrorProgramacionPago.NoAutorizado => StatusCode(StatusCodes.Status403Forbidden, respuesta),
                     _ => BadRequest(respuesta)
                 };
             }
         }
 
         [HttpGet("{id:long}/autorizaciones")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(List<AutorizacionPagoDto>),
             StatusCodes.Status200OK
@@ -142,6 +153,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         }
 
         [HttpPatch("{programacionId:long}/autorizaciones/{autorizacionId:long}/decision")]
+        [Authorize(Roles = "AUTORIZADOR_PAGOS," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(
             typeof(DecisionAutorizacionPagoRespuestaDto),
             StatusCodes.Status200OK
@@ -159,9 +171,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         {
             try
             {
+                if (!TryUsuarioId(out var usuarioId)) return Forbid();
                 var respuesta = await _daProgramacionPago.DecidirAutorizacionAsync(
                     programacionId,
                     autorizacionId,
+                    usuarioId,
                     solicitud,
                     cancellationToken
                 );
@@ -196,6 +210,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         }
 
         [HttpPost]
+        [Authorize(Roles = "PROGRAMADOR_PAGOS," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(
             typeof(ProgramacionPagoCreadaDto),
             StatusCodes.Status201Created
@@ -209,8 +224,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         {
             try
             {
+                if (!TryUsuarioId(out var usuarioId)) return Forbid();
                 var programacion = await _daProgramacionPago.CrearAsync(
                     solicitud,
+                    usuarioId,
                     cancellationToken
                 );
 
@@ -227,6 +244,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                 {
                     TipoErrorProgramacionPago.NoEncontrado => NotFound(respuesta),
                     TipoErrorProgramacionPago.Conflicto => Conflict(respuesta),
+                    TipoErrorProgramacionPago.NoAutorizado => StatusCode(StatusCodes.Status403Forbidden, respuesta),
                     _ => BadRequest(respuesta)
                 };
             }
@@ -244,6 +262,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         /// TipoResultado = "EXISTENTE").
         /// </summary>
         [HttpPost("{programacionId:long}/generar-orden-pago")]
+        [Authorize(Roles = "EJECUTOR_TESORERIA," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(
             typeof(OrdenPagoGeneradaDto),
             StatusCodes.Status201Created
@@ -279,8 +298,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
 
             try
             {
+                if (!TryUsuarioId(out var usuarioId)) return Forbid();
                 var resultado = await _daOrdenPago.GenerarAsync(
                     programacionId,
+                    usuarioId,
                     solicitud,
                     cancellationToken
                 );
@@ -326,5 +347,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                 );
             }
         }
+
+        private bool TryUsuarioId(out int usuarioId) =>
+            int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out usuarioId) && usuarioId > 0;
     }
 }

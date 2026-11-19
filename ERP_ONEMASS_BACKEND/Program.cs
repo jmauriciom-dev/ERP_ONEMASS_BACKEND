@@ -115,6 +115,7 @@ builder.Services.AddScoped<DAValidacionModelo>();
 builder.Services.AddScoped<DAClasificacionAbc>();
 builder.Services.AddScoped<DAPoliticaStock>();
 builder.Services.AddScoped<DANecesidadReposicion>();
+builder.Services.AddScoped<DAPlanReabastecimiento>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";
@@ -149,13 +150,29 @@ app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseRateLimiter();
 app.UseAuthentication();
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
+{
+    app.Use(async (context, next) =>
+    {
+        foreach (var identity in context.User.Identities)
+        {
+            foreach (var claim in identity.FindAll(identity.RoleClaimType).Where(x => x.Value == RolesErp.AccesoGeneralPruebas).ToArray())
+                identity.RemoveClaim(claim);
+        }
+        await next();
+    });
+}
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api") &&
         !context.Request.Path.StartsWithSegments("/api/seguridad") &&
         !context.Request.Path.StartsWithSegments("/api/salud") &&
         context.User.Identity?.IsAuthenticated == true &&
-        !AccesoModulosApi.Permitido(context.Request.Path, context.Request.Method, context.User))
+        !AccesoModulosApi.Permitido(
+            context.Request.Path,
+            context.Request.Method,
+            context.User,
+            app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")))
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;

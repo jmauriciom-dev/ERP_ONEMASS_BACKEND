@@ -212,12 +212,12 @@ public sealed class CuentaBancariaMaintenanceTests
         var pruebas = Usuario(RolesErp.AccesoGeneralPruebas);
         Assert.Equal(StatusCodes.Status401Unauthorized, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), anonimo));
         Assert.Equal(StatusCodes.Status403Forbidden, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), sinRol));
-        Assert.Equal(StatusCodes.Status200OK, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), ejecutor));
+        Assert.Equal(StatusCodes.Status403Forbidden, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), ejecutor));
         Assert.Equal(StatusCodes.Status200OK, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), gestor));
         Assert.Equal(StatusCodes.Status200OK, await AutorizarAsync(nameof(CuentaBancariaApiController.Crear), pruebas));
         Assert.False(AccesoModulosApi.Permitido("/api/cuentas-bancarias", "POST", sinRol));
         Assert.True(AccesoModulosApi.Permitido("/api/cuentas-bancarias", "POST", gestor));
-        Assert.True(AccesoModulosApi.Permitido("/api/cuentas-bancarias", "POST", pruebas));
+        Assert.True(AccesoModulosApi.Permitido("/api/cuentas-bancarias", "POST", pruebas, entornoPruebas: true));
     }
 
     [Fact]
@@ -231,12 +231,13 @@ public sealed class CuentaBancariaMaintenanceTests
             Codigo = "PRG-TEST-1",
             MonedaCodigo = "PEN",
             ImporteTotal = 59m,
-            Estado = EstadoProgramacionPago.Autorizada
+            Estado = EstadoProgramacionPago.Autorizada,
+            RowVersion = Array.Empty<byte>()
         });
         await db.SaveChangesAsync();
         var da = new DAOrdenPago(db, NullLogger<DAOrdenPago>.Instance);
 
-        var generated = await da.GenerarAsync(1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1 });
+        var generated = await da.GenerarAsync(1, 1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1, RowVersion = string.Empty });
 
         Assert.Equal("CREADO", generated.TipoResultado);
         Assert.Equal(59m, generated.Importe);
@@ -251,11 +252,11 @@ public sealed class CuentaBancariaMaintenanceTests
         f.Db.ProgramacionPago.Add(new ProgramacionPago
         {
             ProgramacionPagoId = 1, Codigo = "PRG-TEST-1", MonedaCodigo = "PEN",
-            ImporteTotal = 59m, Estado = EstadoProgramacionPago.Autorizada
+            ImporteTotal = 59m, Estado = EstadoProgramacionPago.Autorizada, RowVersion = Array.Empty<byte>()
         });
         await f.Db.SaveChangesAsync();
         var da = new DAOrdenPago(f.Db, NullLogger<DAOrdenPago>.Instance);
-        await Assert.ThrowsAsync<OrdenPagoException>(() => da.GenerarAsync(1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1 }));
+        await Assert.ThrowsAsync<OrdenPagoException>(() => da.GenerarAsync(1, 1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1, RowVersion = string.Empty }));
         Assert.Empty(await f.Db.OrdenPago.ToListAsync());
 
         var bank = await f.Db.EntidadBancaria.SingleAsync();
@@ -264,7 +265,7 @@ public sealed class CuentaBancariaMaintenanceTests
         var account = await f.Db.CuentaBancaria.SingleAsync();
         account.LimiteOperacion = 59m;
         await f.Db.SaveChangesAsync();
-        await Assert.ThrowsAsync<OrdenPagoException>(() => da.GenerarAsync(1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1 }));
+        await Assert.ThrowsAsync<OrdenPagoException>(() => da.GenerarAsync(1, 1, new GenerarOrdenPagoDto { CuentaBancariaOrigenId = 1, RowVersion = string.Empty }));
         Assert.Empty(await f.Db.OrdenPago.ToListAsync());
     }
 

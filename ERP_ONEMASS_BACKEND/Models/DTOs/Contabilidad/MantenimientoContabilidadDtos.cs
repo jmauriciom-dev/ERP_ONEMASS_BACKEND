@@ -66,9 +66,7 @@ public sealed record PeriodoContableDto(
     int Mes,
     string Estado,
     DateTimeOffset? FechaCierre,
-    int? CerradoPorUsuarioId,
     DateTimeOffset? FechaReapertura,
-    int? ReabiertoPorUsuarioId,
     bool Habilitado,
     string RowVersion);
 

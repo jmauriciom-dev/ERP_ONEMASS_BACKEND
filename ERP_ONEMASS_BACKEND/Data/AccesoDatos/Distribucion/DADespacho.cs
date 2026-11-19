@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 
@@ -22,10 +23,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
         private readonly ApplicationDbContext _context;
         private readonly ILogger<DADespacho> _logger;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DADespacho(ApplicationDbContext context, ILogger<DADespacho> logger)
+        public DADespacho(ApplicationDbContext context, ISucursalScopeService sucursalScope, ILogger<DADespacho> logger)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
             _logger = logger;
         }
 
@@ -418,6 +421,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                         .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
                         .FirstOrDefaultAsync();
                     var costo = ultimoKardex?.CostoUnitario ?? 0m;
+                    var alcanceActual = await _sucursalScope.ObtenerAlcanceActualAsync();
                     var movimiento = new MovimientoInventario
                     {
                         ProductoId = linea.ProductoId,
@@ -427,7 +431,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                         Cantidad = cantidad,
                         DocumentoReferencia = referencia,
                         FechaMovimiento = fecha,
-                        Observacion = $"Despacho de pedido {pedido.Numero}"
+                        Observacion = $"Despacho de pedido {pedido.Numero}",
+                        FechaCreacion = DateTime.UtcNow,
+                        CreadoPorUsuarioId = alcanceActual.UsuarioId
                     };
                     _context.MovimientoInventario.Add(movimiento);
                     _context.Kardex.Add(new Kardex
@@ -635,6 +641,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                                     && k.MovimientoInventario.DocumentoReferencia == referencia)
                         .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
                         .Select(k => (decimal?)k.CostoUnitario).FirstOrDefaultAsync() ?? 0m;
+                    var alcanceActual = await _sucursalScope.ObtenerAlcanceActualAsync();
                     var movimiento = new MovimientoInventario
                     {
                         ProductoId = linea.ProductoId,
@@ -643,7 +650,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                         Cantidad = cantidad,
                         DocumentoReferencia = referencia,
                         FechaMovimiento = fecha,
-                        Observacion = $"Recepción de pedido {pedido.Numero}"
+                        Observacion = $"Recepción de pedido {pedido.Numero}",
+                        FechaCreacion = DateTime.UtcNow,
+                        CreadoPorUsuarioId = alcanceActual.UsuarioId
                     };
                     _context.MovimientoInventario.Add(movimiento);
                     _context.Kardex.Add(new Kardex

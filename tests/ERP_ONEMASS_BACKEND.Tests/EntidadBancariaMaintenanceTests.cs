@@ -199,7 +199,7 @@ public sealed class EntidadBancariaMaintenanceTests
         await using var f = await Fixture.CrearAsync();
         var pruebas = Usuario(RolesErp.AccesoGeneralPruebas);
         Assert.Equal(StatusCodes.Status200OK, await AutorizarAsync(nameof(EntidadBancariaApiController.Crear), pruebas));
-        Assert.True(AccesoModulosApi.Permitido("/api/entidades-bancarias", "POST", pruebas));
+        Assert.True(AccesoModulosApi.Permitido("/api/entidades-bancarias", "POST", pruebas, entornoPruebas: true));
         Assert.IsType<CreatedAtActionResult>(await f.Controller.Crear(f.Dto(), CancellationToken.None));
     }
 

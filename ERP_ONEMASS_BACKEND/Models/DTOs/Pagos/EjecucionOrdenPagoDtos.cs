@@ -27,9 +27,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
 
         public decimal? ImporteConfirmado { get; set; }
 
-        public int? UsuarioEjecutorId { get; set; }
-
-        public string? RowVersion { get; set; }
+        [Required]
+        public string RowVersion { get; set; } = string.Empty;
     }
 
     // =========================================================
@@ -71,7 +70,6 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
         string EstadoOrden,
         DateTimeOffset? FechaEnvio,
         string? ReferenciaEnvio,
-        int? UsuarioEjecutorId,
         RespuestaBancariaDto RespuestaBancaria,
         List<PagoProveedorDto> PagosProveedor,
         string RowVersion,
