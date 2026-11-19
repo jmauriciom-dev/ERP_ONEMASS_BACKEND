@@ -14,7 +14,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
         private const string RolesLectura =
             "GESTOR_MAESTROS,ANALISTA_COMPRAS,OPERADOR_RECEPCION,CONTROL_INVENTARIO," +
             "COORDINADOR_DISTRIBUCION,ANALISTA_PLANEAMIENTO," +
-            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.Administrador + "," + RolesErp.AccesoGeneralPruebas;
 
         private const string RolesEscritura =
             "GESTOR_MAESTROS," + RolesErp.AccesoGeneralPruebas;
