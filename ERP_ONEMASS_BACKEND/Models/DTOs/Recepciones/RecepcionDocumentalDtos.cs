@@ -9,7 +9,9 @@ public class RegistrarLlegadaDto
     public string NumeroOC { get; set; } = "";
 
     [Required(ErrorMessage = "La placa es obligatoria.")]
-    [RegularExpression(@"^[A-Za-z0-9]{3}-[A-Za-z0-9]{3}$", ErrorMessage = "La placa debe tener el formato ABC-123.")]
+    [RegularExpression(
+        @"^[A-Za-z0-9]{3}-[A-Za-z0-9]{3}$",
+        ErrorMessage = "La placa debe tener el formato ABC-123.")]
     public string Placa { get; set; } = "";
 
     [Required(ErrorMessage = "El transportista es obligatorio.")]
@@ -17,7 +19,9 @@ public class RegistrarLlegadaDto
     public string Transportista { get; set; } = "";
 
     [Required(ErrorMessage = "El RUC del transportista es obligatorio.")]
-    [RegularExpression(@"^\d{11}$", ErrorMessage = "El RUC del transportista debe tener 11 dígitos.")]
+    [RegularExpression(
+        @"^\d{11}$",
+        ErrorMessage = "El RUC del transportista debe tener 11 dígitos.")]
     public string RucTransportista { get; set; } = "";
 
     [Required(ErrorMessage = "El nombre del conductor es obligatorio.")]
@@ -38,6 +42,7 @@ public class RecepcionDto
     public long Id { get; set; }
     public string Numero { get; set; } = "";
     public string NumeroOC { get; set; } = "";
+    public int? SucursalId { get; set; }
     public string Proveedor { get; set; } = "";
     public string RucProveedor { get; set; } = "";
     public string Placa { get; set; } = "";
@@ -67,6 +72,7 @@ public class RecepcionDto
 public class OrdenPendienteDto
 {
     public long OrdenCompraId { get; set; }
+    public int? SucursalId { get; set; }
     public string Numero { get; set; } = "";
     public int ProveedorId { get; set; }
     public string Proveedor { get; set; } = "";
@@ -88,8 +94,8 @@ public class VerificarGuiaDto
     [Required(ErrorMessage = "El número de la guía es obligatorio.")]
     [MaxLength(8)]
     public string Numero { get; set; } = "";
-    public string? FechaEmision { get; set; }
 
+    public string? FechaEmision { get; set; }
 }
 
 public class GuiaVerificadaDto
@@ -111,11 +117,13 @@ public class GuiaVerificadaDto
         public string Estado { get; set; } = "";
     }
 }
+
 public class RecepcionBandejaDto
 {
     public long Id { get; set; }
     public string Numero { get; set; } = "";
     public string NumeroOC { get; set; } = "";
+    public int? SucursalId { get; set; }
     public string Proveedor { get; set; } = "";
     public DateTime FechaLlegada { get; set; }
     public string Guia { get; set; } = "";
