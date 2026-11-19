@@ -3,6 +3,7 @@ using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,7 @@ public sealed class SolicitudesAreaController(
     }
 
     [HttpPost]
+    [Authorize(Roles = "SOLICITANTE_AREA," + RolesErp.AccesoGeneralPruebas)]
     public async Task<IActionResult> Crear(SolicitudPedidoGuardarDto datos)
     {
         try
@@ -43,11 +45,12 @@ public sealed class SolicitudesAreaController(
     }
 
     [HttpPut("{id:long}")]
+    [Authorize(Roles = "SOLICITANTE_AREA," + RolesErp.AccesoGeneralPruebas)]
     public async Task<IActionResult> Corregir(long id, SolicitudPedidoGuardarDto datos)
     {
         try
         {
-            var solicitud = await solicitudes.CorregirAsync(id, datos, UsuarioId);
+            var solicitud = await solicitudes.CorregirAsync(id, datos, UsuarioId, UsuarioId);
             return solicitud is null ? NotFound(new { mensaje = "Solicitud no encontrada." }) : Ok(solicitud);
         }
         catch (InvalidOperationException ex)

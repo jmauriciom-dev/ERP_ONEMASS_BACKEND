@@ -134,7 +134,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         }
 
         // Actividad "Corregir solicitud": solo si la jefatura la rechazó. Vuelve a autorización.
-        public async Task<SolicitudPedidoDto?> CorregirAsync(long id, SolicitudPedidoGuardarDto dto, int? solicitanteId = null)
+        public async Task<SolicitudPedidoDto?> CorregirAsync(
+            long id, SolicitudPedidoGuardarDto dto, int? solicitanteId = null, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado
@@ -172,6 +173,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     solicitud.MotivoRechazo = null;
                     solicitud.FechaDecision = null;
                     solicitud.FechaModificacion = DateTime.UtcNow;
+                    solicitud.ModificadoPorUsuarioId = actorId;
 
                     foreach (var d in detalles)
                     {
@@ -194,7 +196,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Autorización de la jefatura ----------
 
-        public async Task<SolicitudPedidoDto?> AprobarAsync(long id)
+        public async Task<SolicitudPedidoDto?> AprobarAsync(long id, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -211,12 +213,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = null;
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);
         }
 
-        public async Task<SolicitudPedidoDto?> RechazarAsync(long id, string motivo)
+        public async Task<SolicitudPedidoDto?> RechazarAsync(long id, string motivo, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -233,6 +236,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = motivo.Trim();
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);

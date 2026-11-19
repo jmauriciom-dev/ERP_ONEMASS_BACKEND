@@ -1,6 +1,10 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
+using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace ERP_ONEMASS_BACKEND.Controllers
 {
@@ -9,11 +13,16 @@ namespace ERP_ONEMASS_BACKEND.Controllers
     public class SolicitudCotizacionBackController : ControllerBase
     {
         private readonly DASolicitudCotizacion _daSolicitudCotizacion;
+        private readonly ApplicationDbContext _db;
 
-        public SolicitudCotizacionBackController(DASolicitudCotizacion daSolicitudCotizacion)
+        public SolicitudCotizacionBackController(DASolicitudCotizacion daSolicitudCotizacion, ApplicationDbContext db)
         {
             _daSolicitudCotizacion = daSolicitudCotizacion;
+            _db = db;
         }
+
+        private int ActorId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        private bool EsGeneral => User.IsInRole(RolesErp.AccesoGeneralPruebas);
 
         // GET api/solicitudes-cotizacion?estado=COTIZADA
         [HttpGet]
@@ -41,7 +50,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         {
             try
             {
-                var solicitud = await _daSolicitudCotizacion.ConsolidarAsync(dto);
+                var solicitud = await _daSolicitudCotizacion.ConsolidarAsync(dto, ActorId);
                 return CreatedAtAction(nameof(Obtener), new { id = solicitud.Id }, solicitud);
             }
             catch (InvalidOperationException ex)
@@ -59,21 +68,35 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         // Seleccionar proveedor
         [HttpPost("{id:long}/seleccionar")]
         public Task<IActionResult> Seleccionar(long id, [FromBody] SeleccionarCotizacionDto dto)
-            => Ejecutar(() => _daSolicitudCotizacion.SeleccionarAsync(id, dto));
+            => Ejecutar(() => _daSolicitudCotizacion.SeleccionarAsync(id, dto, ActorId));
 
         // ¿Proveedor aprobado? Decisión del comité de compras
         [HttpPost("{id:long}/aprobar-comite")]
-        public Task<IActionResult> AprobarComite(long id)
-            => Ejecutar(() => _daSolicitudCotizacion.AprobarComiteAsync(id));
+        public async Task<IActionResult> AprobarComite(long id)
+        {
+            if (!await PuedeDecidir(id)) return Forbid();
+            return await Ejecutar(() => _daSolicitudCotizacion.AprobarComiteAsync(id, ActorId));
+        }
 
         [HttpPost("{id:long}/rechazar-comite")]
-        public Task<IActionResult> RechazarComite(long id, [FromBody] MotivoRechazoDto dto)
-            => Ejecutar(() => _daSolicitudCotizacion.RechazarComiteAsync(id, dto.Motivo));
+        public async Task<IActionResult> RechazarComite(long id, [FromBody] MotivoRechazoDto dto)
+        {
+            if (!await PuedeDecidir(id)) return Forbid();
+            return await Ejecutar(() => _daSolicitudCotizacion.RechazarComiteAsync(id, dto.Motivo, ActorId));
+        }
+
+        private async Task<bool> PuedeDecidir(long id)
+        {
+            if (EsGeneral) return true;
+            var proponente = await _db.SolicitudCotizacion.AsNoTracking()
+                .Where(s => s.Id == id).Select(s => s.ModificadoPorUsuarioId).FirstOrDefaultAsync();
+            return proponente.HasValue && proponente.Value != ActorId;
+        }
 
         // Emitir orden de compra a partir de la cotización ganadora
         [HttpPost("{id:long}/generar-orden-compra")]
         public Task<IActionResult> GenerarOrdenCompra(long id, [FromBody] GenerarOrdenCompraDto dto)
-            => Ejecutar(() => _daSolicitudCotizacion.GenerarOrdenCompraAsync(id, dto));
+            => Ejecutar(() => _daSolicitudCotizacion.GenerarOrdenCompraAsync(id, dto, ActorId));
 
         private async Task<IActionResult> Ejecutar<T>(Func<Task<T?>> accion) where T : class
         {
