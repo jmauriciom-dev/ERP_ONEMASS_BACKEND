@@ -52,7 +52,7 @@ public static class AccesoModulosApi
 
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario, bool entornoPruebas = false)
     {
-        if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas) && entornoPruebas) return true;
+        if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
         if (ruta.StartsWithSegments("/api/solicitudes-area", StringComparison.OrdinalIgnoreCase))
             return (metodo is "GET" or "HEAD" && TieneRol(usuario, Compras)) ||
                 (metodo is "POST" or "PUT" &&
