@@ -176,8 +176,6 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
         string Codigo,
         string Estado,
         long AutorizacionPagoId,
-        int UsuarioAutorizadorId,
-        string UsuarioAutorizador,
         short NivelAutorizacion,
         string Decision
     );
@@ -185,8 +183,6 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
     public sealed record AutorizacionPagoDto(
         long AutorizacionPagoId,
         long ProgramacionPagoId,
-        int UsuarioAutorizadorId,
-        string UsuarioAutorizador,
         short NivelAutorizacion,
         string Decision,
         DateTimeOffset? FechaDecision,
@@ -202,13 +198,13 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
         [StringLength(500)]
         public string? Comentario { get; init; }
 
-        public string? RowVersion { get; init; }
+        [Required]
+        public string RowVersion { get; init; } = string.Empty;
     }
 
     public sealed record DecisionAutorizacionPagoRespuestaDto(
         long AutorizacionPagoId,
         long ProgramacionPagoId,
-        int UsuarioAutorizadorId,
         short NivelAutorizacion,
         [property: JsonConverter(typeof(DecisionAutorizacionPagoJsonConverter))]
         DecisionAutorizacionPago Decision,

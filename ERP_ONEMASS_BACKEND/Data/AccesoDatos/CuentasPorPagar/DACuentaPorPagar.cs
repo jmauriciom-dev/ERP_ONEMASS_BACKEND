@@ -1,5 +1,6 @@
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
@@ -7,17 +8,23 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
     public class DACuentaPorPagar
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DACuentaPorPagar(ApplicationDbContext context)
+        public DACuentaPorPagar(ApplicationDbContext context, ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         public async Task<List<CuentaPorPagarListaDto>> ListarAsync(
             CancellationToken cancellationToken = default)
         {
-            return await _context.CuentaPorPagar
-                .AsNoTracking()
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var query = _context.CuentaPorPagar.AsNoTracking();
+            if (!alcance.AlcanceGlobalConsulta)
+                query = query.Where(x => x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value));
+
+            return await query
                 .OrderBy(x => x.Estado != EstadoCuentaPorPagar.Pendiente)
                 .ThenBy(x => x.FechaVencimiento)
                 .Select(x => new CuentaPorPagarListaDto(
@@ -46,8 +53,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
             long id,
             CancellationToken cancellationToken = default)
         {
-            var cuenta = await _context.CuentaPorPagar
-                .AsNoTracking()
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var query = _context.CuentaPorPagar.AsNoTracking();
+            if (!alcance.AlcanceGlobalConsulta)
+                query = query.Where(x => x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value));
+
+            var cuenta = await query
                 .Where(x => x.CuentaPorPagarId == id)
                 .Select(x => new
                 {

@@ -4344,7 +4344,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("Habilitada")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
+                        .HasColumnName("Habilitada");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -5799,6 +5800,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("MonedaCodigo");
 
                     b.HasIndex("ProgramacionPagoId");
+
+                    b.HasIndex("ReferenciaEnvio")
+                        .IsUnique()
+                        .HasFilter("[ReferenciaEnvio] IS NOT NULL");
 
                     b.HasIndex("UsuarioEjecutorId");
 

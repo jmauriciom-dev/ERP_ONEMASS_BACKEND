@@ -11,9 +11,11 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Pagos
     /// </summary>
     public class AplicarPagoProveedorDto
     {
-        public string? RowVersionPagoProveedor { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        public string RowVersionPagoProveedor { get; set; } = string.Empty;
 
-        public string? RowVersionProgramacionPago { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        public string RowVersionProgramacionPago { get; set; } = string.Empty;
     }
 
     // =========================================================

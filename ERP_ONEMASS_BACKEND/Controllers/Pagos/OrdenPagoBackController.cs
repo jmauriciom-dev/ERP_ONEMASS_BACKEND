@@ -1,5 +1,8 @@
+using System.Security.Claims;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
@@ -30,6 +33,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
         /// Si el resultado es Rechazado o Error, actualiza el estado correspondiente sin crear pagos.
         /// </summary>
         [HttpPost("{ordenPagoId:long}/ejecutar")]
+        [Authorize(Roles = "EJECUTOR_TESORERIA," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(
             typeof(EjecucionOrdenPagoRespuestaDto),
             StatusCodes.Status200OK
@@ -59,8 +63,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
 
             try
             {
+                if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId) || usuarioId <= 0)
+                    return Forbid();
                 var resultado = await _daEjecucion.EjecutarAsync(
                     ordenPagoId,
+                    usuarioId,
                     solicitud,
                     cancellationToken
                 );
@@ -78,6 +85,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
 
                     TipoErrorEjecucionOrdenPago.Conflicto =>
                         Conflict(cuerpo),
+
+                    TipoErrorEjecucionOrdenPago.NoAutorizado =>
+                        StatusCode(StatusCodes.Status403Forbidden, cuerpo),
 
                     TipoErrorEjecucionOrdenPago.EntidadInactiva =>
                         UnprocessableEntity(cuerpo),
