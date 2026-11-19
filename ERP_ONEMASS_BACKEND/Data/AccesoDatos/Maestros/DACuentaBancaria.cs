@@ -131,9 +131,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
             if (moneda is null) throw new CuentaBancariaError(TipoErrorCuentaBancaria.NoEncontrado, "La moneda indicada no existe.");
             if (!moneda.Habilitada) throw new CuentaBancariaError(TipoErrorCuentaBancaria.Inactivo, "La moneda indicada está inactiva.");
 
-            if (cuentaContableId.HasValue && !await _context.CuentaContable.AsNoTracking()
-                    .AnyAsync(x => x.CuentaContableId == cuentaContableId.Value && x.Habilitado, cancellationToken))
-                throw new CuentaBancariaError(TipoErrorCuentaBancaria.NoEncontrado, "La cuenta contable indicada no existe o está inactiva.");
+            if (cuentaContableId.HasValue)
+            {
+                var cuentaContable = await _context.CuentaContable.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.CuentaContableId == cuentaContableId.Value, cancellationToken);
+                if (cuentaContable is null || !cuentaContable.Habilitado)
+                    throw new CuentaBancariaError(TipoErrorCuentaBancaria.NoEncontrado, "La cuenta contable indicada no existe o está inactiva.");
+                if (!cuentaContable.PermiteMovimiento ||
+                    !new[] { "DEUDORA", "D", "ACTIVO" }.Contains(cuentaContable.NaturalezaCodigo.Trim(), StringComparer.OrdinalIgnoreCase))
+                    throw new CuentaBancariaError(TipoErrorCuentaBancaria.Inactivo, "La cuenta contable bancaria debe estar habilitada, permitir movimientos y tener naturaleza deudora.");
+            }
         }
 
         private async Task ValidarDuplicadosAsync(int bancoId, string numeroCuenta, string? cci, int? excluirId, CancellationToken cancellationToken)
