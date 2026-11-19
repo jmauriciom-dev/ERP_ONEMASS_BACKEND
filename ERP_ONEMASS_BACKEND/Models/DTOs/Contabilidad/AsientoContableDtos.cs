@@ -10,7 +10,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad
     /// </summary>
     public class GenerarAsientoPagoProveedorDto
     {
-        public string? RowVersionPagoProveedor { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        public string RowVersionPagoProveedor { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -18,7 +19,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad
     /// </summary>
     public class ContabilizarAsientoDto
     {
-        public string? RowVersion { get; set; }
+        [System.ComponentModel.DataAnnotations.Required]
+        public string RowVersion { get; set; } = string.Empty;
     }
 
     // =========================================================
@@ -92,10 +94,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad
         decimal TotalHaber,
         string Estado,
         DateTime FechaCreacion,
-        int? CreadoPorUsuarioId,
         string? Creador,
         DateTime? FechaModificacion,
-        int? ModificadoPorUsuarioId,
         bool Habilitado,
         string RowVersion,
         long? PagoProveedorId,
@@ -118,7 +118,6 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad
         decimal TotalHaber,
         string Estado,
         DateTime? FechaModificacion,
-        int? ModificadoPorUsuarioId,
         string RowVersion,
         string TipoResultado,
         string Mensaje,

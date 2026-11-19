@@ -2,6 +2,7 @@ using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 
@@ -46,10 +47,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<DAOrdenPago> _logger;
+        private readonly ISucursalScopeService? _sucursalScope;
 
         public DAOrdenPago(
             ApplicationDbContext context,
-            ILogger<DAOrdenPago> logger)
+            ILogger<DAOrdenPago> logger,
+            ISucursalScopeService sucursalScope)
+        {
+            _context = context;
+            _logger = logger;
+            _sucursalScope = sucursalScope;
+        }
+
+        public DAOrdenPago(ApplicationDbContext context, ILogger<DAOrdenPago> logger)
         {
             _context = context;
             _logger = logger;
@@ -71,11 +81,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         /// </exception>
         public async Task<OrdenPagoGeneradaDto> GenerarAsync(
             long programacionPagoId,
+            int usuarioId,
             GenerarOrdenPagoDto solicitud,
             CancellationToken cancellationToken = default)
         {
             // ── 1. Validaciones básicas de entrada ──────────────
-            if (programacionPagoId <= 0)
+            if (programacionPagoId <= 0 || usuarioId <= 0)
             {
                 throw new OrdenPagoException(
                     TipoErrorOrdenPago.DatosInvalidos,
@@ -90,26 +101,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             }
 
             // ── 2. Decodificar RowVersion si se proporcionó ─────
-            byte[]? rowVersionSolicitado = null;
-            if (solicitud.RowVersion is not null)
+            byte[] rowVersionSolicitado;
+            try
             {
-                if (string.IsNullOrWhiteSpace(solicitud.RowVersion))
-                {
-                    throw new OrdenPagoException(
-                        TipoErrorOrdenPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido.");
-                }
-
-                try
-                {
-                    rowVersionSolicitado = Convert.FromBase64String(solicitud.RowVersion);
-                }
-                catch (FormatException)
-                {
-                    throw new OrdenPagoException(
-                        TipoErrorOrdenPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido.");
-                }
+                rowVersionSolicitado = Convert.FromBase64String(solicitud.RowVersion);
+            }
+            catch (FormatException)
+            {
+                throw new OrdenPagoException(
+                    TipoErrorOrdenPago.DatosInvalidos,
+                    "RowVersion debe ser un valor Base64 válido.");
             }
 
             // ── 3. ExecutionStrategy para resiliencia de conexión ─
@@ -137,6 +138,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             TipoErrorOrdenPago.NoEncontrado,
                             "Programación de pago no encontrada.");
                     }
+                    if (_sucursalScope is not null)
+                    {
+                        var sucursales = await _context.ProgramacionPagoDetalle
+                            .Where(x => x.ProgramacionPagoId == programacionPagoId)
+                            .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                            .Distinct().ToListAsync(cancellationToken);
+                        if (sucursales.Count != 1 || !sucursales[0].HasValue)
+                            throw new OrdenPagoException(TipoErrorOrdenPago.Conflicto, "La programación debe corresponder a una sola sucursal habilitada.");
+                        try { await _sucursalScope.ValidarOperacionSucursalAsync(sucursales[0].GetValueOrDefault(), cancellationToken); }
+                        catch (AlcanceSucursalException) { throw new OrdenPagoException(TipoErrorOrdenPago.NoEncontrado, "Programación de pago no encontrada."); }
+                    }
 
                     // ── 5. Validar estado Autorizada ─────────────
                     if (programacion.Estado != EstadoProgramacionPago.Autorizada)
@@ -148,8 +160,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     }
 
                     // ── 6. Validar RowVersion si fue enviado ─────
-                    if (rowVersionSolicitado is not null &&
-                        !CryptographicOperations.FixedTimeEquals(
+                    if (!CryptographicOperations.FixedTimeEquals(
                             programacion.RowVersion,
                             rowVersionSolicitado))
                     {
@@ -194,6 +205,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         // Si ya está en Generada → idempotencia, devolver EXISTENTE
                         if (ordenExistente.Estado == EstadoOrdenPago.Generada)
                         {
+                            if (ordenExistente.CuentaBancariaOrigenId != solicitud.CuentaBancariaOrigenId)
+                                throw new OrdenPagoException(TipoErrorOrdenPago.Conflicto, "La orden existente se generó con otra cuenta bancaria de origen.");
                             await transaction.RollbackAsync(cancellationToken);
 
                             return MapearDto(
@@ -286,6 +299,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         Importe               = programacion.ImporteTotal,
                         Estado                = EstadoOrdenPago.Generada,
                         FechaCreacion         = ahora,
+                        CreadoPorUsuarioId    = usuarioId,
+                        ModificadoPorUsuarioId = usuarioId,
                         Habilitado            = true
                     };
 
