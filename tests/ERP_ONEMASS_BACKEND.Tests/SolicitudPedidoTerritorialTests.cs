@@ -123,6 +123,23 @@ public sealed class SolicitudPedidoTerritorialTests
     }
 
     [Fact]
+    public async Task SolicitantePuedeConsultarPedidoDeOtroUsuarioEnCediPeroNoCorregirlo()
+    {
+        using var fixture = await CrearFixtureAsync(
+            ["SOLICITANTE_AREA"],
+            [new Asignacion(CediId, true, true)]);
+        var id = await SembrarSolicitudAsync(fixture.Db, CediId, creadorId: 99);
+        var controller = CrearController(fixture);
+
+        var lista = Assert.IsType<OkObjectResult>(await controller.Listar(null, CancellationToken.None));
+        var pedido = Assert.Single(Assert.IsType<List<SolicitudPedidoListaDto>>(lista.Value));
+        Assert.Equal(99, pedido.CreadoPorUsuarioId);
+        Assert.Equal(id, pedido.Id);
+        Assert.IsType<OkObjectResult>(await controller.Obtener(id, CancellationToken.None));
+        Assert.IsType<ForbidResult>(await controller.Corregir(id, CrearDto(CediId), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ObtenerPorIdDevuelve404SiNoExisteY403SiExisteFueraDelAlcance()
     {
         using var fixture = await CrearFixtureAsync(["SOLICITANTE_AREA"]);
@@ -210,7 +227,7 @@ public sealed class SolicitudPedidoTerritorialTests
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"));
     }
 
-    private static async Task<long> SembrarSolicitudAsync(ApplicationDbContext db, int? sucursalId)
+    private static async Task<long> SembrarSolicitudAsync(ApplicationDbContext db, int? sucursalId, int? creadorId = null)
     {
         var solicitud = new SolicitudPedido
         {
@@ -220,6 +237,7 @@ public sealed class SolicitudPedidoTerritorialTests
             FechaSolicitud = new DateOnly(2024, 1, 1),
             Estado = "PENDIENTE_AUTORIZACION",
             SucursalId = sucursalId,
+            CreadoPorUsuarioId = creadorId,
             Habilitado = true
         };
         db.SolicitudPedido.Add(solicitud);

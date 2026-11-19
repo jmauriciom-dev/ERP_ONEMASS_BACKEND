@@ -73,7 +73,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                                 v.SolicitudPedidoId == s.Id && v.SolicitudCotizacionId == o.SolicitudCotizacionId))
                         .OrderByDescending(o => o.Id)
                         .Select(o => (long?)o.Id)
-                        .FirstOrDefault()))
+                        .FirstOrDefault(),
+                    s.CreadoPorUsuarioId))
                 .ToListAsync(cancellationToken);
         }
 
@@ -127,7 +128,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                             d.Descripcion,
                             d.Unidad,
                             d.Cantidad))
-                        .ToList()))
+                        .ToList(),
+                    s.CreadoPorUsuarioId))
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
