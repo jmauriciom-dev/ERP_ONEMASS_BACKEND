@@ -10,7 +10,8 @@
         DateOnly? FechaEntregaEsperada,
         decimal ImporteTotal,
         string Estado,
-        int CantidadItems
+        int CantidadItems,
+        string TipoCompra
     );
 
     public record OrdenCompraDetalleDto(
