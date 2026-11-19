@@ -284,6 +284,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var detalles = new List<SolicitudPedidoDetalle>();
             var linea = 1;
 
+            if (dto.Detalles.Any(d => d.Cantidad <= 0 || d.Cantidad != decimal.Truncate(d.Cantidad)))
+                throw new InvalidOperationException("Las cantidades deben ser unidades enteras mayores que cero.");
+
             if (tipo == TipoSolicitudPedido.Material || tipo == TipoSolicitudPedido.Activo)
             {
                 if (dto.Detalles.Any(d => d.ProductoId is null))

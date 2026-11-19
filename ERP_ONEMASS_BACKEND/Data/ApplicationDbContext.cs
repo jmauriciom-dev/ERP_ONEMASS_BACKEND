@@ -43,6 +43,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Moneda> Moneda { get; set; } = null!;
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
+        public DbSet<PrecioProveedorProducto> PrecioProveedorProducto { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
         public DbSet<Sucursal> Sucursal { get; set; } = null!;
         public DbSet<EntidadBancaria> EntidadBancaria { get; set; } = null!;
@@ -306,6 +307,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarMoneda(modelBuilder);
             ConfigurarTipoCambio(modelBuilder);
             ConfigurarProveedor(modelBuilder);
+            ConfigurarPrecioProveedorProducto(modelBuilder);
             ConfigurarCentroCosto(modelBuilder);
             ConfigurarSucursal(modelBuilder);
             ConfigurarAlmacen(modelBuilder);
@@ -402,6 +404,26 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .WithMany()
                     .HasForeignKey(x => x.MonedaCodigo)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarPrecioProveedorProducto(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<PrecioProveedorProducto>(e =>
+            {
+                e.ToTable("PrecioProveedorProducto", t =>
+                {
+                    t.HasCheckConstraint("CK_PrecioProveedorProducto_Precio", "[PrecioUnitario] > 0");
+                    t.HasCheckConstraint("CK_PrecioProveedorProducto_Plazo", "[PlazoEntregaDias] BETWEEN 1 AND 365");
+                    t.HasCheckConstraint("CK_PrecioProveedorProducto_Fuente", "[Fuente] IN ('REFERENCIAL_DEMO','INFORMADO_PROVEEDOR')");
+                });
+                e.HasIndex(x => new { x.ProveedorId, x.ProductoId }).IsUnique();
+                e.Property(x => x.PrecioUnitario).HasPrecision(18, 2);
+                e.Property(x => x.MonedaCodigo).HasMaxLength(3).IsUnicode(false).IsFixedLength();
+                e.Property(x => x.Fuente).HasMaxLength(30);
+                e.HasOne(x => x.Proveedor).WithMany().HasForeignKey(x => x.ProveedorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Producto).WithMany().HasForeignKey(x => x.ProductoId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Moneda).WithMany().HasForeignKey(x => x.MonedaCodigo).OnDelete(DeleteBehavior.Restrict);
             });
         }
 
