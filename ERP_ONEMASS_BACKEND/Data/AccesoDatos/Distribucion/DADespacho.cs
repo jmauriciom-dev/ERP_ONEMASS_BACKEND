@@ -21,10 +21,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
         private const string SerieGuia = "T001";
 
         private readonly ApplicationDbContext _context;
+        private readonly ILogger<DADespacho> _logger;
 
-        public DADespacho(ApplicationDbContext context)
+        public DADespacho(ApplicationDbContext context, ILogger<DADespacho> logger)
         {
             _context = context;
+            _logger = logger;
         }
 
         // ---------- Emitir guía de remisión ----------
@@ -285,7 +287,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                     Origen = DistribucionUtil.Truncar(pedido.AlmacenOrigen.Nombre, 200),
                     Destino = DistribucionUtil.Truncar(pedido.AlmacenDestino.Nombre, 200),
                     TipoCarga = "Mercadería general",
-                    PesoEstimadoKg = guia.PesoBrutoTotalKg,
+                    // Un producto sin peso maestro puede producir una guía de 0 kg.
+                    // La solicitud admite peso desconocido, pero no un peso cero.
+                    PesoEstimadoKg = guia.PesoBrutoTotalKg > 0 ? guia.PesoBrutoTotalKg : null,
                     RequiereRefrigeracion = false,
                     Estado = EstadoTransporte.Programada,
                     Observaciones = DistribucionUtil.Truncar($"Pedido de reposición {pedido.Numero}", 300)
@@ -320,9 +324,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
                 await _context.SaveChangesAsync();
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex)
             {
-                throw new InvalidOperationException("No se pudo asignar el camión. Inténtalo de nuevo.");
+                _logger.LogError(ex, "Error al asignar transporte al pedido {PedidoId}", pedidoId);
+                throw new InvalidOperationException("No se pudo guardar la asignación de transporte. Revisa los datos del vehículo, conductor y ruta; si persiste, consulta el registro del servidor.");
             }
 
             return await ObtenerTransporteAsync(pedidoId);
