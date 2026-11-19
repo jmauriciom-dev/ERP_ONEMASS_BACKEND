@@ -103,6 +103,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
             }
 
             var productoIds = dto.Detalles.Select(d => d.ProductoId).ToList();
+            if (dto.Detalles.Count == 0 || dto.Detalles.Any(d => d.Cantidad < 1 || d.Cantidad != decimal.Truncate(d.Cantidad)))
+            {
+                throw new InvalidOperationException("Cada producto debe tener una cantidad entera de unidades mayor que cero.");
+            }
             if (productoIds.Distinct().Count() != productoIds.Count)
             {
                 throw new InvalidOperationException("No repitas el mismo producto en el pedido.");

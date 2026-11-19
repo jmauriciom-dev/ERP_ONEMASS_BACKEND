@@ -138,6 +138,11 @@ public static class AccesoModulosApi
         {
             return usuario.IsInRole("CONTADOR");
         }
+        if (metodo is "GET" or "HEAD" &&
+            (string.Equals(ruta.Value?.TrimEnd('/'), "/api/recepciones/dashboard-kpis", StringComparison.OrdinalIgnoreCase)
+             || string.Equals(ruta.Value?.TrimEnd('/'), "/api/inventario/dashboard-kpis", StringComparison.OrdinalIgnoreCase)))
+            return TieneRol(usuario, Inventario);
+
         var regla = Reglas.FirstOrDefault(r => ruta.StartsWithSegments(r.Ruta, StringComparison.OrdinalIgnoreCase));
         if (regla is null) return false;
         var roles = metodo is "GET" or "HEAD" ? regla.Lectura : regla.Escritura;
