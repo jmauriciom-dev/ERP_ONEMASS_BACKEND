@@ -69,6 +69,7 @@ builder.Services.AddOptions<PaymentsOptions>()
 
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
+builder.Services.AddScoped<DAPrecioProveedorProducto>();
 builder.Services.AddScoped<DAProducto>();
 builder.Services.AddScoped<DAInventario>();
 builder.Services.AddScoped<DAAlmacen>();
@@ -108,6 +109,7 @@ builder.Services.AddScoped<DADatasetLogistico>();
 builder.Services.AddScoped<DADatosConsolidados>();
 builder.Services.AddScoped<DAFeatureDemanda>();
 builder.Services.AddScoped<DAModeloDemanda>();
+builder.Services.AddScoped<DAValidacionModelo>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";

@@ -46,7 +46,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     o.FechaEntregaEsperada,
                     o.ImporteTotal,
                     o.Estado,
-                    o.Detalles.Count()))
+                    o.Detalles.Count(),
+                    o.TipoCompra))
                 .ToListAsync();
         }
 
@@ -126,7 +127,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Crear / Actualizar ----------
 
-        public async Task<OrdenCompraDto> CrearAsync(OrdenCompraGuardarDto dto)
+        public async Task<OrdenCompraDto> CrearAsync(OrdenCompraGuardarDto dto, int? actorId = null)
         {
             if (_context.Database.CurrentTransaction is null)
             {
@@ -134,7 +135,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 return await estrategia.ExecuteAsync(async () =>
                 {
                     await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-                    var creada = await CrearAsync(dto);
+                    var creada = await CrearAsync(dto, actorId);
                     await transaccion.CommitAsync();
                     return creada;
                 });
@@ -146,7 +147,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 Numero = await GenerarNumeroAsync(dto.FechaEmision.Year),
                 Estado = EstadoOC.Borrador,
                 Habilitado = true,
-                FechaCreacion = DateTime.UtcNow
+                FechaCreacion = DateTime.UtcNow,
+                CreadoPorUsuarioId = actorId
             };
 
             Aplicar(oc, dto);
@@ -339,6 +341,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 throw new InvalidOperationException("La orden debe tener al menos un ítem.");
             }
+            if (dto.Detalles.Any(d => d.CantidadOrdenada <= 0 || d.CantidadOrdenada != decimal.Truncate(d.CantidadOrdenada)))
+                throw new InvalidOperationException("Las cantidades de la orden deben ser unidades enteras mayores que cero.");
 
             var tipo = dto.TipoCompra.Trim().ToUpperInvariant();
             if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)

@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,21 +37,24 @@ public sealed class SolicitudesAreaController(
         });
 
     [HttpPost]
+    [Authorize(Roles = "SOLICITANTE_AREA," + RolesErp.AccesoGeneralPruebas)]
     public Task<IActionResult> Crear(SolicitudPedidoGuardarDto datos, CancellationToken cancellationToken) =>
         Ejecutar(async () =>
         {
-            var solicitud = await solicitudes.CrearAsync(datos, cancellationToken);
+            var solicitud = await solicitudes.CrearAsync(datos, cancellationToken, actorId: UsuarioId);
             return CreatedAtAction(nameof(Obtener), new { id = solicitud.Id }, solicitud);
         });
 
     [HttpPut("{id:long}")]
+    [Authorize(Roles = "SOLICITANTE_AREA," + RolesErp.AccesoGeneralPruebas)]
     public Task<IActionResult> Corregir(
         long id,
         SolicitudPedidoGuardarDto datos,
         CancellationToken cancellationToken) =>
         Ejecutar(async () =>
         {
-            var solicitud = await solicitudes.CorregirAsync(id, datos, UsuarioId, cancellationToken);
+            var solicitud = await solicitudes.CorregirAsync(
+                id, datos, UsuarioId, cancellationToken, actorId: UsuarioId);
             return solicitud is null ? NotFound(new { mensaje = "Solicitud no encontrada." }) : Ok(solicitud);
         });
 
