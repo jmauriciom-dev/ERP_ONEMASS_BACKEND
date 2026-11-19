@@ -54,9 +54,9 @@ public static class AccesoModulosApi
     {
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas) && entornoPruebas) return true;
         if (ruta.StartsWithSegments("/api/solicitudes-area", StringComparison.OrdinalIgnoreCase))
-            return metodo is "GET" or "HEAD" ||
+            return (metodo is "GET" or "HEAD" && TieneRol(usuario, Compras)) ||
                 (metodo is "POST" or "PUT" &&
-                 (usuario.IsInRole("SOLICITANTE_AREA") || usuario.IsInRole(RolesErp.AccesoGeneralPruebas)));
+                 usuario.IsInRole("SOLICITANTE_AREA"));
         // Compras: el permiso de entrar al módulo no autoriza todas sus decisiones.
         // La API aplica estas reglas aunque se invoque sin la interfaz del ERP.
         if (ruta.StartsWithSegments("/api/solicitudes-pedido", StringComparison.OrdinalIgnoreCase))
