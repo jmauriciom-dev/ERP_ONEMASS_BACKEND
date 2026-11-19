@@ -97,18 +97,18 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
 
             var sucursal = await _context.Sucursal
                 .AsNoTracking()
-                .Where(s => s.Id == sucursalId && s.Habilitado)
-                .Select(s => new { s.Id, s.Activo })
+                .Where(s => s.Id == sucursalId)
+                .Select(s => new { s.Id, s.Activo, s.Habilitado })
                 .FirstOrDefaultAsync(cancellationToken)
                 ?? throw new AlcanceSucursalException(
                     TipoErrorAlcanceSucursal.NoEncontrado,
                     $"No existe la sucursal {sucursalId}.");
 
-            if (!sucursal.Activo)
+            if (!sucursal.Habilitado || !sucursal.Activo)
             {
                 throw new AlcanceSucursalException(
                     TipoErrorAlcanceSucursal.NoProcesable,
-                    $"La sucursal {sucursalId} se encuentra inactiva.");
+                    $"La sucursal {sucursalId} se encuentra inactiva o deshabilitada.");
             }
 
             var alcance = await ObtenerAlcanceActualAsync(cancellationToken);
@@ -133,18 +133,18 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
 
             var sucursal = await _context.Sucursal
                 .AsNoTracking()
-                .Where(s => s.Id == sucursalId && s.Habilitado)
-                .Select(s => new { s.Id, s.Activo })
+                .Where(s => s.Id == sucursalId)
+                .Select(s => new { s.Id, s.Activo, s.Habilitado })
                 .FirstOrDefaultAsync(cancellationToken)
                 ?? throw new AlcanceSucursalException(
                     TipoErrorAlcanceSucursal.NoEncontrado,
                     $"No existe la sucursal {sucursalId}.");
 
-            if (!sucursal.Activo)
+            if (!sucursal.Habilitado || !sucursal.Activo)
             {
                 throw new AlcanceSucursalException(
                     TipoErrorAlcanceSucursal.NoProcesable,
-                    $"La sucursal {sucursalId} se encuentra inactiva.");
+                    $"La sucursal {sucursalId} se encuentra inactiva o deshabilitada.");
             }
 
             var alcance = await ObtenerAlcanceActualAsync(cancellationToken);
@@ -152,7 +152,7 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
             {
                 throw new AlcanceSucursalException(
                     TipoErrorAlcanceSucursal.AccesoDenegado,
-                    "No tienes permiso para operar en la sucursal solicitada.");
+                    "No tiene permiso para operar en la sucursal seleccionada.");
             }
         }
 

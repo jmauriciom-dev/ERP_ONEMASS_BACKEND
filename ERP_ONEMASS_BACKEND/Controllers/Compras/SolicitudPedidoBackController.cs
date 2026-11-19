@@ -1,5 +1,4 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
-using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.AspNetCore.Mvc;
@@ -13,12 +12,14 @@ namespace ERP_ONEMASS_BACKEND.Controllers
     public class SolicitudPedidoBackController : ControllerBase
     {
         private readonly DASolicitudPedido _daSolicitudPedido;
-        private readonly ApplicationDbContext _db;
+        private readonly ILogger<SolicitudPedidoBackController> _logger;
 
-        public SolicitudPedidoBackController(DASolicitudPedido daSolicitudPedido, ApplicationDbContext db)
+        public SolicitudPedidoBackController(
+            DASolicitudPedido daSolicitudPedido,
+            ILogger<SolicitudPedidoBackController> logger)
         {
             _daSolicitudPedido = daSolicitudPedido;
-            _db = db;
+            _logger = logger;
         }
 
         private int ActorId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -27,93 +28,87 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             !User.IsInRole("JEFATURA_AREA") && !User.IsInRole("ANALISTA_COMPRAS") &&
             !User.IsInRole("COMITE_COMPRAS") && !EsGeneral;
 
-        // GET api/solicitudes-pedido?estado=PENDIENTE_AUTORIZACION
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado)
-        {
-            return Ok(await _daSolicitudPedido.ListarAsync(estado, SoloSolicitante ? ActorId : null));
-        }
+        public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken)
+            => Ejecutar(async () => Ok(await _daSolicitudPedido.ListarAsync(
+                estado, SoloSolicitante ? ActorId : null, cancellationToken)));
 
         [HttpGet("{id:long}")]
-        public async Task<IActionResult> Obtener(long id)
-        {
-            var solicitud = await _daSolicitudPedido.ObtenerAsync(id);
-
-            if (solicitud is null)
+        public Task<IActionResult> Obtener(long id, CancellationToken cancellationToken)
+            => Ejecutar(async () =>
             {
-                return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
-            }
+                var solicitud = await _daSolicitudPedido.ObtenerAsync(id, cancellationToken: cancellationToken);
+                if (solicitud is null)
+                    return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
+                if (SoloSolicitante && !await _daSolicitudPedido.EsCreadorAsync(id, ActorId, cancellationToken))
+                    return Forbid();
+                return Ok(solicitud);
+            });
 
-            if (SoloSolicitante && !await EsCreador(id)) return Forbid();
-
-            return Ok(solicitud);
-        }
-
-        // Registrar solicitud de pedido (queda PENDIENTE_AUTORIZACION)
         [HttpPost]
-        public async Task<IActionResult> Crear([FromBody] SolicitudPedidoGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> Crear(
+            [FromBody] SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () =>
             {
-                var solicitud = await _daSolicitudPedido.CrearAsync(dto, ActorId);
+                var solicitud = await _daSolicitudPedido.CrearAsync(
+                    dto, cancellationToken, actorId: ActorId);
                 return CreatedAtAction(nameof(Obtener), new { id = solicitud.Id }, solicitud);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { mensaje = ex.Message });
-            }
-        }
+            });
 
-        // Corregir solicitud (solo RECHAZADA): la reenvía a autorización
         [HttpPut("{id:long}")]
-        public async Task<IActionResult> Corregir(long id, [FromBody] SolicitudPedidoGuardarDto dto)
-        {
-            if (!EsGeneral && !await EsCreador(id)) return Forbid();
-            return await Ejecutar(() => _daSolicitudPedido.CorregirAsync(
-                id, dto, EsGeneral ? null : ActorId, ActorId));
-        }
+        public Task<IActionResult> Corregir(
+            long id,
+            [FromBody] SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () =>
+            {
+                if (!EsGeneral && !await _daSolicitudPedido.EsCreadorAsync(id, ActorId, cancellationToken))
+                    return Forbid();
+                return Resultado(await _daSolicitudPedido.CorregirAsync(
+                    id,
+                    dto,
+                    EsGeneral ? null : ActorId,
+                    cancellationToken,
+                    actorId: ActorId));
+            });
 
         [HttpPost("{id:long}/aprobar")]
-        public async Task<IActionResult> Aprobar(long id)
-        {
-            if (!await PuedeDecidir(id)) return Forbid();
-            return await Ejecutar(() => _daSolicitudPedido.AprobarAsync(id, ActorId));
-        }
+        public Task<IActionResult> Aprobar(long id, CancellationToken cancellationToken)
+            => Ejecutar(async () =>
+            {
+                if (!await _daSolicitudPedido.PuedeDecidirAsync(id, ActorId, EsGeneral, cancellationToken))
+                    return Forbid();
+                return Resultado(await _daSolicitudPedido.AprobarAsync(
+                    id, cancellationToken, actorId: ActorId));
+            });
 
         [HttpPost("{id:long}/rechazar")]
-        public async Task<IActionResult> Rechazar(long id, [FromBody] MotivoRechazoDto dto)
-        {
-            if (!await PuedeDecidir(id)) return Forbid();
-            return await Ejecutar(() => _daSolicitudPedido.RechazarAsync(id, dto.Motivo, ActorId));
-        }
+        public Task<IActionResult> Rechazar(
+            long id,
+            [FromBody] MotivoRechazoDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () =>
+            {
+                if (!await _daSolicitudPedido.PuedeDecidirAsync(id, ActorId, EsGeneral, cancellationToken))
+                    return Forbid();
+                return Resultado(await _daSolicitudPedido.RechazarAsync(
+                    id, dto.Motivo, cancellationToken, actorId: ActorId));
+            });
 
-        private Task<bool> EsCreador(long id) => _db.SolicitudPedido.AsNoTracking()
-            .AnyAsync(s => s.Id == id && s.CreadoPorUsuarioId == ActorId);
+        private IActionResult Resultado(SolicitudPedidoDto? solicitud) => solicitud is null
+            ? NotFound(new { mensaje = "Solicitud de pedido no encontrada." })
+            : Ok(solicitud);
 
-        private async Task<bool> PuedeDecidir(long id)
-        {
-            if (EsGeneral) return true;
-            var creador = await _db.SolicitudPedido.AsNoTracking()
-                .Where(s => s.Id == id).Select(s => s.CreadoPorUsuarioId).FirstOrDefaultAsync();
-            return creador.HasValue && creador.Value != ActorId;
-        }
-
-        private async Task<IActionResult> Ejecutar(Func<Task<SolicitudPedidoDto?>> accion)
+        private async Task<IActionResult> Ejecutar(Func<Task<IActionResult>> accion)
         {
             try
             {
-                var solicitud = await accion();
-
-                if (solicitud is null)
-                {
-                    return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
-                }
-
-                return Ok(solicitud);
+                return await accion();
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex)
             {
-                return BadRequest(new { mensaje = ex.Message });
+                return SolicitudPedidoApiErrores.Mapear(ex, _logger);
             }
         }
     }

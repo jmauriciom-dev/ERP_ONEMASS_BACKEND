@@ -660,6 +660,9 @@ namespace ERP_ONEMASS_BACKEND.Data
             // Solicitud de pedido
             modelBuilder.Entity<SolicitudPedido>(e =>
             {
+                e.HasOne(x => x.Sucursal).WithMany()
+                    .HasForeignKey(x => x.SucursalId).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => new { x.SucursalId, x.Estado });
                 e.HasOne(x => x.CentroCosto).WithMany()
                     .HasForeignKey(x => x.CentroCostoId).OnDelete(DeleteBehavior.Restrict);
                 e.HasMany(x => x.Detalles).WithOne(d => d.SolicitudPedido)
