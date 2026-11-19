@@ -54,11 +54,10 @@ public class EmitirOrdenIngresoDto
     [Range(1, int.MaxValue, ErrorMessage = "El almacén de destino es obligatorio.")]
     public int AlmacenId { get; set; }
 
-    [Required(ErrorMessage = "El Jefe de Almacén debe autorizar el ingreso con su nombre.")]
+    // Ya no se digita: el servidor lo toma de la sesión de quien emite la orden.
     [MaxLength(100, ErrorMessage = "El nombre admite hasta 100 caracteres.")]
     public string AutorizadoPor { get; set; } = "";
 }
-
 public class OrdenIngresoEmitidaDto
 {
     public long RecepcionId { get; set; }

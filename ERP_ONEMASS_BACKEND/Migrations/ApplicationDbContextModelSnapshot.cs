@@ -3771,6 +3771,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("TiendaId")
                         .HasColumnType("int");
 
@@ -3785,6 +3788,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("nvarchar(10)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SucursalId", "TipoAlmacen")
+                        .HasDatabaseName("IX_Almacen_SucursalId_TipoAlmacen");
 
                     b.ToTable("Almacen");
                 });
@@ -4647,6 +4653,87 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsUnique();
 
                     b.ToTable("Ruta");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int?>("CentroCostoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("CodigoEstablecimientoSunat")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Direccion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("TipoSucursal")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Ubigeo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CentroCostoId");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Sucursal_Codigo");
+
+                    b.ToTable("Sucursal", (string)null);
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.TipoCambio", b =>
@@ -7783,6 +7870,86 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("UsuarioRol");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.UsuarioSucursal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EsPrincipal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaFin")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaInicio")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PuedeConsultar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("PuedeOperar")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SucursalId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_PrincipalUnica")
+                        .HasFilter("[EsPrincipal] = 1 AND [Habilitado] = 1");
+
+                    b.HasIndex("SucursalId", "Habilitado")
+                        .HasDatabaseName("IX_UsuarioSucursal_SucursalId_Habilitado");
+
+                    b.HasIndex("UsuarioId", "SucursalId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_SucursalId");
+
+                    b.ToTable("UsuarioSucursal", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UsuarioSucursal_Permisos", "[PuedeOperar] = 0 OR [PuedeConsultar] = 1");
+
+                            t.HasCheckConstraint("CK_UsuarioSucursal_Principal", "[EsPrincipal] = 0 OR [PuedeConsultar] = 1");
+
+                            t.HasCheckConstraint("CK_UsuarioSucursal_Vigencia", "[FechaFin] IS NULL OR [FechaFin] >= [FechaInicio]");
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ActivoFijo", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", "Almacen")
@@ -8698,6 +8865,16 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Vehiculo");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Almacen", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany("Almacenes")
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Sucursal");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCostoPadre")
@@ -8773,6 +8950,16 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired();
 
                     b.Navigation("Moneda");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCosto")
+                        .WithMany()
+                        .HasForeignKey("CentroCostoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CentroCosto");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.TipoCambio", b =>
@@ -9651,6 +9838,25 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.UsuarioSucursal", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Sucursal");
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.Cotizacion", b =>
                 {
                     b.Navigation("Detalles");
@@ -9744,6 +9950,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Comprobantes");
 
                     b.Navigation("CuentasPorPagar");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", b =>
+                {
+                    b.Navigation("Almacenes");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.UnidadMedida", b =>

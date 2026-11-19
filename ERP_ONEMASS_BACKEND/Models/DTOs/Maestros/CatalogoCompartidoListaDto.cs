@@ -15,7 +15,19 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Maestros
         string Codigo,
         string Nombre,
         string TipoAlmacen,
-        string Direccion
+        string Direccion,
+        int? SucursalId = null,
+        string? SucursalCodigo = null,
+        string? SucursalNombre = null,
+        string? TipoSucursal = null
+    );
+
+    public record SucursalCatalogoDto(
+        int Id,
+        string Codigo,
+        string Nombre,
+        string TipoSucursal,
+        bool Activo
     );
 
     public record VehiculoCatalogoDto(

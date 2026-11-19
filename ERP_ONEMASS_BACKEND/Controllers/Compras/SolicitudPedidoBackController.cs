@@ -69,7 +69,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         public async Task<IActionResult> Corregir(long id, [FromBody] SolicitudPedidoGuardarDto dto)
         {
             if (!EsGeneral && !await EsCreador(id)) return Forbid();
-            return await Ejecutar(() => _daSolicitudPedido.CorregirAsync(id, dto, ActorId));
+            return await Ejecutar(() => _daSolicitudPedido.CorregirAsync(
+                id, dto, EsGeneral ? null : ActorId, ActorId));
         }
 
         [HttpPost("{id:long}/aprobar")]

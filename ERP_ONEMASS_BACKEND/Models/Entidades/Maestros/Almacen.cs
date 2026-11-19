@@ -28,6 +28,9 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Maestros
 
         public int? TiendaId { get; set; }
 
+        public int? SucursalId { get; set; }
+        public Sucursal? Sucursal { get; set; }
+
         [Column(TypeName = "decimal(18,2)")]
         public decimal CapacidadTotalM3 { get; set; }
 

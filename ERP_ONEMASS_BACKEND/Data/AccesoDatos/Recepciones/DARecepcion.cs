@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using Microsoft.EntityFrameworkCore;
+using ERP_ONEMASS_BACKEND.Servicios;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 
@@ -115,13 +116,15 @@ public class DARecepcion
 
         int alertasStock = minimos.Count(p => stockPorProducto.GetValueOrDefault(p.Id) < p.StockMinimo);
 
-        // Mismo reloj que usan las escrituras (DateTime.Now) para que los días coincidan
-        var fechaInicio = DateTime.Now.Date.AddDays(-6);
+        // Los movimientos se guardan en UTC; los días del gráfico son días de Lima (UTC-5, sin horario de verano).
+        const int offsetLimaHoras = 5;
+        var fechaInicio = HoraPeru.Ahora().Date.AddDays(-6);          // medianoche de Lima, hace 6 días
+        var inicioUtc = fechaInicio.AddHours(offsetLimaHoras);        // esa misma medianoche expresada en UTC
 
         var movimientosDb = await _db.Set<MovimientoInventario>()
             .AsNoTracking()
-            .Where(m => m.Habilitado && m.FechaMovimiento >= fechaInicio)
-            .GroupBy(m => m.FechaMovimiento.Date)
+            .Where(m => m.Habilitado && m.FechaMovimiento >= inicioUtc)
+            .GroupBy(m => m.FechaMovimiento.AddHours(-offsetLimaHoras).Date)
             .Select(g => new
             {
                 Fecha = g.Key,

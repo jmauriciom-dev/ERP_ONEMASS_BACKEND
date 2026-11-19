@@ -64,7 +64,27 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
                     x.Codigo,
                     x.Nombre,
                     x.TipoAlmacen,
-                    x.Direccion
+                    x.Direccion,
+                    x.SucursalId,
+                    x.Sucursal == null ? null : x.Sucursal.Codigo,
+                    x.Sucursal == null ? null : x.Sucursal.Nombre,
+                    x.Sucursal == null ? null : x.Sucursal.TipoSucursal
+                ))
+                .ToListAsync();
+        }
+
+        public Task<List<SucursalCatalogoDto>> ListarSucursalesAsync()
+        {
+            return _context.Sucursal
+                .AsNoTracking()
+                .Where(x => x.Activo && x.Habilitado)
+                .OrderBy(x => x.Nombre)
+                .Select(x => new SucursalCatalogoDto(
+                    x.Id,
+                    x.Codigo,
+                    x.Nombre,
+                    x.TipoSucursal,
+                    x.Activo
                 ))
                 .ToListAsync();
         }
