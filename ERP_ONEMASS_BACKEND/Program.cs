@@ -87,6 +87,8 @@ builder.Services.AddScoped<DAComprobanteProveedor>();
 builder.Services.AddScoped<DACuentaPorPagar>();
 builder.Services.AddScoped<DAProgramacionPago>();
 builder.Services.AddScoped<DAOrdenPago>();
+builder.Services.AddScoped<DAPeriodoContable>();
+builder.Services.AddScoped<DAParametrizacionContable>();
 builder.Services.AddScoped<DAEjecucionOrdenPago>();
 builder.Services.AddScoped<DAAplicacionPago>();
 builder.Services.AddScoped<DAAsientoContable>();
