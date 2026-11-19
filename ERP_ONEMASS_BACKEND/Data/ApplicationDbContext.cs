@@ -330,6 +330,9 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .HasMaxLength(3)
                     .IsUnicode(false)
                     .IsFixedLength();
+
+                entity.Property(x => x.Habilitada)
+                    .HasColumnName("Habilitada");
             });
         }
 
