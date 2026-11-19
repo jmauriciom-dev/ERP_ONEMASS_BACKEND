@@ -1,26 +1,24 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 {
-    /// <summary>
-    /// Acceso a datos de la orden de compra (PO.01 - Etapa 2).
-    /// Flujo de estados: BORRADOR -> EMITIDA -> ENVIADA (y ANULADA desde cualquiera
-    /// mientras no tenga recepciones). Los totales se calculan siempre en el servidor.
-    /// </summary>
     public class DAOrdenCompra
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DAOrdenCompra(ApplicationDbContext context)
+        public DAOrdenCompra(
+            ApplicationDbContext context,
+            ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
-
-        // ---------- Consultas ----------
 
         public async Task<List<OrdenCompraListaDto>> ListarAsync(string? estado)
         {
@@ -47,7 +45,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     o.ImporteTotal,
                     o.Estado,
                     o.Detalles.Count(),
-                    o.TipoCompra))
+                    o.TipoCompra)
+                {
+                    SucursalId = o.SucursalId
+                })
                 .ToListAsync();
         }
 
@@ -100,7 +101,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     TipoCompra = o.TipoCompra,
                     SolicitudCotizacionId = o.SolicitudCotizacionId,
                     FechaConformidadServicio = o.FechaConformidadServicio,
-                    ObservacionConformidadServicio = o.ObservacionConformidadServicio
+                    ObservacionConformidadServicio = o.ObservacionConformidadServicio,
+                    SucursalId = o.SucursalId
                 })
                 .FirstOrDefaultAsync();
 
@@ -125,7 +127,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             };
         }
 
-        // ---------- Crear / Actualizar ----------
 
         public async Task<OrdenCompraDto> CrearAsync(OrdenCompraGuardarDto dto, int? actorId = null)
         {
@@ -215,8 +216,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             return await ObtenerAsync(id);
         }
-
-        // ---------- Cambios de estado ----------
 
         public async Task<OrdenCompraDto?> EmitirAsync(long id)
         {
@@ -322,7 +321,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             return await ObtenerAsync(id);
         }
 
-        // ---------- Auxiliares ----------
 
         private async Task ValidarAsync(OrdenCompraGuardarDto dto)
         {
@@ -347,6 +345,24 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var tipo = dto.TipoCompra.Trim().ToUpperInvariant();
             if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)
                 throw new InvalidOperationException("El tipo de compra debe ser MATERIAL, ACTIVO o SERVICIO.");
+
+            if (dto.SucursalId.HasValue)
+            {
+                if (dto.SucursalId.Value <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "Selecciona una sucursal válida.");
+                }
+
+                await _sucursalScope.ValidarOperacionSucursalAsync(
+                    dto.SucursalId.Value);
+            }
+            else if (tipo != TipoSolicitudPedido.Servicio)
+            {
+                throw new InvalidOperationException(
+                    "Selecciona la sucursal destino de la orden de compra.");
+            }
+
             var ids = dto.Detalles.Where(d => d.ProductoId.HasValue).Select(d => d.ProductoId!.Value).ToList();
             if (ids.Distinct().Count() != ids.Count)
             {
@@ -413,6 +429,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             oc.FechaEmision = dto.FechaEmision;
             oc.FechaEntregaEsperada = dto.FechaEntregaEsperada;
             oc.CentroCostoId = dto.CentroCostoId;
+            oc.SucursalId = dto.SucursalId;
             oc.Observacion = string.IsNullOrWhiteSpace(dto.Observacion) ? null : dto.Observacion.Trim();
 
             var numeroLinea = 1;

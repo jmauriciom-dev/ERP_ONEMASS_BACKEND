@@ -12,7 +12,10 @@
         string Estado,
         int CantidadItems,
         string TipoCompra
-    );
+    )
+    {
+        public int? SucursalId { get; init; }
+    }
 
     public record OrdenCompraDetalleDto(
         long OrdenCompraDetalleId,
@@ -62,5 +65,6 @@
         public string? ObservacionConformidadServicio { get; init; }
         public string? SolicitudCotizacionNumero { get; init; }
         public List<string> SolicitudesPedido { get; init; } = [];
+        public int? SucursalId { get; init; }
     }
 }
