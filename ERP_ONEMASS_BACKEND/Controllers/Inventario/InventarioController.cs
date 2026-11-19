@@ -1,29 +1,31 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
+﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
 {
-    /// <summary>
-    /// PO.03.03 Control de existencias, PO.03.04 Rotación, PO.03.05 Inventario físico
-    /// y PO.03.06 Diferencias y mermas.
-    /// La ubicación de mercadería recién recibida está en AlmacenController (api/almacenes/ubicar-mercaderia).
-    /// </summary>
     [ApiController]
     [Route("api/inventario")]
     public class InventarioController : ControllerBase
     {
-        private readonly DAInventario _daInventario;
+        private const string RolesControlInventario = "CONTROL_INVENTARIO," + RolesErp.AccesoGeneralPruebas;
 
-        public InventarioController(DAInventario daInventario)
+        private readonly DAInventario _daInventario;
+        private readonly DARecepcion _daRecepcion;
+
+        public InventarioController(DAInventario daInventario, DARecepcion daRecepcion)
         {
             _daInventario = daInventario;
+            _daRecepcion = daRecepcion;
         }
 
-        // ---------------------------- Kardex ----------------------------
-        // El Kardex es un registro histórico: no se edita ni se elimina.
-        // Las correcciones se hacen con un movimiento de ajuste (regularizar-diferencias).
+        [HttpGet("dashboard-kpis")]
+        public async Task<IActionResult> DashboardKpis()
+            => Ok(await _daRecepcion.ObtenerDashboardKpisAsync());
 
         [HttpGet("kardex")]
         public async Task<IActionResult> ListarKardex(
@@ -38,28 +40,23 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
             return mov is null ? NotFound(new { mensaje = $"No se encontró el movimiento {id}." }) : Ok(mov);
         }
 
-        // ------------------------- Existencias -------------------------
-
-        /// <summary>Stock por producto y almacén con estado (OPTIMO, BAJO_MINIMO, REPOSICION, SOBRESTOCK, SIN_STOCK).</summary>
         [HttpGet("existencias")]
         public async Task<IActionResult> Existencias(
             [FromQuery] int? almacenId, [FromQuery] int? productoId, [FromQuery] bool soloAlertas = false)
             => Ok(await _daInventario.ListarExistenciasAsync(almacenId, productoId, soloAlertas));
 
-        /// <summary>Saldo por ubicación y lote (lo que se usa para el conteo físico).</summary>
         [HttpGet("stock-ubicaciones")]
         public async Task<IActionResult> StockUbicaciones(
             [FromQuery] int? almacenId, [FromQuery] int? productoId, [FromQuery] bool soloConStock = true)
             => Ok(await _daInventario.ListarStockPorUbicacionAsync(almacenId, productoId, soloConStock));
 
-        /// <summary>Lotes que vencen dentro de N días, ordenados por vencimiento (FEFO).</summary>
         [HttpGet("por-vencer")]
         public async Task<IActionResult> PorVencer([FromQuery] int dias = 30, [FromQuery] int? almacenId = null)
             => Ok(await _daInventario.ListarStockPorUbicacionAsync(almacenId, null, true, dias));
 
-        // ----------------- Inventario físico y mermas -----------------
 
         [HttpPost("regularizar-diferencias")]
+        [Authorize(Roles = RolesControlInventario)]
         public async Task<IActionResult> RegularizarDiferencias([FromBody] RegularizarDiferenciaDto dto)
         {
             try
@@ -78,5 +75,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                 return Conflict(new { mensaje = "Otro usuario modificó el stock al mismo tiempo. Vuelve a intentar." });
             }
         }
+
+        [HttpGet("ordenes-pendientes")]
+        public async Task<IActionResult> OrdenesPendientes(
+    [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
+    => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
     }
 }
