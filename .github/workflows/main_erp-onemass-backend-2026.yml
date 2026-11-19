@@ -1,7 +1,7 @@
 # Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
 # More GitHub Actions for Azure: https://github.com/Azure/actions
 
-name: Build and deploy ASP.Net Core app to Azure Web App - erp-onemass-backend
+name: Build and deploy ASP.Net Core app to Azure Web App - erp-onemass-backend-2026
 
 on:
   push:
@@ -51,15 +51,15 @@ jobs:
       - name: Login to Azure
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_AEACA44A7C9440BB95145D7C5E7E6060 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_DD967808F8C54100B7BA2EC40A9933F0 }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_4ED28C4B865542D48CBE13044AD9C0EF }}
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_339CEB92483D43E8A84D06C115C630EB }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_B020ABF03A0C4AD6ACD3AF90F0852C42 }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_EA0BC23D579C4DA3A807690A3022F293 }}
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
         with:
-          app-name: 'erp-onemass-backend'
+          app-name: 'erp-onemass-backend-2026'
           slot-name: 'Production'
           package: .
           

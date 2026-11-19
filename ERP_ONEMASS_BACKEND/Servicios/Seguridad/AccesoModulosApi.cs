@@ -3,16 +3,13 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 
 namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
-/// <summary>
-/// Puerta de acceso por módulo. Las autorizaciones de cada operación se completan por bloques.
-/// Una ruta de API desconocida queda denegada hasta asignarle un módulo explícito.
-/// </summary>
 public static class AccesoModulosApi
 {
     private static readonly string[] Compras = ["SOLICITANTE_AREA", "JEFATURA_AREA", "ANALISTA_COMPRAS", "COMITE_COMPRAS"];
     private static readonly string[] Distribucion = ["OPERADOR_TIENDA", "COORDINADOR_DISTRIBUCION", "OPERARIO_CEDI", "CONDUCTOR"];
     private static readonly string[] Inventario = ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", .. Distribucion];
     private static readonly string[] Finanzas = ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR"];
+    private static readonly string[] Supervision = [RolesErp.Auditor, RolesErp.Gerencia];
     private static readonly string[] MaestrosLectura = [.. Compras, "GESTOR_MAESTROS", .. Inventario, "ANALISTA_PLANEAMIENTO", .. Finanzas, "VENDEDOR_CAJERO", "ATENCION_CLIENTE"];
 
     private sealed record Regla(string Ruta, string[] Lectura, string[] Escritura);
@@ -21,14 +18,14 @@ public static class AccesoModulosApi
         new("/api/solicitudes-pedido", Compras, Compras),
         new("/api/solicitudes-cotizacion", Compras, Compras),
         new("/api/ordenes-compra", [.. Compras, "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], Compras),
-        new("/api/catalogo-servicios", Compras, ["GESTOR_MAESTROS"]),
+        new("/api/catalogo-servicios", [.. Compras, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION"], ["GESTOR_MAESTROS"]),
         new("/api/catalogos", MaestrosLectura, []),
         new("/api/productos", MaestrosLectura, ["GESTOR_MAESTROS"]),
-        new("/api/almacenes", MaestrosLectura, ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
-        new("/api/inventario", [.. Inventario, "JEFATURA_AREA", "CONTADOR"], ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION", "JEFATURA_AREA"]),
+        new("/api/almacenes", [.. MaestrosLectura, .. Supervision], ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
+        new("/api/inventario", [.. Inventario, .. Supervision, "JEFATURA_AREA", "CONTADOR"], ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION", "JEFATURA_AREA"]),
         new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTROL_INVENTARIO", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL", "CONTADOR"]),
-        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD"]),
+        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
         new("/api/pedidos-reposicion", Distribucion, Distribucion),
         new("/api/transporte", Distribucion, ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),
         new("/api/cadena-frio", [.. Distribucion, "CONTROL_INVENTARIO"], ["COORDINADOR_DISTRIBUCION", "CONDUCTOR"]),

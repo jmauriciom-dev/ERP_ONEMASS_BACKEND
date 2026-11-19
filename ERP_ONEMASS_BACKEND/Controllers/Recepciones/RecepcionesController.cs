@@ -1,5 +1,8 @@
-﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
+﻿using System.Security.Claims;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +13,20 @@ namespace ERP_ONEMASS_BACKEND.Controllers;
 [Route("api/recepciones")]
 public class RecepcionesController : ControllerBase
 {
+    private const string Pruebas = RolesErp.AccesoGeneralPruebas;
+
+    // PO.02.01 y PO.02.02: llegada, guía, descarga y conteo. También emite la orden de ingreso.
+    private const string RolesOperacion = "OPERADOR_RECEPCION," + Pruebas;
+
+    // PO.02.03: inspección y clasificación de lotes.
+    private const string RolesCalidad = "INSPECTOR_CALIDAD," + Pruebas;
+
+    // PO.02.04: factura. Fase 1: operador y CxP. Fase 2 (acuerdo pendiente): solo ANALISTA_CXP.
+    private const string RolesComprobante = "OPERADOR_RECEPCION,ANALISTA_CXP," + Pruebas;
+
+    // PO.02.05: registro de discrepancias (lo hace calidad o quien emite la orden).
+    private const string RolesDiscrepancias = "OPERADOR_RECEPCION,INSPECTOR_CALIDAD," + Pruebas;
+
     private readonly DARecepcion _da;
     private readonly DARecepcionDocumental _documental;
     private readonly DAConteoRecepcion _conteo;
@@ -35,6 +52,22 @@ public class RecepcionesController : ControllerBase
         _cierre = cierre;
         _logger = logger;
     }
+
+    private int? UsuarioActualId =>
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? (int?)id : null;
+
+    private string NombreUsuarioActual => User.FindFirstValue(ClaimTypes.Name) ?? "";
+
+    private async Task ExigirNoEsCreadorAsync(long recepcionId)
+    {
+        if (User.IsInRole(RolesErp.AccesoGeneralPruebas)) return;
+
+        var recepcion = await _da.CargarAsync(recepcionId);
+        if (recepcion.CreadoPorUsuarioId is int creador && creador == UsuarioActualId)
+            throw new UnauthorizedAccessException(
+                "Separación de funciones: no puedes inspeccionar una recepción que tú mismo registraste.");
+    }
+
 
     [HttpGet]
     public Task<IActionResult> Listar([FromQuery] string? estado)
@@ -77,53 +110,83 @@ public class RecepcionesController : ControllerBase
     public Task<IActionResult> OrdenesPendientes()
         => Ejecutar(() => _documental.ListarOrdenesPendientesAsync());
 
-    [HttpPost]
-    public Task<IActionResult> RegistrarLlegada([FromBody] RegistrarLlegadaDto dto)
-        => Ejecutar(
-            () => _documental.RegistrarLlegadaAsync(dto),
-            r => CreatedAtAction(nameof(Obtener), new { id = r.Id }, r));
-
-    [HttpPost("{id:long}/guia")]
-    public Task<IActionResult> VerificarGuia(long id, [FromBody] VerificarGuiaDto dto)
-        => Ejecutar(() => _documental.VerificarGuiaAsync(id, dto));
-
-    [HttpPost("{id:long}/descarga")]
-    public Task<IActionResult> RegistrarDescarga(long id, [FromBody] RegistrarDescargaDto dto)
-        => Ejecutar(() => _conteo.RegistrarDescargaAsync(id, dto));
-
-    [HttpPost("{id:long}/conteo")]
-    public Task<IActionResult> RegistrarConteo(long id, [FromBody] RegistrarConteoDto dto)
-        => Ejecutar(() => _conteo.RegistrarConteoAsync(id, dto));
-
-    [HttpPost("{id:long}/inspeccion")]
-    public Task<IActionResult> RegistrarInspeccion(long id, [FromBody] RegistrarInspeccionDto dto)
-        => Ejecutar(() => _calidad.RegistrarInspeccionAsync(id, dto));
-
-    [HttpPost("{id:long}/clasificacion")]
-    public Task<IActionResult> ClasificarLotes(long id)
-        => Ejecutar(() => _calidad.ClasificarLotesAsync(id));
-
-    [HttpPost("{id:long}/comprobante")]
-    public Task<IActionResult> RegistrarComprobante(long id, [FromBody] RegistrarComprobanteDto dto)
-        => Ejecutar(() => _comprobante.RegistrarComprobanteAsync(id, dto));
-
-    [HttpPost("{id:long}/comprobante/validar")]
-    public Task<IActionResult> ValidarComprobante(long id)
-        => Ejecutar(() => _comprobante.ValidarComprobanteAsync(id));
-    
     [HttpGet("dashboard-kpis")]
     public Task<IActionResult> ObtenerDashboardKpis()
     {
         return Ejecutar(() => _da.ObtenerDashboardKpisAsync());
     }
 
+    
+
+    [HttpPost]
+    [Authorize(Roles = RolesOperacion)]
+    public Task<IActionResult> RegistrarLlegada([FromBody] RegistrarLlegadaDto dto)
+        => Ejecutar(
+            () => _documental.RegistrarLlegadaAsync(dto, UsuarioActualId),
+            r => CreatedAtAction(nameof(Obtener), new { id = r.Id }, r));
+
+    [HttpPost("{id:long}/guia")]
+    [Authorize(Roles = RolesOperacion)]
+    public Task<IActionResult> VerificarGuia(long id, [FromBody] VerificarGuiaDto dto)
+        => Ejecutar(() => _documental.VerificarGuiaAsync(id, dto, UsuarioActualId));
+
+
+    [HttpPost("{id:long}/descarga")]
+    [Authorize(Roles = RolesOperacion)]
+    public Task<IActionResult> RegistrarDescarga(long id, [FromBody] RegistrarDescargaDto dto)
+        => Ejecutar(() => _conteo.RegistrarDescargaAsync(id, dto, UsuarioActualId));
+
+    [HttpPost("{id:long}/conteo")]
+    [Authorize(Roles = RolesOperacion)]
+    public Task<IActionResult> RegistrarConteo(long id, [FromBody] RegistrarConteoDto dto)
+        => Ejecutar(() => _conteo.RegistrarConteoAsync(id, dto, UsuarioActualId));
+
+    [HttpPost("{id:long}/inspeccion")]
+    [Authorize(Roles = RolesCalidad)]
+    public Task<IActionResult> RegistrarInspeccion(long id, [FromBody] RegistrarInspeccionDto dto)
+        => Ejecutar(async () =>
+        {
+            await ExigirNoEsCreadorAsync(id);
+            return await _calidad.RegistrarInspeccionAsync(id, dto, UsuarioActualId);
+        });
+
+    [HttpPost("{id:long}/clasificacion")]
+    [Authorize(Roles = RolesCalidad)]
+    public Task<IActionResult> ClasificarLotes(long id)
+        => Ejecutar(async () =>
+        {
+            await ExigirNoEsCreadorAsync(id);
+            return await _calidad.ClasificarLotesAsync(id, UsuarioActualId);
+        });
+
+    [HttpPost("{id:long}/comprobante")]
+    [Authorize(Roles = RolesComprobante)]
+    public Task<IActionResult> RegistrarComprobante(long id, [FromBody] RegistrarComprobanteDto dto)
+        => Ejecutar(() => _comprobante.RegistrarComprobanteAsync(id, dto, UsuarioActualId));
+
+    [HttpPost("{id:long}/comprobante/validar")]
+    [Authorize(Roles = RolesComprobante)]
+    public Task<IActionResult> ValidarComprobante(long id)
+        => Ejecutar(() => _comprobante.ValidarComprobanteAsync(id, UsuarioActualId));
+
+
     [HttpPost("{id:long}/discrepancias")]
+    [Authorize(Roles = RolesDiscrepancias)]
     public Task<IActionResult> RegistrarDiscrepancias(long id, [FromBody] RegistrarDiscrepanciasDto dto)
-        => Ejecutar(() => _cierre.RegistrarDiscrepanciasAsync(id, dto));
+        => Ejecutar(() => _cierre.RegistrarDiscrepanciasAsync(id, dto, UsuarioActualId));
 
     [HttpPost("{id:long}/orden-ingreso")]
+    [Authorize(Roles = RolesOperacion)]
     public Task<IActionResult> EmitirOrdenIngreso(long id, [FromBody] EmitirOrdenIngresoDto dto)
-        => Ejecutar(() => _cierre.EmitirOrdenIngresoAsync(id, dto));
+    {
+        // El responsable de la orden sale de la sesión, no de lo que se escriba en pantalla.
+        var nombre = NombreUsuarioActual;
+        if (!string.IsNullOrWhiteSpace(nombre))
+            dto.AutorizadoPor = nombre;
+
+        return Ejecutar(() => _cierre.EmitirOrdenIngresoAsync(id, dto, UsuarioActualId));
+    }
+
 
     private async Task<IActionResult> Ejecutar<T>(Func<Task<T>> accion, Func<T, IActionResult>? exito = null)
     {
@@ -131,6 +194,10 @@ public class RecepcionesController : ControllerBase
         {
             var resultado = await accion();
             return exito is null ? Ok(resultado) : exito(resultado);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
         }
         catch (InvalidOperationException ex)
         {

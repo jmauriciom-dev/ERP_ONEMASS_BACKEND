@@ -45,8 +45,10 @@ builder.Services.AddControllersWithViews()
 builder.Services.AddAuthentication(SesionAuthenticationHandler.Esquema)
     .AddScheme<AuthenticationSchemeOptions, SesionAuthenticationHandler>(SesionAuthenticationHandler.Esquema, _ => { });
 builder.Services.AddAuthorization();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 builder.Services.AddScoped<SeguridadService>();
+builder.Services.AddScoped<ISucursalScopeService, SucursalScopeService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -104,6 +106,7 @@ builder.Services.AddScoped<DAPedidoReposicion>();
 builder.Services.AddScoped<DADespacho>();
 builder.Services.AddScoped<DADatasetLogistico>();
 builder.Services.AddScoped<DADatosConsolidados>();
+builder.Services.AddScoped<DAFeatureDemanda>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";
@@ -115,9 +118,10 @@ builder.Services.AddCors(options =>
             .SetIsOriginAllowed(origin =>
             {
                 if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-                return uri.Host == "localhost" && uri.Port == 7119
+                // AQUI PERMITES EL PUERTO 4200 DE ANGULAR Y EL 7119 LOCAL
+                return (uri.Host == "localhost" && (uri.Port == 4200 || uri.Port == 7119))
                     || uri.Host == "erp-onemass-frontend.pages.dev"
-                    || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev"); // previews de Cloudflare Pages
+                    || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev");
             })
             .AllowAnyHeader()
             .AllowAnyMethod();

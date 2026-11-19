@@ -34,6 +34,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Rol> Rol { get; set; } = null!;
         public DbSet<UsuarioRol> UsuarioRol { get; set; } = null!;
         public DbSet<SesionUsuario> SesionUsuario { get; set; } = null!;
+        public DbSet<UsuarioSucursal> UsuarioSucursal { get; set; } = null!;
 
         // =====================================================
         // MAESTROS FINANCIEROS
@@ -230,6 +231,55 @@ namespace ERP_ONEMASS_BACKEND.Data
                 e.HasIndex(x => x.TokenHash).IsUnique();
                 e.HasIndex(x => new { x.UsuarioId, x.ExpiraUtc });
                 e.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<UsuarioSucursal>(e =>
+            {
+                e.ToTable("UsuarioSucursal", t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Permisos",
+                        "[PuedeOperar] = 0 OR [PuedeConsultar] = 1");
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Principal",
+                        "[EsPrincipal] = 0 OR [PuedeConsultar] = 1");
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Vigencia",
+                        "[FechaFin] IS NULL OR [FechaFin] >= [FechaInicio]");
+                });
+
+                e.HasKey(x => x.Id);
+
+                e.Property(x => x.UsuarioId).IsRequired();
+                e.Property(x => x.SucursalId).IsRequired();
+                e.Property(x => x.EsPrincipal).HasDefaultValue(false).IsRequired();
+                e.Property(x => x.PuedeConsultar).HasDefaultValue(true).IsRequired();
+                e.Property(x => x.PuedeOperar).HasDefaultValue(false).IsRequired();
+                e.Property(x => x.FechaInicio).IsRequired();
+                e.Property(x => x.FechaCreacion).IsRequired();
+                e.Property(x => x.Habilitado).IsRequired();
+                e.Property(x => x.RowVersion).IsRowVersion().IsRequired();
+
+                e.HasIndex(x => new { x.UsuarioId, x.SucursalId })
+                    .IsUnique()
+                    .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_SucursalId");
+
+                e.HasIndex(x => x.UsuarioId)
+                    .IsUnique()
+                    .HasFilter("[EsPrincipal] = 1 AND [Habilitado] = 1")
+                    .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_PrincipalUnica");
+
+                e.HasIndex(x => new { x.SucursalId, x.Habilitado })
+                    .HasDatabaseName("IX_UsuarioSucursal_SucursalId_Habilitado");
+
+                e.HasOne(x => x.Usuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Sucursal)
+                    .WithMany()
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             ConfigurarMaestros(modelBuilder);
