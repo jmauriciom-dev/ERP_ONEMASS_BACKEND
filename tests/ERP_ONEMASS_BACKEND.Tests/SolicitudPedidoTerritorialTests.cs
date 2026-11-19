@@ -191,6 +191,9 @@ public sealed class SolicitudPedidoTerritorialTests
         Assert.False(AccesoModulosApi.Permitido("/api/solicitudes-pedido", "POST", sinRol));
         Assert.False(AccesoModulosApi.Permitido("/api/solicitudes-pedido", "POST", admin));
         Assert.True(AccesoModulosApi.Permitido("/api/solicitudes-pedido", "POST", solicitante));
+        Assert.False(AccesoModulosApi.Permitido("/api/solicitudes-area/seguimiento/SP-2026-0001", "GET", sinRol));
+        Assert.False(AccesoModulosApi.Permitido("/api/solicitudes-area/seguimiento/SP-2026-0001", "GET", admin));
+        Assert.True(AccesoModulosApi.Permitido("/api/solicitudes-area/seguimiento/SP-2026-0001", "GET", solicitante));
     }
 
     private static SolicitudPedidoBackController CrearController(Fixture fixture)
