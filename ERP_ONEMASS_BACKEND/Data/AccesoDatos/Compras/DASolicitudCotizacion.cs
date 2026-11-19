@@ -205,7 +205,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             if (solicitudes.Select(s => s.Tipo).Distinct().Count() > 1)
             {
                 throw new InvalidOperationException(
-                    "No mezcles solicitudes de materiales y de servicios en la misma consolidación.");
+                    "No mezcles solicitudes de materiales, activos y servicios en la misma consolidación.");
+            }
+
+            if (solicitudes.Select(s => s.SucursalId).Distinct().Count() > 1)
+            {
+                throw new InvalidOperationException(
+                    "Consolida por separado las solicitudes de cada sucursal.");
+            }
+
+            if (solicitudes[0].Tipo != TipoSolicitudPedido.Servicio && solicitudes[0].SucursalId is null)
+            {
+                throw new InvalidOperationException(
+                    "Asigna una sucursal a las solicitudes de materiales o activos antes de cotizar.");
             }
 
             var proveedoresOk = await _context.Proveedor
@@ -572,6 +584,21 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 throw new InvalidOperationException("No hay una cotización ganadora seleccionada.");
             }
 
+            var sucursalesOrigen = solicitud.Solicitudes
+                .Select(x => x.SolicitudPedido.SucursalId).Distinct().ToList();
+            if (sucursalesOrigen.Count == 0)
+                throw new InvalidOperationException(
+                    "La cotización no tiene solicitudes de pedido de origen.");
+            if (sucursalesOrigen.Count != 1)
+                throw new InvalidOperationException(
+                    "La cotización reúne pedidos de distintas sucursales. Separa las órdenes antes de continuar.");
+
+            var sucursalDestinoId = sucursalesOrigen[0];
+            if (solicitud.Solicitudes.First().SolicitudPedido.Tipo != TipoSolicitudPedido.Servicio
+                && sucursalDestinoId is null)
+                throw new InvalidOperationException(
+                    "Las solicitudes de esta cotización no tienen sucursal. Asígnalas antes de generar la orden.");
+
             decimal tipoCambio;
             if (ganadora.MonedaCodigo == "PEN")
             {
@@ -592,6 +619,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var guardar = new OrdenCompraGuardarDto
             {
                 TipoCompra = solicitud.Solicitudes.First().SolicitudPedido.Tipo,
+                SucursalId = sucursalDestinoId,
                 SolicitudCotizacionId = id,
                 ProveedorId = ganadora.ProveedorId,
                 CondicionPagoId = dto.CondicionPagoId,
