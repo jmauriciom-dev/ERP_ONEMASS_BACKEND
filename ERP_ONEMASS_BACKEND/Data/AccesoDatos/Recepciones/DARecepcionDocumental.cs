@@ -3,6 +3,7 @@ using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Servicios;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
@@ -15,33 +16,51 @@ public class DARecepcionDocumental
     private readonly ApplicationDbContext _db;
     private readonly DARecepcion _recepcion;
     private readonly ISunatService _sunat;
+    private readonly ISucursalScopeService _sucursalScope;
 
     public DARecepcionDocumental(
         ApplicationDbContext db,
         DARecepcion recepcion,
-        ISunatService sunat)
+        ISunatService sunat,
+        ISucursalScopeService sucursalScope)
     {
         _db = db;
         _recepcion = recepcion;
         _sunat = sunat;
+        _sucursalScope = sucursalScope;
     }
 
     public async Task<List<OrdenPendienteDto>> ListarOrdenesPendientesAsync()
     {
-        return await _db.OrdenCompra
+        var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+
+        var consulta = _db.OrdenCompra
             .AsNoTracking()
             .Where(o => o.Habilitado
+                && o.SucursalId.HasValue
                 && o.TipoCompra != "SERVICIO"
                 && EstadosOCRecibibles.Contains(o.Estado)
                 && o.Detalles.Any(d => d.CantidadOrdenada > d.CantidadRecibida)
-                && !_db.Recepcion.Any(r => r.OrdenCompraId == o.Id
+                && !_db.Recepcion.Any(r =>
+                    r.OrdenCompraId == o.Id
                     && r.Habilitado
-                    && r.Estado == EstadoRecepcion.EnProceso))
+                    && r.Estado == EstadoRecepcion.EnProceso));
+
+        if (!alcance.AlcanceGlobalOperacion)
+        {
+            var sucursalesPermitidas = alcance.SucursalesOperacionIds;
+
+            consulta = consulta.Where(o =>
+                sucursalesPermitidas.Contains(o.SucursalId!.Value));
+        }
+
+        return await consulta
             .OrderBy(o => o.FechaEntregaEsperada ?? o.FechaEmision)
             .Select(o => new OrdenPendienteDto
             {
                 OrdenCompraId = o.Id,
                 Numero = o.Numero,
+                SucursalId = o.SucursalId,
                 ProveedorId = o.ProveedorId,
                 Proveedor = o.Proveedor.RazonSocial,
                 RucProveedor = o.Proveedor.Ruc,
@@ -72,6 +91,14 @@ public class DARecepcionDocumental
 
         if (oc.TipoCompra == "SERVICIO")
             throw new InvalidOperationException("Las OC de servicios se confirman por conformidad, sin recepción física.");
+
+        if (!oc.SucursalId.HasValue)
+        {
+            throw new InvalidOperationException(
+                "La orden de compra no tiene sucursal destino asignada.");
+        }
+
+        await _sucursalScope.ValidarOperacionSucursalAsync(oc.SucursalId.Value);
 
         if (!EstadosOCRecibibles.Contains(oc.Estado))
             throw new InvalidOperationException(
@@ -106,6 +133,7 @@ public class DARecepcionDocumental
             {
                 Numero = numero,
                 OrdenCompraId = oc.Id,
+                SucursalId = oc.SucursalId,
                 ProveedorId = oc.ProveedorId,
                 FechaLlegada = HoraPeru.ALima(dto.FechaLlegada),
                 Placa = dto.Placa.Trim().ToUpperInvariant(),

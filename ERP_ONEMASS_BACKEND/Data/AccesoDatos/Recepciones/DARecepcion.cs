@@ -3,18 +3,23 @@ using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
-using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Servicios;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 
 public class DARecepcion
 {
     private readonly ApplicationDbContext _db;
+    private readonly ISucursalScopeService _sucursalScope;
 
-    public DARecepcion(ApplicationDbContext db)
+    public DARecepcion(
+        ApplicationDbContext db,
+        ISucursalScopeService sucursalScope)
     {
         _db = db;
+        _sucursalScope = sucursalScope;
     }
 
     public async Task<List<RecepcionDto>> ListarAsync(string? estado)
@@ -22,6 +27,8 @@ public class DARecepcion
         var consulta = _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
+
+        consulta = await AplicarFiltroConsultaAsync(consulta);
 
         if (!string.IsNullOrWhiteSpace(estado))
         {
@@ -37,6 +44,7 @@ public class DARecepcion
             {
                 r.Id,
                 r.Numero,
+                r.SucursalId,
                 NumeroOC = r.OrdenCompra.Numero,
                 Proveedor = r.Proveedor.RazonSocial,
                 RucProveedor = r.Proveedor.Ruc,
@@ -50,18 +58,21 @@ public class DARecepcion
                 r.Estado,
                 EstadoOC = r.OrdenCompra.Estado,
                 Items = r.Detalles
-                   .Where(d => d.Habilitado)
-                   .OrderBy(d => d.NumeroLinea)
-                   .Select(d => new RecepcionDto.ItemDto
-                   {
-                       Sku = d.Producto.SKU,
-                       Producto = d.Producto.Nombre,
-                       Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
-                       PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
-                       CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
-                       CantidadOC = d.CantidadOC
-                   })
-                   .ToList()
+                    .Where(d => d.Habilitado)
+                    .OrderBy(d => d.NumeroLinea)
+                    .Select(d => new RecepcionDto.ItemDto
+                    {
+                        Sku = d.Producto.SKU,
+                        Producto = d.Producto.Nombre,
+                        Unidad = d.Producto.UnidadMedida != null
+                            ? d.Producto.UnidadMedida.Abreviatura
+                            : "",
+                        PermiteDecimales = d.Producto.UnidadMedida != null
+                            && d.Producto.UnidadMedida.PermiteDecimales,
+                        CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
+                        CantidadOC = d.CantidadOC
+                    })
+                    .ToList()
             })
             .ToListAsync();
 
@@ -69,6 +80,7 @@ public class DARecepcion
         {
             Id = f.Id,
             Numero = f.Numero,
+            SucursalId = f.SucursalId,
             NumeroOC = f.NumeroOC,
             Proveedor = f.Proveedor,
             RucProveedor = f.RucProveedor,
@@ -83,20 +95,45 @@ public class DARecepcion
             Items = f.Items
         }).ToList();
     }
+
     public async Task<DashboardKpisDto> ObtenerDashboardKpisAsync()
     {
-        int recepcionesPendientes = await _db.Recepcion
+        var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+        var sucursalesPermitidas = alcance.SucursalesConsultaIds;
+
+        var recepcionesConsulta = _db.Recepcion
             .AsNoTracking()
-            .CountAsync(r => r.Habilitado && (r.Estado == EstadoRecepcion.EnProceso || r.Estado == EstadoRecepcion.Observada));
+            .Where(r => r.Habilitado);
+
+        if (!alcance.AlcanceGlobalConsulta)
+        {
+            recepcionesConsulta = recepcionesConsulta.Where(r =>
+                r.SucursalId.HasValue
+                && sucursalesPermitidas.Contains(r.SucursalId.Value));
+        }
+
+        int recepcionesPendientes = await recepcionesConsulta
+            .CountAsync(r =>
+                r.Estado == EstadoRecepcion.EnProceso
+                || r.Estado == EstadoRecepcion.Observada);
 
         int productosCount = await _db.Set<Producto>()
             .AsNoTracking()
             .CountAsync(p => p.Activo && p.Habilitado);
 
-        // Stock neto por producto (misma fuente para el total y para las alertas)
-        var stockPorProducto = await _db.Set<Kardex>()
+        var kardexConsulta = _db.Set<Kardex>()
             .AsNoTracking()
-            .Where(k => k.Habilitado)
+            .Where(k => k.Habilitado);
+
+        if (!alcance.AlcanceGlobalConsulta)
+        {
+            kardexConsulta = kardexConsulta.Where(k =>
+                k.Almacen != null
+                && k.Almacen.SucursalId.HasValue
+                && sucursalesPermitidas.Contains(k.Almacen.SucursalId.Value));
+        }
+
+        var stockPorProducto = await kardexConsulta
             .GroupBy(k => k.ProductoId)
             .Select(g => new
             {
@@ -107,43 +144,64 @@ public class DARecepcion
 
         decimal stockTotal = stockPorProducto.Values.Sum();
 
-        // Alerta = producto activo con stock mínimo definido y stock actual por debajo de ese mínimo
         var minimos = await _db.Set<Producto>()
             .AsNoTracking()
             .Where(p => p.Activo && p.Habilitado && p.StockMinimo > 0)
             .Select(p => new { p.Id, p.StockMinimo })
             .ToListAsync();
 
-        int alertasStock = minimos.Count(p => stockPorProducto.GetValueOrDefault(p.Id) < p.StockMinimo);
+        int alertasStock = minimos.Count(
+            p => stockPorProducto.GetValueOrDefault(p.Id) < p.StockMinimo);
 
-        // Los movimientos se guardan en UTC; los días del gráfico son días de Lima (UTC-5, sin horario de verano).
+        // Los movimientos se guardan en UTC; los días del gráfico son días de Lima.
         const int offsetLimaHoras = 5;
-        var fechaInicio = HoraPeru.Ahora().Date.AddDays(-6);          // medianoche de Lima, hace 6 días
-        var inicioUtc = fechaInicio.AddHours(offsetLimaHoras);        // esa misma medianoche expresada en UTC
+        var fechaInicio = HoraPeru.Ahora().Date.AddDays(-6);
+        var inicioUtc = fechaInicio.AddHours(offsetLimaHoras);
 
-        var movimientosDb = await _db.Set<MovimientoInventario>()
+        var movimientosConsulta = _db.Set<MovimientoInventario>()
             .AsNoTracking()
-            .Where(m => m.Habilitado && m.FechaMovimiento >= inicioUtc)
+            .Where(m => m.Habilitado && m.FechaMovimiento >= inicioUtc);
+
+        if (!alcance.AlcanceGlobalConsulta)
+        {
+            movimientosConsulta = movimientosConsulta.Where(m =>
+                m.Almacen != null
+                && m.Almacen.SucursalId.HasValue
+                && sucursalesPermitidas.Contains(m.Almacen.SucursalId.Value));
+        }
+
+        var movimientosDb = await movimientosConsulta
             .GroupBy(m => m.FechaMovimiento.AddHours(-offsetLimaHoras).Date)
             .Select(g => new
             {
                 Fecha = g.Key,
-                Entradas = g.Where(x => x.TipoMovimiento == "ENTRADA" || x.TipoMovimiento == "INGRESO").Sum(x => (int)x.Cantidad),
-                Salidas = g.Where(x => x.TipoMovimiento == "SALIDA" || x.TipoMovimiento == "DESPACHO").Sum(x => (int)x.Cantidad)
+                Entradas = g
+                    .Where(x =>
+                        x.TipoMovimiento == "ENTRADA"
+                        || x.TipoMovimiento == "INGRESO")
+                    .Sum(x => (int)x.Cantidad),
+                Salidas = g
+                    .Where(x =>
+                        x.TipoMovimiento == "SALIDA"
+                        || x.TipoMovimiento == "DESPACHO")
+                    .Sum(x => (int)x.Cantidad)
             })
             .ToListAsync();
 
         var diasSemana = new[] { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" };
+
         var movimientosSemanales = Enumerable.Range(0, 7)
             .Select(i => fechaInicio.AddDays(i))
-            .Select(f =>
+            .Select(fecha =>
             {
-                var match = movimientosDb.FirstOrDefault(m => m.Fecha.Date == f.Date);
+                var movimiento = movimientosDb
+                    .FirstOrDefault(m => m.Fecha.Date == fecha.Date);
+
                 return new MovimientoSemanalDto
                 {
-                    Dia = diasSemana[(int)f.DayOfWeek],
-                    Entradas = match?.Entradas ?? 0,
-                    Salidas = match?.Salidas ?? 0
+                    Dia = diasSemana[(int)fecha.DayOfWeek],
+                    Entradas = movimiento?.Entradas ?? 0,
+                    Salidas = movimiento?.Salidas ?? 0
                 };
             })
             .ToList();
@@ -159,11 +217,22 @@ public class DARecepcion
     }
 
     public async Task<PaginacionResult<RecepcionBandejaDto>> ListarBandejaAsync(
-        string? estado, string? buscarTexto, int pagina = 1, int registrosPorPagina = 15)
+        string? estado,
+        string? buscarTexto,
+        int pagina = 1,
+        int registrosPorPagina = 15)
     {
+        if (pagina < 1)
+            pagina = 1;
+
+        if (registrosPorPagina < 1)
+            registrosPorPagina = 15;
+
         var consulta = _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
+
+        consulta = await AplicarFiltroConsultaAsync(consulta);
 
         if (!string.IsNullOrWhiteSpace(estado))
         {
@@ -176,15 +245,17 @@ public class DARecepcion
         if (!string.IsNullOrWhiteSpace(buscarTexto))
         {
             var texto = buscarTexto.Trim();
+
             consulta = consulta.Where(r =>
-                r.OrdenCompra.Numero.Contains(texto) ||
-                r.Proveedor.RazonSocial.Contains(texto) ||
-                r.Numero.Contains(texto) ||
-                (r.SerieGuia + "-" + r.NumeroGuia).Contains(texto));
+                r.OrdenCompra.Numero.Contains(texto)
+                || r.Proveedor.RazonSocial.Contains(texto)
+                || r.Numero.Contains(texto)
+                || (r.SerieGuia + "-" + r.NumeroGuia).Contains(texto));
         }
 
         var totalRegistros = await consulta.CountAsync();
-        var totalPaginas = (int)Math.Ceiling(totalRegistros / (double)registrosPorPagina);
+        var totalPaginas = (int)Math.Ceiling(
+            totalRegistros / (double)registrosPorPagina);
 
         var filas = await consulta
             .OrderByDescending(r => r.FechaLlegada)
@@ -194,6 +265,7 @@ public class DARecepcion
             {
                 Id = r.Id,
                 Numero = r.Numero,
+                SucursalId = r.SucursalId,
                 NumeroOC = r.OrdenCompra.Numero,
                 Proveedor = r.Proveedor.RazonSocial,
                 FechaLlegada = r.FechaLlegada,
@@ -213,13 +285,28 @@ public class DARecepcion
 
     public async Task<RecepcionDto?> ObtenerAsync(long id)
     {
-        var f = await _db.Recepcion
+        var sucursalId = await _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Id == id && r.Habilitado)
+            .Select(r => r.SucursalId)
+            .FirstOrDefaultAsync();
+
+        if (!sucursalId.HasValue)
+            return null;
+
+        await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+
+        var f = await _db.Recepcion
+            .AsNoTracking()
+            .Where(r =>
+                r.Id == id
+                && r.Habilitado
+                && r.SucursalId == sucursalId.Value)
             .Select(r => new
             {
                 r.Id,
                 r.Numero,
+                r.SucursalId,
                 NumeroOC = r.OrdenCompra.Numero,
                 Proveedor = r.Proveedor.RazonSocial,
                 RucProveedor = r.Proveedor.Ruc,
@@ -233,18 +320,21 @@ public class DARecepcion
                 r.Estado,
                 EstadoOC = r.OrdenCompra.Estado,
                 Items = r.Detalles
-                   .Where(d => d.Habilitado)
-                   .OrderBy(d => d.NumeroLinea)
-                   .Select(d => new RecepcionDto.ItemDto
-                   {
-                       Sku = d.Producto.SKU,
-                       Producto = d.Producto.Nombre,
-                       Unidad = d.Producto.UnidadMedida != null ? d.Producto.UnidadMedida.Abreviatura : "",
-                       PermiteDecimales = d.Producto.UnidadMedida != null && d.Producto.UnidadMedida.PermiteDecimales,
-                       CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
-                       CantidadOC = d.CantidadOC
-                   })
-                      .ToList()
+                    .Where(d => d.Habilitado)
+                    .OrderBy(d => d.NumeroLinea)
+                    .Select(d => new RecepcionDto.ItemDto
+                    {
+                        Sku = d.Producto.SKU,
+                        Producto = d.Producto.Nombre,
+                        Unidad = d.Producto.UnidadMedida != null
+                            ? d.Producto.UnidadMedida.Abreviatura
+                            : "",
+                        PermiteDecimales = d.Producto.UnidadMedida != null
+                            && d.Producto.UnidadMedida.PermiteDecimales,
+                        CantidadOrdenada = d.OrdenCompraDetalle.CantidadOrdenada,
+                        CantidadOC = d.CantidadOC
+                    })
+                    .ToList()
             })
             .FirstOrDefaultAsync();
 
@@ -255,6 +345,7 @@ public class DARecepcion
         {
             Id = f.Id,
             Numero = f.Numero,
+            SucursalId = f.SucursalId,
             NumeroOC = f.NumeroOC,
             Proveedor = f.Proveedor,
             RucProveedor = f.RucProveedor,
@@ -270,29 +361,55 @@ public class DARecepcion
         };
     }
 
-    public async Task<Recepcion> CargarAsync(long id, bool incluirDetalles = false)
+    public async Task<Recepcion> CargarAsync(
+        long id,
+        bool incluirDetalles = false)
     {
-        var consulta = _db.Recepcion.Where(r => r.Id == id && r.Habilitado);
+        var consulta = _db.Recepcion
+            .Where(r => r.Id == id && r.Habilitado);
 
         if (incluirDetalles)
             consulta = consulta.Include(r => r.Detalles);
 
-        return await consulta.FirstOrDefaultAsync()
+        var recepcion = await consulta.FirstOrDefaultAsync()
             ?? throw new InvalidOperationException("Recepción no encontrada.");
+
+        if (!recepcion.SucursalId.HasValue)
+        {
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+
+            if (!alcance.AlcanceGlobalOperacion)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "La recepción no tiene sucursal asignada y no puedes operarla.");
+            }
+
+            return recepcion;
+        }
+
+        await _sucursalScope.ValidarOperacionSucursalAsync(
+            recepcion.SucursalId.Value);
+
+        return recepcion;
     }
 
     public static void ExigirEnProceso(Recepcion recepcion)
     {
         if (recepcion.Estado != EstadoRecepcion.EnProceso)
+        {
             throw new InvalidOperationException(
                 $"La recepción {recepcion.Numero} está {recepcion.Estado} y no admite más cambios.");
+        }
     }
 
     public static void ExigirGuiaValida(Recepcion recepcion)
     {
         if (recepcion.EstadoGuia != EstadoGuia.Valida)
+        {
             throw new InvalidOperationException(
                 "No se puede continuar: la guía de remisión electrónica aún no es válida.");
+        }
     }
 
     public void RegistrarBitacora(
@@ -326,10 +443,14 @@ public class DARecepcion
         return estrategia.ExecuteAsync(async () =>
         {
             if (++intentos > 1)
+            {
                 throw new InvalidOperationException(
                     "Se interrumpió la conexión con la base de datos y la operación se revirtió. Intente de nuevo.");
+            }
 
-            await using var transaccion = await _db.Database.BeginTransactionAsync();
+            await using var transaccion =
+                await _db.Database.BeginTransactionAsync();
+
             try
             {
                 var resultado = await accion();
@@ -345,10 +466,13 @@ public class DARecepcion
     }
 
     public async Task<List<RecepcionDetalle>> CargarDetallesAsync(
-        long recepcionId, bool conInspecciones = false, bool conLineaOC = false)
+        long recepcionId,
+        bool conInspecciones = false,
+        bool conLineaOC = false)
     {
         IQueryable<RecepcionDetalle> consulta = _db.RecepcionDetalle
-            .Include(d => d.Producto).ThenInclude(p => p.UnidadMedida)
+            .Include(d => d.Producto)
+                .ThenInclude(p => p.UnidadMedida)
             .Where(d => d.RecepcionId == recepcionId && d.Habilitado);
 
         if (conInspecciones)
@@ -357,7 +481,24 @@ public class DARecepcion
         if (conLineaOC)
             consulta = consulta.Include(d => d.OrdenCompraDetalle);
 
-        return await consulta.OrderBy(d => d.NumeroLinea).ToListAsync();
+        return await consulta
+            .OrderBy(d => d.NumeroLinea)
+            .ToListAsync();
+    }
+
+    private async Task<IQueryable<Recepcion>> AplicarFiltroConsultaAsync(
+        IQueryable<Recepcion> consulta)
+    {
+        var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+
+        if (alcance.AlcanceGlobalConsulta)
+            return consulta;
+
+        var sucursalesPermitidas = alcance.SucursalesConsultaIds;
+
+        return consulta.Where(r =>
+            r.SucursalId.HasValue
+            && sucursalesPermitidas.Contains(r.SucursalId.Value));
     }
 
     private static string ArmarGuia(string serie, string numero)

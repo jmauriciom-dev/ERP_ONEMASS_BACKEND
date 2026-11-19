@@ -25,6 +25,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades
         // Relación con proveedor
         public int ProveedorId { get; set; }
 
+        // Sucursal destino de la mercadería de esta orden.
+        // Nullable para conservar órdenes históricas y órdenes sin destino de tienda.
+        public int? SucursalId { get; set; }
+        public Sucursal? Sucursal { get; set; }
+
         // Condición comercial acordada
         public int CondicionPagoId { get; set; }
 

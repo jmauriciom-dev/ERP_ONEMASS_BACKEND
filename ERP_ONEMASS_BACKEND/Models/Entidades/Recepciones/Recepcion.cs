@@ -20,6 +20,9 @@ public class Recepcion : EntidadAuditable
     public int ProveedorId { get; set; }
     public Proveedor Proveedor { get; set; } = null!;
 
+    public int? SucursalId { get; set; }
+    public Sucursal? Sucursal { get; set; }
+
     public int? AlmacenId { get; set; }
     public Almacen? Almacen { get; set; }
 
