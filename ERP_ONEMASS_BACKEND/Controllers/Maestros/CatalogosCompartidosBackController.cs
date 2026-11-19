@@ -37,6 +37,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
         public async Task<IActionResult> ListarAlmacenes()
             => Ok(await _catalogos.ListarAlmacenesAsync());
 
+        [HttpGet("sucursales")]
+        public async Task<IActionResult> ListarSucursales()
+            => Ok(await _catalogos.ListarSucursalesAsync());
+
         [HttpGet("vehiculos")]
         public async Task<IActionResult> ListarVehiculos()
             => Ok(await _catalogos.ListarVehiculosAsync());

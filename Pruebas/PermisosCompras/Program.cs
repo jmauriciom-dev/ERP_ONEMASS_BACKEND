@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 var casos = new (string Rol, string Metodo, string Ruta, bool Esperado)[]
 {
     ("SOLICITANTE_AREA", "POST", "/api/solicitudes-pedido", true),
+    ("SOLICITANTE_AREA", "POST", "/api/solicitudes-area", true),
     ("SOLICITANTE_AREA", "PUT", "/api/solicitudes-pedido/1", true),
     ("SOLICITANTE_AREA", "POST", "/api/solicitudes-pedido/1/aprobar", false),
     ("SOLICITANTE_AREA", "POST", "/api/solicitudes-cotizacion", false),
@@ -13,6 +14,8 @@ var casos = new (string Rol, string Metodo, string Ruta, bool Esperado)[]
     ("JEFATURA_AREA", "POST", "/api/solicitudes-pedido/1/aprobar", true),
     ("JEFATURA_AREA", "POST", "/api/solicitudes-pedido/1/rechazar", true),
     ("JEFATURA_AREA", "POST", "/api/solicitudes-pedido", false),
+    ("JEFATURA_AREA", "POST", "/api/solicitudes-area", false),
+    ("JEFATURA_AREA", "GET", "/api/solicitudes-area/seguimiento/SP-2026-0001", true),
     ("JEFATURA_AREA", "POST", "/api/ordenes-compra/1/conformidad-servicio", true),
     ("JEFATURA_AREA", "POST", "/api/ordenes-compra/1/emitir", false),
     ("ANALISTA_COMPRAS", "POST", "/api/solicitudes-cotizacion", true),

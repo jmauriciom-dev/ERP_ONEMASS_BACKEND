@@ -20,18 +20,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Consultas ----------
 
-        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(string? estado, int? creadorId = null)
+        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(string? estado, int? solicitanteId = null)
         {
             var consulta = _context.SolicitudPedido
                 .AsNoTracking()
                 .Where(s => s.Habilitado);
+
+            if (solicitanteId.HasValue)
+                consulta = consulta.Where(s => s.CreadoPorUsuarioId == solicitanteId);
 
             if (!string.IsNullOrWhiteSpace(estado))
             {
                 var e = estado.Trim().ToUpperInvariant();
                 consulta = consulta.Where(s => s.Estado == e);
             }
-            if (creadorId is not null) consulta = consulta.Where(s => s.CreadoPorUsuarioId == creadorId);
 
             return await consulta
                 .OrderByDescending(s => s.Id)
@@ -58,11 +60,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .ToListAsync();
         }
 
-        public async Task<SolicitudPedidoDto?> ObtenerAsync(long id)
+        public async Task<SolicitudPedidoDto?> ObtenerAsync(long id, int? solicitanteId = null)
         {
             return await _context.SolicitudPedido
                 .AsNoTracking()
-                .Where(s => s.Id == id && s.Habilitado)
+                .Where(s => s.Id == id && s.Habilitado
+                    && (!solicitanteId.HasValue || s.CreadoPorUsuarioId == solicitanteId))
                 .Select(s => new SolicitudPedidoDto(
                     s.Id,
                     s.Numero,
@@ -90,7 +93,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Registrar / Corregir ----------
 
-        public async Task<SolicitudPedidoDto> CrearAsync(SolicitudPedidoGuardarDto dto, int? actorId = null)
+        public async Task<SolicitudPedidoDto> CrearAsync(SolicitudPedidoGuardarDto dto, int? solicitanteId = null)
         {
             var tipo = await ValidarCabeceraAsync(dto);
             var detalles = await ConstruirDetallesAsync(dto, tipo);
@@ -100,14 +103,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 Numero = await GenerarNumeroAsync(fecha.Year),
                 AreaSolicitante = dto.AreaSolicitante.Trim(),
+                CreadoPorUsuarioId = solicitanteId,
                 CentroCostoId = dto.CentroCostoId,
                 Tipo = tipo,
                 FechaSolicitud = fecha,
                 Observacion = ComprasUtil.Normalizar(dto.Observacion),
                 Estado = EstadoSolicitudPedido.PendienteAutorizacion,
                 Habilitado = true,
-                FechaCreacion = DateTime.UtcNow,
-                CreadoPorUsuarioId = actorId
+                FechaCreacion = DateTime.UtcNow
             };
 
             foreach (var d in detalles)
@@ -131,10 +134,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         }
 
         // Actividad "Corregir solicitud": solo si la jefatura la rechazó. Vuelve a autorización.
-        public async Task<SolicitudPedidoDto?> CorregirAsync(long id, SolicitudPedidoGuardarDto dto, int? actorId = null)
+        public async Task<SolicitudPedidoDto?> CorregirAsync(
+            long id, SolicitudPedidoGuardarDto dto, int? solicitanteId = null, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
-                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado
+                    && (!solicitanteId.HasValue || s.CreadoPorUsuarioId == solicitanteId));
 
             if (solicitud is null) return null;
 

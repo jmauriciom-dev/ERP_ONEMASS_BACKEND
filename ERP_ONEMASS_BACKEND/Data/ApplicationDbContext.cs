@@ -34,6 +34,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<Rol> Rol { get; set; } = null!;
         public DbSet<UsuarioRol> UsuarioRol { get; set; } = null!;
         public DbSet<SesionUsuario> SesionUsuario { get; set; } = null!;
+        public DbSet<UsuarioSucursal> UsuarioSucursal { get; set; } = null!;
 
         // =====================================================
         // MAESTROS FINANCIEROS
@@ -43,6 +44,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<TipoCambio> TipoCambio { get; set; } = null!;
         public DbSet<Proveedor> Proveedor { get; set; } = null!;
         public DbSet<CentroCosto> CentroCosto { get; set; } = null!;
+        public DbSet<Sucursal> Sucursal { get; set; } = null!;
         public DbSet<EntidadBancaria> EntidadBancaria { get; set; } = null!;
         public DbSet<CuentaBancaria> CuentaBancaria { get; set; } = null!;
         public DbSet<TipoComprobante> TipoComprobante { get; set; } = null!;
@@ -230,6 +232,55 @@ namespace ERP_ONEMASS_BACKEND.Data
                 e.HasIndex(x => new { x.UsuarioId, x.ExpiraUtc });
                 e.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade);
             });
+            modelBuilder.Entity<UsuarioSucursal>(e =>
+            {
+                e.ToTable("UsuarioSucursal", t =>
+                {
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Permisos",
+                        "[PuedeOperar] = 0 OR [PuedeConsultar] = 1");
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Principal",
+                        "[EsPrincipal] = 0 OR [PuedeConsultar] = 1");
+                    t.HasCheckConstraint(
+                        "CK_UsuarioSucursal_Vigencia",
+                        "[FechaFin] IS NULL OR [FechaFin] >= [FechaInicio]");
+                });
+
+                e.HasKey(x => x.Id);
+
+                e.Property(x => x.UsuarioId).IsRequired();
+                e.Property(x => x.SucursalId).IsRequired();
+                e.Property(x => x.EsPrincipal).HasDefaultValue(false).IsRequired();
+                e.Property(x => x.PuedeConsultar).HasDefaultValue(true).IsRequired();
+                e.Property(x => x.PuedeOperar).HasDefaultValue(false).IsRequired();
+                e.Property(x => x.FechaInicio).IsRequired();
+                e.Property(x => x.FechaCreacion).IsRequired();
+                e.Property(x => x.Habilitado).IsRequired();
+                e.Property(x => x.RowVersion).IsRowVersion().IsRequired();
+
+                e.HasIndex(x => new { x.UsuarioId, x.SucursalId })
+                    .IsUnique()
+                    .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_SucursalId");
+
+                e.HasIndex(x => x.UsuarioId)
+                    .IsUnique()
+                    .HasFilter("[EsPrincipal] = 1 AND [Habilitado] = 1")
+                    .HasDatabaseName("IX_UsuarioSucursal_UsuarioId_PrincipalUnica");
+
+                e.HasIndex(x => new { x.SucursalId, x.Habilitado })
+                    .HasDatabaseName("IX_UsuarioSucursal_SucursalId_Habilitado");
+
+                e.HasOne(x => x.Usuario)
+                    .WithMany()
+                    .HasForeignKey(x => x.UsuarioId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Sucursal)
+                    .WithMany()
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
             ConfigurarMaestros(modelBuilder);
             ConfigurarCompras(modelBuilder);
@@ -256,6 +307,8 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarTipoCambio(modelBuilder);
             ConfigurarProveedor(modelBuilder);
             ConfigurarCentroCosto(modelBuilder);
+            ConfigurarSucursal(modelBuilder);
+            ConfigurarAlmacen(modelBuilder);
             ConfigurarEntidadBancaria(modelBuilder);
             ConfigurarCuentaBancaria(modelBuilder);
             ConfigurarTipoComprobante(modelBuilder);
@@ -364,6 +417,79 @@ namespace ERP_ONEMASS_BACKEND.Data
                     .WithMany(x => x.CentrosHijos)
                     .HasForeignKey(x => x.CentroCostoPadreId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarSucursal(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sucursal>(entity =>
+            {
+                entity.ToTable("Sucursal");
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.Codigo)
+                    .HasMaxLength(20)
+                    .IsRequired();
+
+                entity.HasIndex(x => x.Codigo)
+                    .IsUnique()
+                    .HasDatabaseName("IX_Sucursal_Codigo");
+
+                entity.Property(x => x.Nombre)
+                    .HasMaxLength(120)
+                    .IsRequired();
+
+                entity.Property(x => x.TipoSucursal)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(x => x.CodigoEstablecimientoSunat)
+                    .HasMaxLength(10);
+
+                entity.Property(x => x.Direccion)
+                    .HasMaxLength(200)
+                    .IsRequired();
+
+                entity.Property(x => x.Ubigeo)
+                    .HasMaxLength(10)
+                    .IsRequired();
+
+                entity.Property(x => x.Telefono)
+                    .HasMaxLength(30);
+
+                entity.Property(x => x.Activo)
+                    .HasDefaultValue(true);
+
+                entity.Property(x => x.FechaCreacion)
+                    .IsRequired();
+
+                entity.Property(x => x.Habilitado)
+                    .IsRequired();
+
+                entity.Property(x => x.RowVersion)
+                    .IsRowVersion()
+                    .IsRequired();
+
+                entity.HasOne(x => x.CentroCosto)
+                    .WithMany()
+                    .HasForeignKey(x => x.CentroCostoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasMany(x => x.Almacenes)
+                    .WithOne(x => x.Sucursal)
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+
+        private static void ConfigurarAlmacen(
+            ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Almacen>(entity =>
+            {
+                entity.HasIndex(x => new { x.SucursalId, x.TipoAlmacen })
+                    .HasDatabaseName("IX_Almacen_SucursalId_TipoAlmacen");
             });
         }
 

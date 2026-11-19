@@ -14,7 +14,11 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
         decimal CapacidadTotalM3,
         bool Activo,
         int TotalZonas,
-        int TotalUbicaciones);
+        int TotalUbicaciones,
+        int? SucursalId = null,
+        string? SucursalCodigo = null,
+        string? SucursalNombre = null,
+        string? TipoSucursal = null);
 
     public class AlmacenGuardarDto
     {
@@ -24,6 +28,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
         [MaxLength(200)] public string Direccion { get; set; } = string.Empty;
         [MaxLength(10)] public string Ubigeo { get; set; } = string.Empty;
         public int? TiendaId { get; set; }
+        public int? SucursalId { get; set; }
         [Range(0, 999999999)] public decimal CapacidadTotalM3 { get; set; }
         public bool Activo { get; set; } = true;
     }
