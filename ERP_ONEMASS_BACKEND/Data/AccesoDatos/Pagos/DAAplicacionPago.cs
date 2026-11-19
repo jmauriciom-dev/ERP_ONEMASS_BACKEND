@@ -3,6 +3,7 @@ using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 
@@ -47,13 +48,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 
         private readonly ApplicationDbContext _context;
         private readonly ILogger<DAAplicacionPago> _logger;
+        private readonly ISucursalScopeService _sucursalScope;
 
         public DAAplicacionPago(
             ApplicationDbContext context,
-            ILogger<DAAplicacionPago> logger)
+            ILogger<DAAplicacionPago> logger,
+            ISucursalScopeService sucursalScope)
         {
             _context = context;
             _logger = logger;
+            _sucursalScope = sucursalScope;
         }
 
         /// <summary>
@@ -193,6 +197,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             TipoErrorAplicacionPago.NoEncontrado,
                             "La programación de pago no tiene detalles habilitados.");
                     }
+                    var sucursales = await _context.ProgramacionPagoDetalle
+                        .Where(x => x.ProgramacionPagoId == programacion.ProgramacionPagoId)
+                        .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                        .Distinct().ToListAsync(cancellationToken);
+                    if (sucursales.Count != 1 || !sucursales[0].HasValue)
+                        throw new AplicacionPagoException(TipoErrorAplicacionPago.Conflicto, "La programación debe corresponder a una sola sucursal habilitada.");
+                    try { await _sucursalScope.ValidarOperacionSucursalAsync(sucursales[0].GetValueOrDefault(), cancellationToken); }
+                    catch (AlcanceSucursalException) { throw new AplicacionPagoException(TipoErrorAplicacionPago.NoEncontrado, "Pago a proveedor no encontrado."); }
 
                     var detallesProveedor = todosDetallesProgramacion
                         .Where(d => d.CuentaPorPagar != null && d.CuentaPorPagar.ProveedorId == pago.ProveedorId)

@@ -2,6 +2,8 @@ using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 
@@ -16,6 +18,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         DatosInvalidos,
         NoEncontrado,
         Conflicto,
+        NoAutorizado,
         EntidadInactiva
     }
 
@@ -44,13 +47,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<DAEjecucionOrdenPago> _logger;
+        private readonly ISucursalScopeService _sucursalScope;
 
         public DAEjecucionOrdenPago(
             ApplicationDbContext context,
-            ILogger<DAEjecucionOrdenPago> logger)
+            ILogger<DAEjecucionOrdenPago> logger,
+            ISucursalScopeService sucursalScope)
         {
             _context = context;
             _logger = logger;
+            _sucursalScope = sucursalScope;
         }
 
         // ---------------------------------------------------------
@@ -62,6 +68,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         /// </summary>
         public async Task<EjecucionOrdenPagoRespuestaDto> EjecutarAsync(
             long ordenPagoId,
+            int usuarioId,
             EjecutarOrdenPagoDto solicitud,
             CancellationToken cancellationToken = default)
         {
@@ -102,7 +109,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     "La referencia bancaria es obligatoria.");
             }
 
-            var referenciaBancaria = solicitud.ReferenciaBancaria.Trim();
+            if (usuarioId <= 0)
+                throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.DatosInvalidos, "La sesión no contiene una identidad válida.");
+
+            var referenciaBancaria = solicitud.ReferenciaBancaria.Trim().ToUpperInvariant();
             if (referenciaBancaria.Length > 100)
             {
                 throw new EjecucionOrdenPagoException(
@@ -124,34 +134,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     "El mensaje de respuesta no puede exceder 500 caracteres.");
             }
 
-            if (solicitud.UsuarioEjecutorId.HasValue && solicitud.UsuarioEjecutorId.Value <= 0)
+            // ── 2. Decodificar RowVersion ───────────────────────
+            byte[] rowVersionSolicitado;
+            try
+            {
+                rowVersionSolicitado = Convert.FromBase64String(solicitud.RowVersion);
+            }
+            catch (FormatException)
             {
                 throw new EjecucionOrdenPagoException(
                     TipoErrorEjecucionOrdenPago.DatosInvalidos,
-                    "El identificador de usuario ejecutor debe ser mayor que cero.");
-            }
-
-            // ── 2. Decodificar RowVersion si fue enviado ────────
-            byte[]? rowVersionSolicitado = null;
-            if (solicitud.RowVersion is not null)
-            {
-                if (string.IsNullOrWhiteSpace(solicitud.RowVersion))
-                {
-                    throw new EjecucionOrdenPagoException(
-                        TipoErrorEjecucionOrdenPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido.");
-                }
-
-                try
-                {
-                    rowVersionSolicitado = Convert.FromBase64String(solicitud.RowVersion);
-                }
-                catch (FormatException)
-                {
-                    throw new EjecucionOrdenPagoException(
-                        TipoErrorEjecucionOrdenPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido.");
-                }
+                    "RowVersion debe ser un valor Base64 válido.");
             }
 
             // ── 3. ExecutionStrategy para resiliencia de conexión ─
@@ -188,16 +181,36 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             TipoErrorEjecucionOrdenPago.EntidadInactiva,
                             "La orden de pago se encuentra inactiva o deshabilitada.");
                     }
+                    var sucursalesOrden = await _context.ProgramacionPagoDetalle
+                        .Where(x => x.ProgramacionPagoId == orden.ProgramacionPagoId)
+                        .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                        .Distinct().ToListAsync(cancellationToken);
+                    if (sucursalesOrden.Count != 1 || !sucursalesOrden[0].HasValue)
+                        throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.Conflicto, "La programación debe corresponder a una sola sucursal habilitada.");
+                    try { await _sucursalScope.ValidarOperacionSucursalAsync(sucursalesOrden[0].GetValueOrDefault(), cancellationToken); }
+                    catch (AlcanceSucursalException) { throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.NoEncontrado, "Orden de pago no encontrada."); }
+                    var autorizadoresAsignados = await _context.AutorizacionPago
+                        .Where(x => x.ProgramacionPagoId == orden.ProgramacionPagoId && x.Habilitado)
+                        .Select(x => x.UsuarioAutorizadorId).ToListAsync(cancellationToken);
+                    if (autorizadoresAsignados.Contains(usuarioId))
+                        throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.NoAutorizado, "El autorizador asignado no puede ejecutar la orden de pago.");
 
                     // ── 5. Validar RowVersion de OrdenPago si se envió ──
-                    if (rowVersionSolicitado is not null &&
-                        !CryptographicOperations.FixedTimeEquals(orden.RowVersion, rowVersionSolicitado))
+                    if (!CryptographicOperations.FixedTimeEquals(orden.RowVersion, rowVersionSolicitado))
                     {
                         throw new EjecucionOrdenPagoException(
                             TipoErrorEjecucionOrdenPago.Conflicto,
                             "La orden de pago fue modificada por otro proceso. " +
                             "Recargue los datos e intente de nuevo.");
                     }
+
+                    if (await _context.OrdenPago.AnyAsync(
+                        x => x.OrdenPagoId != ordenPagoId && x.ReferenciaEnvio != null && x.ReferenciaEnvio.Trim().ToUpper() == referenciaBancaria,
+                        cancellationToken) ||
+                        await _context.RespuestaBancaria.AnyAsync(
+                            x => x.ReferenciaBancaria.Trim().ToUpper() == referenciaBancaria && x.OrdenPagoId != ordenPagoId,
+                            cancellationToken))
+                        throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.Conflicto, "La referencia bancaria ya está registrada para otra orden.");
 
                     // ── 6. Idempotencia y validación de estado ─────────
                     if (orden.Estado == EstadoOrdenPago.Confirmada)
@@ -291,30 +304,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             $"La programación de pago asociada debe continuar en estado Autorizada. Estado actual: {programacion.Estado}.");
                     }
 
-                    // ── 8. Validar UsuarioEjecutorId si fue provisto ────
-                    if (solicitud.UsuarioEjecutorId.HasValue)
-                    {
-                        var usuario = await _context.Usuario
-                            .AsNoTracking()
-                            .FirstOrDefaultAsync(
-                                u => u.UsuarioId == solicitud.UsuarioEjecutorId.Value,
-                                cancellationToken);
-
-                        if (usuario is null)
-                        {
-                            throw new EjecucionOrdenPagoException(
-                                TipoErrorEjecucionOrdenPago.NoEncontrado,
-                                "El usuario ejecutor especificado no existe.");
-                        }
-
-                        if (!usuario.Habilitado)
-                        {
-                            throw new EjecucionOrdenPagoException(
-                                TipoErrorEjecucionOrdenPago.EntidadInactiva,
-                                "El usuario ejecutor especificado no está habilitado.");
-                        }
-                    }
-
                     // ── 9. Validar importes según resultado ────────────
                     decimal importeConfirmadoFinal;
 
@@ -352,12 +341,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     orden.FechaEnvio = ahoraOffset;
                     orden.ReferenciaEnvio = referenciaBancaria;
 
-                    if (solicitud.UsuarioEjecutorId.HasValue)
-                    {
-                        orden.UsuarioEjecutorId = solicitud.UsuarioEjecutorId.Value;
-                        orden.ModificadoPorUsuarioId = solicitud.UsuarioEjecutorId.Value;
-                    }
-
+                    orden.UsuarioEjecutorId = usuarioId;
+                    orden.ModificadoPorUsuarioId = usuarioId;
                     orden.FechaModificacion = ahoraUtc;
 
                     switch (resultadoEnum)
@@ -391,7 +376,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         ImporteConfirmado  = importeConfirmadoFinal,
                         FechaCreacion      = ahoraUtc,
                         Habilitado         = true,
-                        CreadoPorUsuarioId = solicitud.UsuarioEjecutorId
+                        CreadoPorUsuarioId = usuarioId
                     };
 
                     _context.RespuestaBancaria.Add(respuestaBancaria);
@@ -426,7 +411,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                                 ReferenciaBancaria = referenciaBancaria,
                                 FechaCreacion      = ahoraUtc,
                                 Habilitado         = true,
-                                CreadoPorUsuarioId = solicitud.UsuarioEjecutorId
+                                CreadoPorUsuarioId = usuarioId
                             };
 
                             _context.PagoProveedor.Add(nuevoPago);
@@ -461,6 +446,11 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                                 "Orden de pago ejecutada con error bancario. La orden quedó en estado Error.",
                             _ => "Ejecución bancaria procesada."
                         });
+                }
+                catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: 2601 or 2627 })
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    throw new EjecucionOrdenPagoException(TipoErrorEjecucionOrdenPago.Conflicto, "La referencia bancaria ya está registrada para otra orden.");
                 }
                 catch (DbUpdateConcurrencyException ex)
                 {
@@ -510,7 +500,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                 EstadoOrden:       orden.Estado.ToString(),
                 FechaEnvio:        orden.FechaEnvio,
                 ReferenciaEnvio:   orden.ReferenciaEnvio,
-                UsuarioEjecutorId: orden.UsuarioEjecutorId,
                 RespuestaBancaria: new RespuestaBancariaDto(
                     RespuestaBancariaId: respuesta.RespuestaBancariaId,
                     ReferenciaBancaria:  respuesta.ReferenciaBancaria,

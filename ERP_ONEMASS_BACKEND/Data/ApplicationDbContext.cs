@@ -979,6 +979,9 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.Property(x => x.Estado).HasConversion<short>();
 
                 entity.HasIndex(x => x.CodigoOrden).IsUnique();
+                entity.HasIndex(x => x.ReferenciaEnvio)
+                    .IsUnique()
+                    .HasFilter("[ReferenciaEnvio] IS NOT NULL");
                 entity.HasIndex(x => x.ProgramacionPagoId);
                 entity.HasIndex(x => x.CuentaBancariaOrigenId);
 
