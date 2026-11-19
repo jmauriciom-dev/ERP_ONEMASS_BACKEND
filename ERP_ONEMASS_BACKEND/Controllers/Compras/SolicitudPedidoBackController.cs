@@ -24,14 +24,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers
 
         private int ActorId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private bool EsGeneral => User.IsInRole(RolesErp.AccesoGeneralPruebas);
-        private bool SoloSolicitante => User.IsInRole("SOLICITANTE_AREA") &&
-            !User.IsInRole("JEFATURA_AREA") && !User.IsInRole("ANALISTA_COMPRAS") &&
-            !User.IsInRole("COMITE_COMPRAS") && !EsGeneral;
 
         [HttpGet]
         public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken)
             => Ejecutar(async () => Ok(await _daSolicitudPedido.ListarAsync(
-                estado, SoloSolicitante ? ActorId : null, cancellationToken)));
+                estado, cancellationToken: cancellationToken)));
 
         [HttpGet("{id:long}")]
         public Task<IActionResult> Obtener(long id, CancellationToken cancellationToken)
@@ -40,8 +37,6 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 var solicitud = await _daSolicitudPedido.ObtenerAsync(id, cancellationToken: cancellationToken);
                 if (solicitud is null)
                     return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
-                if (SoloSolicitante && !await _daSolicitudPedido.EsCreadorAsync(id, ActorId, cancellationToken))
-                    return Forbid();
                 return Ok(solicitud);
             });
 

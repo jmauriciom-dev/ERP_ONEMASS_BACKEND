@@ -64,7 +64,8 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         string? SucursalNombre,
         string? TipoSucursal,
         long? SolicitudCotizacionId,
-        long? OrdenCompraId
+        long? OrdenCompraId,
+        int? CreadoPorUsuarioId
     );
 
     public record SolicitudPedidoDetalleDto(
@@ -92,6 +93,7 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         string? SucursalCodigo,
         string? SucursalNombre,
         string? TipoSucursal,
-        List<SolicitudPedidoDetalleDto> Detalles
+        List<SolicitudPedidoDetalleDto> Detalles,
+        int? CreadoPorUsuarioId
     );
 }
