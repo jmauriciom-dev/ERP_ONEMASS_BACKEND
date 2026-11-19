@@ -27,6 +27,16 @@ INSERT INTO @Empresas VALUES
     ('20608300393', N'COMPAÑÍA FOOD RETAIL S.A.C.', N'Food Retail', 0.7300, 3),
     ('20251995967', N'PERUANA DE MOLDEADOS S.A.C.', N'Pamolsa', 0.7600, 2);
 
+-- Estos cinco insumos internos no tienen precio de venta. Los importes son
+-- bases de compra SIMULADAS para la demostración, no cotizaciones reales.
+DECLARE @Insumos TABLE (SKU nvarchar(50) PRIMARY KEY, BaseCompraDemo decimal(18,2));
+INSERT INTO @Insumos VALUES
+    (N'PROD-026', 15.00), -- Bolsas de despacho x100
+    (N'PROD-027', 8.00),  -- Etiquetas adhesivas x100
+    (N'PROD-028', 24.00), -- Film stretch 2 kg
+    (N'PROD-029', 7.00),  -- Cinta de embalaje
+    (N'PROD-030', 20.00); -- Papel térmico x10
+
 -- El RUC 20251993748 no corresponde al RUC oficial de Pamolsa.
 IF EXISTS (SELECT 1 FROM dbo.Proveedor
            WHERE Ruc = '20251993748'
@@ -35,17 +45,24 @@ IF EXISTS (SELECT 1 FROM dbo.Proveedor
 
 SELECT DB_NAME() AS BaseActual, @Aplicar AS Aplicar,
        (SELECT COUNT(*) FROM dbo.Producto WHERE TipoCatalogo = 'MATERIAL' AND Activo = 1 AND Habilitado = 1 AND PrecioVentaBase > 0) AS MaterialesConPrecioVenta,
+       (SELECT COUNT(*) FROM dbo.Producto p JOIN @Insumos i ON i.SKU = p.SKU
+        WHERE p.TipoCatalogo = 'MATERIAL' AND p.Activo = 1 AND p.Habilitado = 1
+          AND p.PrecioVentaBase = 0) AS InsumosConBaseDemo,
        (SELECT COUNT(*) FROM @Empresas) AS ProveedoresPropuestos;
 SELECT e.Ruc, e.RazonSocial AS RazonSocialPropuesta,
        p.ProveedorId, p.RazonSocial AS RazonSocialActual,
        e.Factor, e.PlazoDias
 FROM @Empresas e LEFT JOIN dbo.Proveedor p ON p.Ruc = e.Ruc;
-SELECT TOP (30) p.SKU, p.Nombre, p.PrecioVentaBase AS PrecioVentaSoloParaCalculo,
+SELECT TOP (100) p.SKU, p.Nombre, p.PrecioVentaBase AS PrecioVenta,
+       i.BaseCompraDemo, base.Importe AS BaseReferencial,
        e.NombreComercial,
-       CAST(ROUND(p.PrecioVentaBase * e.Factor, 2) AS decimal(18,2)) AS PrecioReferencialDemo,
+       CAST(ROUND(base.Importe * e.Factor, 2) AS decimal(18,2)) AS PrecioReferencialDemo,
        e.PlazoDias
-FROM dbo.Producto p CROSS JOIN @Empresas e
-WHERE p.TipoCatalogo = 'MATERIAL' AND p.Activo = 1 AND p.Habilitado = 1 AND p.PrecioVentaBase > 0
+FROM dbo.Producto p
+LEFT JOIN @Insumos i ON i.SKU = p.SKU
+CROSS APPLY (SELECT COALESCE(NULLIF(p.PrecioVentaBase, 0), i.BaseCompraDemo) AS Importe) base
+CROSS JOIN @Empresas e
+WHERE p.TipoCatalogo = 'MATERIAL' AND p.Activo = 1 AND p.Habilitado = 1 AND base.Importe > 0
 ORDER BY p.SKU, e.Ruc;
 
 IF @Aplicar = 0 RETURN;
@@ -68,14 +85,16 @@ BEGIN TRY
         (ProveedorId, ProductoId, PrecioUnitario, MonedaCodigo, PlazoEntregaDias,
          Fuente, VigenteHasta, Habilitado, FechaCreacion)
     SELECT proveedor.ProveedorId, producto.Id,
-           CAST(ROUND(producto.PrecioVentaBase * e.Factor, 2) AS decimal(18,2)),
+           CAST(ROUND(base.Importe * e.Factor, 2) AS decimal(18,2)),
            'PEN', e.PlazoDias, 'REFERENCIAL_DEMO', NULL, 1, SYSUTCDATETIME()
     FROM @Empresas e
     JOIN dbo.Proveedor proveedor ON proveedor.Ruc = e.Ruc
     CROSS JOIN dbo.Producto producto
+    LEFT JOIN @Insumos insumo ON insumo.SKU = producto.SKU
+    CROSS APPLY (SELECT COALESCE(NULLIF(producto.PrecioVentaBase, 0), insumo.BaseCompraDemo) AS Importe) base
     WHERE producto.TipoCatalogo = 'MATERIAL' AND producto.Activo = 1
-      AND producto.Habilitado = 1 AND producto.PrecioVentaBase > 0
-      AND ROUND(producto.PrecioVentaBase * e.Factor, 2) > 0
+      AND producto.Habilitado = 1 AND base.Importe > 0
+      AND ROUND(base.Importe * e.Factor, 2) > 0
       AND NOT EXISTS (SELECT 1 FROM dbo.PrecioProveedorProducto lista WITH (UPDLOCK, HOLDLOCK)
                       WHERE lista.ProveedorId = proveedor.ProveedorId AND lista.ProductoId = producto.Id);
 
