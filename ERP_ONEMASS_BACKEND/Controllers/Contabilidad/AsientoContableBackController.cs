@@ -148,6 +148,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
                     TipoErrorAsientoContable.Conflicto =>
                         Conflict(cuerpo),
 
+                    TipoErrorAsientoContable.NoAutorizado =>
+                        StatusCode(StatusCodes.Status403Forbidden, cuerpo),
+
                     TipoErrorAsientoContable.NoProcesable =>
                         UnprocessableEntity(cuerpo),
 

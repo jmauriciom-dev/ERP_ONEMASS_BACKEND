@@ -795,6 +795,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                     : Math.Round((saldoPrevio * costoPrevio + delta * costoEntrada.Value) / saldo, 4);
             }
 
+            var alcanceActual = await _sucursalScope.ObtenerAlcanceActualAsync();
             var movimiento = new MovimientoInventario
             {
                 ProductoId = stock.ProductoId,
@@ -804,7 +805,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 Cantidad = Math.Abs(delta),
                 DocumentoReferencia = Truncar(documento, 100),
                 FechaMovimiento = fecha,
-                Observacion = Truncar(observacion, 255)
+                Observacion = Truncar(observacion, 255),
+                FechaCreacion = DateTime.UtcNow,
+                CreadoPorUsuarioId = alcanceActual.UsuarioId
             };
 
             var kardex = new Kardex

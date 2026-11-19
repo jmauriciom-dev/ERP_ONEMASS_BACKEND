@@ -1,4 +1,5 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
@@ -6,18 +7,23 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
     public class DAComprobanteProveedor
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DAComprobanteProveedor(
-            ApplicationDbContext context)
+        public DAComprobanteProveedor(ApplicationDbContext context, ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         public async Task<List<ComprobanteProveedorListaDto>>
     ListarAsync()
         {
-            return await _context.ComprobanteProveedor
-                .AsNoTracking()
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+            var query = _context.ComprobanteProveedor.AsNoTracking();
+            if (!alcance.AlcanceGlobalConsulta)
+                query = query.Where(x => x.Recepcion != null && x.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.Recepcion.SucursalId.Value));
+
+            return await query
                 .OrderByDescending(
                     x => x.FechaRecepcionDocumento
                 )
@@ -51,8 +57,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         public async Task<ComprobanteProveedorListaDto?>
      ObtenerPorIdAsync(long id)
         {
-            return await _context.ComprobanteProveedor
-                .AsNoTracking()
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+            var query = _context.ComprobanteProveedor.AsNoTracking();
+            if (!alcance.AlcanceGlobalConsulta)
+                query = query.Where(x => x.Recepcion != null && x.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.Recepcion.SucursalId.Value));
+
+            return await query
                 .Where(x =>
                     x.ComprobanteProveedorId == id
                 )

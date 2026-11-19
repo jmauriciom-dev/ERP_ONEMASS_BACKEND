@@ -5,6 +5,7 @@ using ERP_ONEMASS_BACKEND.Models.Configuracion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
@@ -16,22 +17,29 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         private readonly ApplicationDbContext _context;
         private readonly PaymentsOptions _paymentsOptions;
         private readonly ILogger<DAProgramacionPago> _logger;
+        private readonly ISucursalScopeService _sucursalScope;
 
         public DAProgramacionPago(
             ApplicationDbContext context,
             IOptions<PaymentsOptions> paymentsOptions,
-            ILogger<DAProgramacionPago> logger)
+            ILogger<DAProgramacionPago> logger,
+            ISucursalScopeService sucursalScope)
         {
             _context = context;
             _paymentsOptions = paymentsOptions.Value;
             _logger = logger;
+            _sucursalScope = sucursalScope;
         }
 
         public async Task<List<ProgramacionPagoListaDto>> ListarAsync(
             CancellationToken cancellationToken = default)
         {
-            var rows = await _context.ProgramacionPago
-                .AsNoTracking()
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            var query = _context.ProgramacionPago.AsNoTracking();
+            if (!alcance.AlcanceGlobalConsulta)
+                query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d => d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.Value)));
+
+            var rows = await query
                 .OrderByDescending(x => x.FechaProgramacion)
                 .ThenByDescending(x => x.ProgramacionPagoId)
                 .Select(x => new
@@ -70,6 +78,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             long id,
             CancellationToken cancellationToken = default)
         {
+            if (!await PuedeConsultarProgramacionAsync(id, cancellationToken)) return null;
             var programacion = await _context.ProgramacionPago
                 .AsNoTracking()
                 .Where(x => x.ProgramacionPagoId == id)
@@ -169,6 +178,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             long id,
             CancellationToken cancellationToken = default)
         {
+            if (!await PuedeConsultarProgramacionAsync(id, cancellationToken)) return null;
             var existeProgramacion = await _context.ProgramacionPago
                 .AsNoTracking()
                 .AnyAsync(x => x.ProgramacionPagoId == id, cancellationToken);
@@ -186,11 +196,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                 .Select(x => new AutorizacionPagoDto(
                     x.AutorizacionPagoId,
                     x.ProgramacionPagoId,
-                    x.UsuarioAutorizadorId,
-                    x.UsuarioAutorizador.Nombre +
-                        (x.UsuarioAutorizador.Apellidos == string.Empty
-                            ? string.Empty
-                            : " " + x.UsuarioAutorizador.Apellidos),
                     x.NivelAutorizacion,
                     x.Decision.ToString(),
                     x.FechaDecision,
@@ -203,6 +208,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         public async Task<DecisionAutorizacionPagoRespuestaDto> DecidirAutorizacionAsync(
             long programacionId,
             long autorizacionId,
+            int usuarioId,
             DecidirAutorizacionPagoDto solicitud,
             CancellationToken cancellationToken = default)
         {
@@ -254,38 +260,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                 );
             }
 
-            byte[]? rowVersionSolicitada = null;
-            if (solicitud.RowVersion is not null)
+            if (usuarioId <= 0)
+                throw new ProgramacionPagoException(TipoErrorProgramacionPago.NoAutorizado, "La sesión no contiene una identidad válida.");
+
+            byte[] rowVersionSolicitada;
+            try
             {
-                if (string.IsNullOrWhiteSpace(solicitud.RowVersion))
-                {
-                    throw new ProgramacionPagoException(
-                        TipoErrorProgramacionPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido."
-                    );
-                }
-
-                try
-                {
-                    rowVersionSolicitada = Convert.FromBase64String(
-                        solicitud.RowVersion
-                    );
-                }
-                catch (FormatException)
-                {
-                    throw new ProgramacionPagoException(
-                        TipoErrorProgramacionPago.DatosInvalidos,
-                        "RowVersion debe ser un valor Base64 válido."
-                    );
-                }
+                rowVersionSolicitada = Convert.FromBase64String(solicitud.RowVersion);
             }
-
-            var usuarioAutorizadorId = _paymentsOptions.DefaultAuthorizerUserId;
-            if (usuarioAutorizadorId <= 0)
+            catch (FormatException)
             {
                 throw new ProgramacionPagoException(
                     TipoErrorProgramacionPago.DatosInvalidos,
-                    "La configuración del autorizador predeterminado no es válida."
+                    "RowVersion debe ser un valor Base64 válido."
                 );
             }
 
@@ -317,6 +304,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                                 "Programación de pago no encontrada."
                             );
                         }
+                        await ValidarOperacionProgramacionAsync(programacionId, cancellationToken);
 
                         var autorizacion = await _context.AutorizacionPago
                             .FirstOrDefaultAsync(
@@ -334,12 +322,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             );
                         }
 
-                        // Sustituir esta validación por la identidad JWT antes de producción.
-                        if (autorizacion.UsuarioAutorizadorId != usuarioAutorizadorId)
+                        if (autorizacion.UsuarioAutorizadorId != usuarioId)
                         {
                             throw new ProgramacionPagoException(
                                 TipoErrorProgramacionPago.NoAutorizado,
-                                "La autorización no corresponde al usuario autorizador configurado."
+                                "La autorización no está asignada al usuario autenticado."
+                            );
+                        }
+
+                        if (programacion.CreadoPorUsuarioId == usuarioId)
+                        {
+                            throw new ProgramacionPagoException(
+                                TipoErrorProgramacionPago.NoAutorizado,
+                                "El creador de la programación no puede autorizarla."
                             );
                         }
 
@@ -385,7 +380,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         autorizacion.FechaDecision = fechaDecision;
                         autorizacion.Comentario = comentario;
                         autorizacion.FechaModificacion = fechaDecision.UtcDateTime;
-                        autorizacion.ModificadoPorUsuarioId = usuarioAutorizadorId;
+                        autorizacion.ModificadoPorUsuarioId = usuarioId;
 
                         // El flujo actual configura un único nivel y pasa directamente al estado final.
                         programacion.Estado = decision switch
@@ -402,7 +397,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                             )
                         };
                         programacion.FechaModificacion = fechaDecision.UtcDateTime;
-                        programacion.ModificadoPorUsuarioId = usuarioAutorizadorId;
+                        programacion.ModificadoPorUsuarioId = usuarioId;
 
                         await _context.SaveChangesAsync(cancellationToken);
                         await transaction.CommitAsync(cancellationToken);
@@ -435,6 +430,37 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             }
         }
 
+        private async Task ValidarOperacionProgramacionAsync(long id, CancellationToken cancellationToken)
+        {
+            var sucursales = await _context.ProgramacionPagoDetalle
+                .Where(x => x.ProgramacionPagoId == id)
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            if (sucursales.Count != 1 || !sucursales[0].HasValue)
+                throw new ProgramacionPagoException(TipoErrorProgramacionPago.Conflicto, "La programación debe corresponder a una sola sucursal habilitada.");
+            try
+            {
+                await _sucursalScope.ValidarOperacionSucursalAsync(sucursales[0].GetValueOrDefault(), cancellationToken);
+            }
+            catch (AlcanceSucursalException)
+            {
+                throw new ProgramacionPagoException(TipoErrorProgramacionPago.NoAutorizado, "No tiene permiso para operar la sucursal de esta programación.");
+            }
+        }
+
+        private async Task<bool> PuedeConsultarProgramacionAsync(long id, CancellationToken cancellationToken)
+        {
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            if (alcance.AlcanceGlobalConsulta) return true;
+            var sucursales = await _context.ProgramacionPagoDetalle
+                .Where(x => x.ProgramacionPagoId == id)
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            return sucursales.Count > 0 && sucursales.All(x => x.HasValue && alcance.SucursalesConsultaIds.Contains(x.Value));
+        }
+
         private static DecisionAutorizacionPagoRespuestaDto CrearRespuestaDecision(
             AutorizacionPago autorizacion,
             ProgramacionPago programacion,
@@ -443,7 +469,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             return new DecisionAutorizacionPagoRespuestaDto(
                 autorizacion.AutorizacionPagoId,
                 autorizacion.ProgramacionPagoId,
-                autorizacion.UsuarioAutorizadorId,
                 autorizacion.NivelAutorizacion,
                 autorizacion.Decision,
                 autorizacion.FechaDecision,
@@ -458,9 +483,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 
         public async Task<EnviarAutorizacionProgramacionPagoDto> EnviarAAutorizacionAsync(
             long id,
+            int usuarioId,
             CancellationToken cancellationToken = default)
         {
-            if (id <= 0)
+            if (id <= 0 || usuarioId <= 0)
             {
                 throw new ProgramacionPagoException(
                     TipoErrorProgramacionPago.DatosInvalidos,
@@ -468,10 +494,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                 );
             }
 
-            var usuarioAutorizadorId = _paymentsOptions.DefaultAuthorizerUserId;
             var nivelAutorizacion = _paymentsOptions.DefaultAuthorizationLevel;
 
-            if (usuarioAutorizadorId <= 0 || nivelAutorizacion <= 0)
+            if (nivelAutorizacion <= 0)
             {
                 throw new ProgramacionPagoException(
                     TipoErrorProgramacionPago.DatosInvalidos,
@@ -510,20 +535,34 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         "Programación de pago no encontrada."
                     );
                 }
+                await ValidarOperacionProgramacionAsync(id, cancellationToken);
 
                 if (programacion.Estado == EstadoProgramacionPago.EnAutorizacion ||
                     await _context.AutorizacionPago.AnyAsync(
-                        x => x.ProgramacionPagoId == id &&
-                             x.NivelAutorizacion == nivelAutorizacion &&
-                             x.Decision == DecisionAutorizacionPago.Pendiente,
-                        cancellationToken
-                    ))
+                         x => x.ProgramacionPagoId == id &&
+                              x.NivelAutorizacion == nivelAutorizacion &&
+                              x.Decision == DecisionAutorizacionPago.Pendiente,
+                         cancellationToken
+                     ))
                 {
                     throw new ProgramacionPagoException(
                         TipoErrorProgramacionPago.Conflicto,
                         "La programación ya fue enviada o tiene una autorización pendiente para este nivel."
                     );
                 }
+
+                if (programacion.CreadoPorUsuarioId != usuarioId)
+                    throw new ProgramacionPagoException(TipoErrorProgramacionPago.NoAutorizado, "Solo el creador puede enviar la programación a autorización.");
+
+                var autorizadores = await _context.UsuarioRol
+                    .Where(x => x.Rol.Codigo == "AUTORIZADOR_PAGOS" && x.Rol.Activo && x.Usuario.Habilitado && x.UsuarioId != programacion.CreadoPorUsuarioId)
+                    .Select(x => x.UsuarioId)
+                    .Distinct()
+                    .OrderBy(x => x)
+                    .ToListAsync(cancellationToken);
+                if (autorizadores.Count != 1)
+                    throw new ProgramacionPagoException(TipoErrorProgramacionPago.Conflicto, "Debe existir exactamente un usuario autorizador habilitado y distinto del creador.");
+                var usuarioAutorizadorId = autorizadores[0];
 
                 if (await _context.AutorizacionPago.AnyAsync(
                     x => x.ProgramacionPagoId == id &&
@@ -590,28 +629,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     }
                 }
 
-                var usuarioAutorizador = await _context.Usuario
-                    .FirstOrDefaultAsync(
-                        x => x.UsuarioId == usuarioAutorizadorId,
-                        cancellationToken
-                    );
-
-                if (usuarioAutorizador is null)
-                {
-                    throw new ProgramacionPagoException(
-                        TipoErrorProgramacionPago.NoEncontrado,
-                        "El usuario autorizador configurado no existe."
-                    );
-                }
-
-                if (!usuarioAutorizador.Habilitado)
-                {
-                    throw new ProgramacionPagoException(
-                        TipoErrorProgramacionPago.DatosInvalidos,
-                        "El usuario autorizador configurado no está habilitado."
-                    );
-                }
-
+                var ahora = DateTime.UtcNow;
                 var autorizacion = new AutorizacionPago
                 {
                     ProgramacionPagoId = id,
@@ -621,11 +639,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     FechaDecision = null,
                     Comentario = null,
                     Habilitado = true,
-                    FechaCreacion = DateTime.UtcNow
+                    FechaCreacion = ahora,
+                    CreadoPorUsuarioId = usuarioId
                 };
 
                 programacion.Estado = EstadoProgramacionPago.EnAutorizacion;
-                programacion.FechaModificacion = DateTime.UtcNow;
+                programacion.FechaModificacion = ahora;
+                programacion.ModificadoPorUsuarioId = usuarioId;
                 _context.AutorizacionPago.Add(autorizacion);
 
                 await _context.SaveChangesAsync(cancellationToken);
@@ -636,12 +656,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     programacion.Codigo,
                     programacion.Estado.ToString(),
                     autorizacion.AutorizacionPagoId,
-                    usuarioAutorizador.UsuarioId,
-                    string.Join(
-                        " ",
-                        new[] { usuarioAutorizador.Nombre, usuarioAutorizador.Apellidos }
-                            .Where(x => !string.IsNullOrWhiteSpace(x))
-                    ),
                     autorizacion.NivelAutorizacion,
                     autorizacion.Decision.ToString()
                 );
@@ -656,8 +670,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 
         public async Task<ProgramacionPagoCreadaDto> CrearAsync(
             CrearProgramacionPagoDto solicitud,
+            int usuarioId,
             CancellationToken cancellationToken = default)
         {
+            if (usuarioId <= 0)
+                throw new ProgramacionPagoException(TipoErrorProgramacionPago.DatosInvalidos, "La sesión no contiene una identidad válida.");
+
             var strategy = _context.Database.CreateExecutionStrategy();
 
             return await strategy.ExecuteAsync(async () =>
@@ -706,6 +724,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                 var cuotas = await _context.CuotaCuentaPorPagar
                     .AsNoTracking()
                     .Include(x => x.CuentaPorPagar)
+                        .ThenInclude(x => x.ComprobanteProveedor)
+                            .ThenInclude(x => x.Recepcion)
                     .Where(x => cuotaIds.Contains(x.CuotaCuentaPorPagarId))
                     .ToDictionaryAsync(
                         x => x.CuotaCuentaPorPagarId,
@@ -719,6 +739,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                         "Una o más cuotas no existen."
                     );
                 }
+
+                var sucursalIds = cuotas.Values
+                    .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion?.SucursalId)
+                    .Distinct()
+                    .ToList();
+                if (sucursalIds.Count != 1 || !sucursalIds[0].HasValue)
+                    throw new ProgramacionPagoException(TipoErrorProgramacionPago.Conflicto, "La programación debe incluir cuotas de una sola sucursal y todas deben estar asociadas a una recepción.");
+                try { await _sucursalScope.ValidarOperacionSucursalAsync(sucursalIds[0].GetValueOrDefault(), cancellationToken); }
+                catch (AlcanceSucursalException) { throw new ProgramacionPagoException(TipoErrorProgramacionPago.NoAutorizado, "No tiene permiso para operar la sucursal de la programación."); }
 
                 var estadosElegibles = new[]
                 {
@@ -805,7 +834,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
                     FechaPropuestaPago = solicitud.FechaPropuestaPago,
                     MonedaCodigo = monedaCodigo,
                     ImporteTotal = solicitud.Detalles.Sum(x => x.ImporteProgramado),
-                    Estado = EstadoProgramacionPago.Borrador
+                    Estado = EstadoProgramacionPago.Borrador,
+                    FechaCreacion = DateTime.UtcNow,
+                    CreadoPorUsuarioId = usuarioId,
+                    Habilitado = true
                 };
 
                 _context.ProgramacionPago.Add(programacion);
