@@ -19,6 +19,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Xunit;
 
 namespace ERP_ONEMASS_BACKEND.Tests;
@@ -273,6 +275,49 @@ public sealed class CuentaBancariaMaintenanceTests
         Assert.IsType<BadRequestObjectResult>(await f.Controller.Crear(f.Dto(numero: "??"), CancellationToken.None));
         Assert.IsType<BadRequestObjectResult>(await f.Controller.Crear(f.Dto(cci: "123"), CancellationToken.None));
         Assert.IsType<BadRequestObjectResult>(await f.Controller.Crear(f.Dto(tipo: "CORRIENTE_AHORROS"), CancellationToken.None));
+    }
+
+    [Fact]
+    public void LimiteOperacion59EsValidoEnCreacionYEdicion()
+    {
+        Assert.True(ValidarLimite(new CuentaBancariaCrearDto(), 59.00m));
+        Assert.True(ValidarLimite(new CuentaBancariaEditarDto(), 59.00m));
+    }
+
+    [Fact]
+    public void LimiteOperacionCeroEsValidoEnCreacionYEdicion()
+    {
+        Assert.True(ValidarLimite(new CuentaBancariaCrearDto(), 0.00m));
+        Assert.True(ValidarLimite(new CuentaBancariaEditarDto(), 0.00m));
+    }
+
+    [Fact]
+    public void LimiteOperacionNegativoEsInvalidoEnCreacionYEdicion()
+    {
+        Assert.False(ValidarLimite(new CuentaBancariaCrearDto(), -0.01m));
+        Assert.False(ValidarLimite(new CuentaBancariaEditarDto(), -0.01m));
+    }
+
+    [Fact]
+    public void LimiteOperacionMaximoSeValidaSinArgumentException()
+    {
+        var maximo = decimal.Parse("9999999999999999.99", CultureInfo.InvariantCulture);
+        Assert.True(ValidarLimite(new CuentaBancariaCrearDto(), maximo));
+        Assert.True(ValidarLimite(new CuentaBancariaEditarDto(), maximo));
+    }
+
+    [Fact]
+    public void LimiteOperacionSuperiorAlMaximoEsInvalido()
+    {
+        var superior = decimal.Parse("10000000000000000.00", CultureInfo.InvariantCulture);
+        Assert.False(ValidarLimite(new CuentaBancariaCrearDto(), superior));
+        Assert.False(ValidarLimite(new CuentaBancariaEditarDto(), superior));
+    }
+
+    private static bool ValidarLimite(object dto, decimal value)
+    {
+        var context = new ValidationContext(dto) { MemberName = nameof(CuentaBancariaCrearDto.LimiteOperacion) };
+        return Validator.TryValidateProperty(value, context, []);
     }
 
     private static ClaimsPrincipal Usuario(string rol) => new(new ClaimsIdentity(
