@@ -23,6 +23,9 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Compras
         [Required, StringLength(100)]
         public string AreaSolicitante { get; set; } = string.Empty;
 
+        // AlmacenDestinoId se incorporará después para materiales con ingreso físico a inventario.
+        public int? SucursalId { get; set; }
+
         public int? CentroCostoId { get; set; }
 
         [Required, StringLength(10)]
@@ -40,6 +43,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Compras
 
         [StringLength(500)]
         public string? MotivoRechazo { get; set; }
+
+        public Sucursal? Sucursal { get; set; }
 
         public CentroCosto? CentroCosto { get; set; }
 

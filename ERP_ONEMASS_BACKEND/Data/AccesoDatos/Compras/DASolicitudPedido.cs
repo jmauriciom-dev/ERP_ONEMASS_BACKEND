@@ -1,6 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
@@ -12,19 +13,31 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
     public class DASolicitudPedido
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DASolicitudPedido(ApplicationDbContext context)
+        public DASolicitudPedido(ApplicationDbContext context, ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         // ---------- Consultas ----------
 
-        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(string? estado, int? solicitanteId = null)
+        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(
+            string? estado,
+            int? solicitanteId = null,
+            CancellationToken cancellationToken = default)
         {
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
             var consulta = _context.SolicitudPedido
                 .AsNoTracking()
                 .Where(s => s.Habilitado);
+
+            if (!alcance.AlcanceGlobalConsulta)
+            {
+                var sucursalesConsulta = alcance.SucursalesConsultaIds.ToArray();
+                consulta = consulta.Where(s => s.SucursalId.HasValue && sucursalesConsulta.Contains(s.SucursalId.Value));
+            }
 
             if (solicitanteId.HasValue)
                 consulta = consulta.Where(s => s.CreadoPorUsuarioId == solicitanteId);
@@ -45,6 +58,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     s.FechaSolicitud,
                     s.Detalles.Count(),
                     s.Estado,
+                    s.SucursalId,
+                    s.Sucursal == null ? null : s.Sucursal.Codigo,
+                    s.Sucursal == null ? null : s.Sucursal.Nombre,
+                    s.Sucursal == null ? null : s.Sucursal.TipoSucursal,
                     _context.SolicitudCotizacionSolicitud
                         .Where(v => v.SolicitudPedidoId == s.Id)
                         .OrderByDescending(v => v.SolicitudCotizacionId)
@@ -57,15 +74,34 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                         .OrderByDescending(o => o.Id)
                         .Select(o => (long?)o.Id)
                         .FirstOrDefault()))
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
         }
 
-        public async Task<SolicitudPedidoDto?> ObtenerAsync(long id, int? solicitanteId = null)
+        public async Task<SolicitudPedidoDto?> ObtenerAsync(
+            long id,
+            int? solicitanteId = null,
+            CancellationToken cancellationToken = default)
         {
+            var solicitud = await _context.SolicitudPedido
+                .AsNoTracking()
+                .Where(s => s.Id == id && s.Habilitado)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (solicitud is null)
+            {
+                return null;
+            }
+
+            await ValidarPermisoConsultaAsync(solicitud, cancellationToken);
+
+            if (solicitanteId.HasValue && solicitud.CreadoPorUsuarioId != solicitanteId)
+            {
+                return null;
+            }
+
             return await _context.SolicitudPedido
                 .AsNoTracking()
-                .Where(s => s.Id == id && s.Habilitado
-                    && (!solicitanteId.HasValue || s.CreadoPorUsuarioId == solicitanteId))
+                .Where(s => s.Id == id && s.Habilitado)
                 .Select(s => new SolicitudPedidoDto(
                     s.Id,
                     s.Numero,
@@ -77,6 +113,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     s.Estado,
                     s.FechaDecision,
                     s.MotivoRechazo,
+                    s.SucursalId,
+                    s.Sucursal == null ? null : s.Sucursal.Codigo,
+                    s.Sucursal == null ? null : s.Sucursal.Nombre,
+                    s.Sucursal == null ? null : s.Sucursal.TipoSucursal,
                     s.Detalles
                         .OrderBy(d => d.NumeroLinea)
                         .Select(d => new SolicitudPedidoDetalleDto(
@@ -88,81 +128,125 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                             d.Unidad,
                             d.Cantidad))
                         .ToList()))
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         // ---------- Registrar / Corregir ----------
 
-        public async Task<SolicitudPedidoDto> CrearAsync(SolicitudPedidoGuardarDto dto, int? solicitanteId = null)
+        public async Task<SolicitudPedidoDto> CrearAsync(
+            SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken = default)
         {
-            var tipo = await ValidarCabeceraAsync(dto);
-            var detalles = await ConstruirDetallesAsync(dto, tipo);
+            if (dto.SucursalId <= 0)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.DatosInvalidos,
+                    "La sucursal es obligatoria y debe ser válida.");
+            }
+
             var fecha = dto.FechaSolicitud == default ? ComprasUtil.HoyPeru() : dto.FechaSolicitud;
+            var estrategia = _context.Database.CreateExecutionStrategy();
+            var intentos = 0;
+            long solicitudId = 0;
 
-            var solicitud = new SolicitudPedido
+            await estrategia.ExecuteAsync(async () =>
             {
-                Numero = await GenerarNumeroAsync(fecha.Year),
-                AreaSolicitante = dto.AreaSolicitante.Trim(),
-                CreadoPorUsuarioId = solicitanteId,
-                CentroCostoId = dto.CentroCostoId,
-                Tipo = tipo,
-                FechaSolicitud = fecha,
-                Observacion = ComprasUtil.Normalizar(dto.Observacion),
-                Estado = EstadoSolicitudPedido.PendienteAutorizacion,
-                Habilitado = true,
-                FechaCreacion = DateTime.UtcNow
-            };
+                if (++intentos > 1)
+                {
+                    throw new SolicitudPedidoConflictoException(
+                        "Se interrumpió la conexión. Comprueba el estado de la solicitud antes de reintentar.");
+                }
 
-            foreach (var d in detalles)
-            {
-                solicitud.Detalles.Add(d);
-            }
+                await using var transaccion = await _context.Database.BeginTransactionAsync(cancellationToken);
+                try
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                    await _sucursalScope.ValidarOperacionSucursalAsync(dto.SucursalId, cancellationToken);
 
-            _context.SolicitudPedido.Add(solicitud);
+                    var tipo = await ValidarCabeceraAsync(dto, cancellationToken);
+                    var detalles = await ConstruirDetallesAsync(dto, tipo, cancellationToken);
+                    var numero = await GenerarNumeroAsync(fecha.Year, cancellationToken);
+                    var solicitud = new SolicitudPedido
+                    {
+                        Numero = numero,
+                        AreaSolicitante = dto.AreaSolicitante.Trim(),
+                        CreadoPorUsuarioId = alcance.UsuarioId,
+                        SucursalId = dto.SucursalId,
+                        CentroCostoId = dto.CentroCostoId,
+                        Tipo = tipo,
+                        FechaSolicitud = fecha,
+                        Observacion = ComprasUtil.Normalizar(dto.Observacion),
+                        Estado = EstadoSolicitudPedido.PendienteAutorizacion,
+                        Habilitado = true,
+                        FechaCreacion = DateTime.UtcNow
+                    };
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                throw new InvalidOperationException(
-                    "No se pudo guardar la solicitud. Revisa los datos e inténtalo de nuevo.");
-            }
+                    foreach (var detalle in detalles)
+                    {
+                        solicitud.Detalles.Add(detalle);
+                    }
 
-            return (await ObtenerAsync(solicitud.Id))!;
+                    _context.SolicitudPedido.Add(solicitud);
+                    await _context.SaveChangesAsync(cancellationToken);
+                    solicitudId = solicitud.Id;
+                    await transaccion.CommitAsync(cancellationToken);
+                }
+                catch
+                {
+                    await transaccion.RollbackAsync(cancellationToken);
+                    throw;
+                }
+            });
+
+            return (await ObtenerAsync(solicitudId, cancellationToken: cancellationToken))!;
         }
 
         // Actividad "Corregir solicitud": solo si la jefatura la rechazó. Vuelve a autorización.
-        public async Task<SolicitudPedidoDto?> CorregirAsync(long id, SolicitudPedidoGuardarDto dto, int? solicitanteId = null)
+        public async Task<SolicitudPedidoDto?> CorregirAsync(
+            long id,
+            SolicitudPedidoGuardarDto dto,
+            int? solicitanteId = null,
+            CancellationToken cancellationToken = default)
         {
             var solicitud = await _context.SolicitudPedido
-                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado
-                    && (!solicitanteId.HasValue || s.CreadoPorUsuarioId == solicitanteId));
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
-            if (solicitud.Estado != EstadoSolicitudPedido.Rechazada)
+            await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
+
+            if (solicitanteId.HasValue && solicitud.CreadoPorUsuarioId != solicitanteId)
             {
-                throw new InvalidOperationException("Solo se pueden corregir solicitudes RECHAZADAS.");
+                return null;
             }
 
-            var tipo = await ValidarCabeceraAsync(dto);
-            var detalles = await ConstruirDetallesAsync(dto, tipo);
+            if (solicitud.Estado != EstadoSolicitudPedido.Rechazada)
+            {
+                throw new SolicitudPedidoConflictoException("Solo se pueden corregir solicitudes RECHAZADAS.");
+            }
+
+            if (dto.SucursalId != solicitud.SucursalId)
+            {
+                throw new SolicitudPedidoConflictoException("No se puede cambiar la sucursal de una solicitud existente.");
+            }
+
+            var tipo = await ValidarCabeceraAsync(dto, cancellationToken);
+            var detalles = await ConstruirDetallesAsync(dto, tipo, cancellationToken);
 
             var estrategia = _context.Database.CreateExecutionStrategy();
             var intentos = 0;
             await estrategia.ExecuteAsync(async () =>
             {
                 if (++intentos > 1)
-                    throw new InvalidOperationException("Se interrumpió la conexión. Comprueba el estado de la solicitud antes de reintentar.");
+                    throw new SolicitudPedidoConflictoException("Se interrumpió la conexión. Comprueba el estado de la solicitud antes de reintentar.");
 
-                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                await using var transaccion = await _context.Database.BeginTransactionAsync(cancellationToken);
                 try
                 {
+                    await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
                     await _context.SolicitudPedidoDetalle
                         .Where(d => d.SolicitudPedidoId == id)
-                        .ExecuteDeleteAsync();
+                        .ExecuteDeleteAsync(cancellationToken);
 
                     solicitud.AreaSolicitante = dto.AreaSolicitante.Trim();
                     solicitud.CentroCostoId = dto.CentroCostoId;
@@ -178,32 +262,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                         solicitud.Detalles.Add(d);
                     }
 
-                    await _context.SaveChangesAsync();
-                    await transaccion.CommitAsync();
+                    await _context.SaveChangesAsync(cancellationToken);
+                    await transaccion.CommitAsync(cancellationToken);
                 }
-                catch (DbUpdateException)
+                catch (DbUpdateConcurrencyException)
                 {
-                    await transaccion.RollbackAsync();
-                    throw new InvalidOperationException(
-                        "No se pudo corregir la solicitud. Revisa los datos e inténtalo de nuevo.");
+                    await transaccion.RollbackAsync(cancellationToken);
+                    throw;
+                }
+                catch
+                {
+                    await transaccion.RollbackAsync(cancellationToken);
+                    throw;
                 }
             });
 
-            return await ObtenerAsync(id);
+            return await ObtenerAsync(id, solicitanteId, cancellationToken);
         }
 
         // ---------- Autorización de la jefatura ----------
 
-        public async Task<SolicitudPedidoDto?> AprobarAsync(long id)
+        public async Task<SolicitudPedidoDto?> AprobarAsync(long id, CancellationToken cancellationToken = default)
         {
             var solicitud = await _context.SolicitudPedido
-                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
+            await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
+
             if (solicitud.Estado != EstadoSolicitudPedido.PendienteAutorizacion)
             {
-                throw new InvalidOperationException(
+                throw new SolicitudPedidoConflictoException(
                     "Solo se puede aprobar una solicitud PENDIENTE_AUTORIZACION.");
             }
 
@@ -212,20 +302,25 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.MotivoRechazo = null;
             solicitud.FechaModificacion = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync();
-            return await ObtenerAsync(id);
+            await _context.SaveChangesAsync(cancellationToken);
+            return await ObtenerAsync(id, cancellationToken: cancellationToken);
         }
 
-        public async Task<SolicitudPedidoDto?> RechazarAsync(long id, string motivo)
+        public async Task<SolicitudPedidoDto?> RechazarAsync(
+            long id,
+            string motivo,
+            CancellationToken cancellationToken = default)
         {
             var solicitud = await _context.SolicitudPedido
-                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
+                .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado, cancellationToken);
 
             if (solicitud is null) return null;
 
+            await ValidarPermisoOperacionAsync(solicitud, cancellationToken);
+
             if (solicitud.Estado != EstadoSolicitudPedido.PendienteAutorizacion)
             {
-                throw new InvalidOperationException(
+                throw new SolicitudPedidoConflictoException(
                     "Solo se puede rechazar una solicitud PENDIENTE_AUTORIZACION.");
             }
 
@@ -234,40 +329,80 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.MotivoRechazo = motivo.Trim();
             solicitud.FechaModificacion = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync();
-            return await ObtenerAsync(id);
+            await _context.SaveChangesAsync(cancellationToken);
+            return await ObtenerAsync(id, cancellationToken: cancellationToken);
         }
 
         // ---------- Auxiliares ----------
 
+        private async Task ValidarPermisoConsultaAsync(
+            SolicitudPedido solicitud,
+            CancellationToken cancellationToken)
+        {
+            if (solicitud.SucursalId is int sucursalId)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId, cancellationToken);
+                return;
+            }
+
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            if (!alcance.AlcanceGlobalConsulta)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "No tiene permiso para consultar una solicitud histórica sin sucursal asignada.");
+            }
+        }
+
+        private async Task ValidarPermisoOperacionAsync(
+            SolicitudPedido solicitud,
+            CancellationToken cancellationToken)
+        {
+            if (solicitud.SucursalId is int sucursalId)
+            {
+                await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId, cancellationToken);
+                return;
+            }
+
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+            if (!alcance.AlcanceGlobalOperacion)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "No tiene permiso para operar en la sucursal seleccionada.");
+            }
+        }
+
         // Valida la cabecera y devuelve el tipo normalizado.
-        private async Task<string> ValidarCabeceraAsync(SolicitudPedidoGuardarDto dto)
+        private async Task<string> ValidarCabeceraAsync(
+            SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken)
         {
             var tipo = dto.Tipo.Trim().ToUpperInvariant();
 
             if (tipo != TipoSolicitudPedido.Material && tipo != TipoSolicitudPedido.Activo && tipo != TipoSolicitudPedido.Servicio)
             {
-                throw new InvalidOperationException("El tipo debe ser MATERIAL, ACTIVO o SERVICIO.");
+                throw new SolicitudPedidoValidacionException("El tipo debe ser MATERIAL, ACTIVO o SERVICIO.");
             }
 
             if (string.IsNullOrWhiteSpace(dto.AreaSolicitante))
             {
-                throw new InvalidOperationException("El área solicitante es obligatoria.");
+                throw new SolicitudPedidoValidacionException("El área solicitante es obligatoria.");
             }
 
             if (dto.Detalles is null || dto.Detalles.Count == 0)
             {
-                throw new InvalidOperationException("La solicitud debe tener al menos un ítem.");
+                throw new SolicitudPedidoValidacionException("La solicitud debe tener al menos un ítem.");
             }
 
             if (dto.CentroCostoId is not null)
             {
                 var centroOk = await _context.CentroCosto.AsNoTracking()
-                    .AnyAsync(c => c.CentroCostoId == dto.CentroCostoId);
+                    .AnyAsync(c => c.CentroCostoId == dto.CentroCostoId, cancellationToken);
 
                 if (!centroOk)
                 {
-                    throw new InvalidOperationException("El centro de costo no existe.");
+                    throw new SolicitudPedidoValidacionException("El centro de costo no existe.");
                 }
             }
 
@@ -275,7 +410,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         }
 
         private async Task<List<SolicitudPedidoDetalle>> ConstruirDetallesAsync(
-            SolicitudPedidoGuardarDto dto, string tipo)
+            SolicitudPedidoGuardarDto dto,
+            string tipo,
+            CancellationToken cancellationToken)
         {
             var detalles = new List<SolicitudPedidoDetalle>();
             var linea = 1;
@@ -284,7 +421,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             {
                 if (dto.Detalles.Any(d => d.ProductoId is null))
                 {
-                    throw new InvalidOperationException(
+                    throw new SolicitudPedidoValidacionException(
                         "En una solicitud de materiales o activos cada línea debe tener un producto.");
                 }
 
@@ -292,18 +429,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
                 if (ids.Distinct().Count() != ids.Count)
                 {
-                    throw new InvalidOperationException("No repitas el mismo producto en la solicitud.");
+                    throw new SolicitudPedidoValidacionException("No repitas el mismo producto en la solicitud.");
                 }
 
                 var productos = await _context.Producto
                     .AsNoTracking()
                     .Include(p => p.UnidadMedida)
                     .Where(p => ids.Contains(p.Id) && p.Activo && p.Habilitado && p.TipoCatalogo == tipo)
-                    .ToListAsync();
+                    .ToListAsync(cancellationToken);
 
                 if (productos.Count != ids.Count)
                 {
-                    throw new InvalidOperationException(
+                    throw new SolicitudPedidoValidacionException(
                         $"Uno o más artículos no existen, están inactivos o no pertenecen al catálogo {tipo}.");
                 }
 
@@ -324,16 +461,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             else
             {
                 var servicios = await _context.CatalogoServicio.AsNoTracking()
-                    .Where(s => s.Activo && s.Habilitado).Select(s => s.Nombre).ToListAsync();
+                    .Where(s => s.Activo && s.Habilitado).Select(s => s.Nombre).ToListAsync(cancellationToken);
                 foreach (var d in dto.Detalles)
                 {
                     if (string.IsNullOrWhiteSpace(d.Descripcion))
                     {
-                        throw new InvalidOperationException(
+                        throw new SolicitudPedidoValidacionException(
                             "En una solicitud de servicios cada línea necesita una descripción.");
                     }
                     if (d.ProductoId is not null || !servicios.Contains(d.Descripcion.Trim(), StringComparer.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("Selecciona un servicio activo del catálogo.");
+                        throw new SolicitudPedidoValidacionException("Selecciona un servicio activo del catálogo.");
 
                     detalles.Add(new SolicitudPedidoDetalle
                     {
@@ -349,7 +486,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             return detalles;
         }
 
-        private async Task<string> GenerarNumeroAsync(int anio)
+        private async Task<string> GenerarNumeroAsync(int anio, CancellationToken cancellationToken)
         {
             var prefijo = $"SP-{anio}-";
 
@@ -358,7 +495,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .Where(s => s.Numero.StartsWith(prefijo))
                 .OrderByDescending(s => s.Numero)
                 .Select(s => s.Numero)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
             return ComprasUtil.SiguienteNumero(prefijo, ultimo);
         }
