@@ -54,6 +54,33 @@ public static class AccesoModulosApi
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario)
     {
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas)) return true;
+        // Compras: el permiso de entrar al módulo no autoriza todas sus decisiones.
+        // La API aplica estas reglas aunque se invoque sin la interfaz del ERP.
+        if (ruta.StartsWithSegments("/api/solicitudes-pedido", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, Compras);
+            if (metodo == "PUT") return usuario.IsInRole("SOLICITANTE_AREA");
+            if (metodo == "POST" && (TerminaEn(ruta, "/aprobar") || TerminaEn(ruta, "/rechazar")))
+                return usuario.IsInRole("JEFATURA_AREA");
+            return metodo == "POST" && usuario.IsInRole("SOLICITANTE_AREA");
+        }
+        if (ruta.StartsWithSegments("/api/solicitudes-cotizacion", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, ["ANALISTA_COMPRAS", "COMITE_COMPRAS"]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/aprobar-comite") || TerminaEn(ruta, "/rechazar-comite")))
+                return usuario.IsInRole("COMITE_COMPRAS");
+            return metodo is "POST" or "PUT" && usuario.IsInRole("ANALISTA_COMPRAS");
+        }
+        if (ruta.StartsWithSegments("/api/ordenes-compra", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["JEFATURA_AREA", "ANALISTA_COMPRAS", "COMITE_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"]);
+            if (metodo == "POST" && TerminaEn(ruta, "/conformidad-servicio"))
+                return usuario.IsInRole("JEFATURA_AREA");
+            if (metodo == "POST" && TerminaEn(ruta, "/anular"))
+                return TieneRol(usuario, ["ANALISTA_COMPRAS", "COMITE_COMPRAS"]);
+            return metodo is "POST" or "PUT" && usuario.IsInRole("ANALISTA_COMPRAS");
+        }
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
             metodo is not ("GET" or "HEAD") &&
             (ruta.Value?.EndsWith("/generar-asiento-contable", StringComparison.OrdinalIgnoreCase) ?? false))
@@ -65,4 +92,8 @@ public static class AccesoModulosApi
         var roles = metodo is "GET" or "HEAD" ? regla.Lectura : regla.Escritura;
         return roles.Any(usuario.IsInRole);
     }
+
+    private static bool TieneRol(ClaimsPrincipal usuario, string[] roles) => roles.Any(usuario.IsInRole);
+    private static bool TerminaEn(PathString ruta, string sufijo) =>
+        ruta.Value?.EndsWith(sufijo, StringComparison.OrdinalIgnoreCase) == true;
 }

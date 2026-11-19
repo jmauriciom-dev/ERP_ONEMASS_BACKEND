@@ -20,7 +20,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Consultas ----------
 
-        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(string? estado)
+        public async Task<List<SolicitudPedidoListaDto>> ListarAsync(string? estado, int? creadorId = null)
         {
             var consulta = _context.SolicitudPedido
                 .AsNoTracking()
@@ -31,6 +31,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 var e = estado.Trim().ToUpperInvariant();
                 consulta = consulta.Where(s => s.Estado == e);
             }
+            if (creadorId is not null) consulta = consulta.Where(s => s.CreadoPorUsuarioId == creadorId);
 
             return await consulta
                 .OrderByDescending(s => s.Id)
@@ -89,7 +90,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Registrar / Corregir ----------
 
-        public async Task<SolicitudPedidoDto> CrearAsync(SolicitudPedidoGuardarDto dto)
+        public async Task<SolicitudPedidoDto> CrearAsync(SolicitudPedidoGuardarDto dto, int? actorId = null)
         {
             var tipo = await ValidarCabeceraAsync(dto);
             var detalles = await ConstruirDetallesAsync(dto, tipo);
@@ -105,7 +106,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 Observacion = ComprasUtil.Normalizar(dto.Observacion),
                 Estado = EstadoSolicitudPedido.PendienteAutorizacion,
                 Habilitado = true,
-                FechaCreacion = DateTime.UtcNow
+                FechaCreacion = DateTime.UtcNow,
+                CreadoPorUsuarioId = actorId
             };
 
             foreach (var d in detalles)
@@ -129,7 +131,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         }
 
         // Actividad "Corregir solicitud": solo si la jefatura la rechazó. Vuelve a autorización.
-        public async Task<SolicitudPedidoDto?> CorregirAsync(long id, SolicitudPedidoGuardarDto dto)
+        public async Task<SolicitudPedidoDto?> CorregirAsync(long id, SolicitudPedidoGuardarDto dto, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -166,6 +168,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     solicitud.MotivoRechazo = null;
                     solicitud.FechaDecision = null;
                     solicitud.FechaModificacion = DateTime.UtcNow;
+                    solicitud.ModificadoPorUsuarioId = actorId;
 
                     foreach (var d in detalles)
                     {
@@ -188,7 +191,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Autorización de la jefatura ----------
 
-        public async Task<SolicitudPedidoDto?> AprobarAsync(long id)
+        public async Task<SolicitudPedidoDto?> AprobarAsync(long id, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -205,12 +208,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = null;
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);
         }
 
-        public async Task<SolicitudPedidoDto?> RechazarAsync(long id, string motivo)
+        public async Task<SolicitudPedidoDto?> RechazarAsync(long id, string motivo, int? actorId = null)
         {
             var solicitud = await _context.SolicitudPedido
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -227,6 +231,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaDecision = DateTime.UtcNow;
             solicitud.MotivoRechazo = motivo.Trim();
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);

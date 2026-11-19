@@ -157,7 +157,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Consolidar solicitudes y solicitar cotizaciones ----------
 
-        public async Task<SolicitudCotizacionDto> ConsolidarAsync(ConsolidarSolicitudesDto dto)
+        public async Task<SolicitudCotizacionDto> ConsolidarAsync(ConsolidarSolicitudesDto dto, int? actorId = null)
         {
             var solicitudIds = dto.SolicitudPedidoIds.Distinct().ToList();
             var proveedorIds = dto.ProveedorIds.Distinct().ToList();
@@ -225,7 +225,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 Estado = EstadoSolicitudCotizacion.Abierta,
                 Observacion = ComprasUtil.Normalizar(dto.Observacion),
                 Habilitado = true,
-                FechaCreacion = DateTime.UtcNow
+                FechaCreacion = DateTime.UtcNow,
+                CreadoPorUsuarioId = actorId
             };
 
             // Consolidar: suma las cantidades por producto (o por descripción en los servicios).
@@ -426,7 +427,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Selección del proveedor y decisión del comité ----------
 
-        public async Task<SolicitudCotizacionDto?> SeleccionarAsync(long id, SeleccionarCotizacionDto dto)
+        public async Task<SolicitudCotizacionDto?> SeleccionarAsync(long id, SeleccionarCotizacionDto dto, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Cotizaciones)
@@ -468,12 +469,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.JustificacionSeleccion = noEsLaMasBarata ? dto.Justificacion!.Trim() : null;
             solicitud.FechaSeleccion = DateTime.UtcNow;
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);
         }
 
-        public async Task<SolicitudCotizacionDto?> AprobarComiteAsync(long id)
+        public async Task<SolicitudCotizacionDto?> AprobarComiteAsync(long id, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
@@ -490,6 +492,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.FechaAprobacionComite = DateTime.UtcNow;
             solicitud.MotivoRechazoComite = null;
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             await _context.SaveChangesAsync();
             return await ObtenerAsync(id);
@@ -497,7 +500,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // Si el comité rechaza: se anula esta solicitud y las solicitudes de pedido
         // vuelven a APROBADA para poder consolidarlas de nuevo y cotizar otra vez.
-        public async Task<SolicitudCotizacionDto?> RechazarComiteAsync(long id, string motivo)
+        public async Task<SolicitudCotizacionDto?> RechazarComiteAsync(long id, string motivo, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Solicitudes)
@@ -517,6 +520,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             solicitud.Estado = EstadoSolicitudCotizacion.Anulada;
             solicitud.MotivoRechazoComite = motivo.Trim();
             solicitud.FechaModificacion = DateTime.UtcNow;
+            solicitud.ModificadoPorUsuarioId = actorId;
 
             foreach (var c in solicitud.Cotizaciones)
             {
@@ -542,7 +546,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         // ---------- Orden de compra desde la cotización ganadora ----------
 
-        public async Task<OrdenCompraDto?> GenerarOrdenCompraAsync(long id, GenerarOrdenCompraDto dto)
+        public async Task<OrdenCompraDto?> GenerarOrdenCompraAsync(long id, GenerarOrdenCompraDto dto, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Items)
@@ -667,7 +671,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     if (nuevas.Count == 0)
                         throw new InvalidOperationException("La cotización no tiene cantidades pendientes para la nueva orden.");
                     guardar.Detalles = nuevas;
-                    var orden = await _daOrdenCompra.CrearAsync(guardar);
+                    var orden = await _daOrdenCompra.CrearAsync(guardar, actorId);
 
                     solicitud.OrdenCompraId ??= orden.OrdenCompraId;
                     solicitud.Estado = pendienteTotal
