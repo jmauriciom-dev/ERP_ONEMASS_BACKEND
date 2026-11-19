@@ -114,6 +114,7 @@ builder.Services.AddScoped<DAModeloDemanda>();
 builder.Services.AddScoped<DAValidacionModelo>();
 builder.Services.AddScoped<DAClasificacionAbc>();
 builder.Services.AddScoped<DAPoliticaStock>();
+builder.Services.AddScoped<DANecesidadReposicion>();
 
 // 2. Política CORS unificada
 const string PoliticaCors = "FrontendOneMass";
