@@ -988,6 +988,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -999,6 +1002,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasIndex("Numero")
                         .IsUnique();
+
+                    b.HasIndex("SucursalId", "Estado");
 
                     b.ToTable("SolicitudPedido");
                 });
@@ -8143,7 +8148,14 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasForeignKey("CentroCostoId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CentroCosto");
+
+                    b.Navigation("Sucursal");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Compras.SolicitudPedidoDetalle", b =>

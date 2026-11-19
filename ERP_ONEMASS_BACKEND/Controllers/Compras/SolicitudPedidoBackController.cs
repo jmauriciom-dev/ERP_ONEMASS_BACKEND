@@ -9,76 +9,74 @@ namespace ERP_ONEMASS_BACKEND.Controllers
     public class SolicitudPedidoBackController : ControllerBase
     {
         private readonly DASolicitudPedido _daSolicitudPedido;
+        private readonly ILogger<SolicitudPedidoBackController> _logger;
 
-        public SolicitudPedidoBackController(DASolicitudPedido daSolicitudPedido)
+        public SolicitudPedidoBackController(
+            DASolicitudPedido daSolicitudPedido,
+            ILogger<SolicitudPedidoBackController> logger)
         {
             _daSolicitudPedido = daSolicitudPedido;
+            _logger = logger;
         }
 
-        // GET api/solicitudes-pedido?estado=PENDIENTE_AUTORIZACION
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado)
-        {
-            return Ok(await _daSolicitudPedido.ListarAsync(estado));
-        }
+        public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken)
+            => Ejecutar(async () => Ok(await _daSolicitudPedido.ListarAsync(
+                estado, cancellationToken: cancellationToken)));
 
         [HttpGet("{id:long}")]
-        public async Task<IActionResult> Obtener(long id)
-        {
-            var solicitud = await _daSolicitudPedido.ObtenerAsync(id);
-
-            if (solicitud is null)
+        public Task<IActionResult> Obtener(long id, CancellationToken cancellationToken)
+            => Ejecutar(async () =>
             {
-                return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
-            }
+                var solicitud = await _daSolicitudPedido.ObtenerAsync(id, cancellationToken: cancellationToken);
+                return solicitud is null
+                    ? NotFound(new { mensaje = "Solicitud de pedido no encontrada." })
+                    : Ok(solicitud);
+            });
 
-            return Ok(solicitud);
-        }
-
-        // Registrar solicitud de pedido (queda PENDIENTE_AUTORIZACION)
         [HttpPost]
-        public async Task<IActionResult> Crear([FromBody] SolicitudPedidoGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> Crear(
+            [FromBody] SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () =>
             {
-                var solicitud = await _daSolicitudPedido.CrearAsync(dto);
+                var solicitud = await _daSolicitudPedido.CrearAsync(dto, cancellationToken);
                 return CreatedAtAction(nameof(Obtener), new { id = solicitud.Id }, solicitud);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { mensaje = ex.Message });
-            }
-        }
+            });
 
-        // Corregir solicitud (solo RECHAZADA): la reenvía a autorización
         [HttpPut("{id:long}")]
-        public Task<IActionResult> Corregir(long id, [FromBody] SolicitudPedidoGuardarDto dto)
-            => Ejecutar(() => _daSolicitudPedido.CorregirAsync(id, dto));
+        public Task<IActionResult> Corregir(
+            long id,
+            [FromBody] SolicitudPedidoGuardarDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () => Resultado(await _daSolicitudPedido.CorregirAsync(
+                id, dto, cancellationToken: cancellationToken)));
 
         [HttpPost("{id:long}/aprobar")]
-        public Task<IActionResult> Aprobar(long id)
-            => Ejecutar(() => _daSolicitudPedido.AprobarAsync(id));
+        public Task<IActionResult> Aprobar(long id, CancellationToken cancellationToken)
+            => Ejecutar(async () => Resultado(await _daSolicitudPedido.AprobarAsync(id, cancellationToken)));
 
         [HttpPost("{id:long}/rechazar")]
-        public Task<IActionResult> Rechazar(long id, [FromBody] MotivoRechazoDto dto)
-            => Ejecutar(() => _daSolicitudPedido.RechazarAsync(id, dto.Motivo));
+        public Task<IActionResult> Rechazar(
+            long id,
+            [FromBody] MotivoRechazoDto dto,
+            CancellationToken cancellationToken)
+            => Ejecutar(async () => Resultado(await _daSolicitudPedido.RechazarAsync(
+                id, dto.Motivo, cancellationToken)));
 
-        private async Task<IActionResult> Ejecutar(Func<Task<SolicitudPedidoDto?>> accion)
+        private IActionResult Resultado(SolicitudPedidoDto? solicitud) => solicitud is null
+            ? NotFound(new { mensaje = "Solicitud de pedido no encontrada." })
+            : Ok(solicitud);
+
+        private async Task<IActionResult> Ejecutar(Func<Task<IActionResult>> accion)
         {
             try
             {
-                var solicitud = await accion();
-
-                if (solicitud is null)
-                {
-                    return NotFound(new { mensaje = "Solicitud de pedido no encontrada." });
-                }
-
-                return Ok(solicitud);
+                return await accion();
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex)
             {
-                return BadRequest(new { mensaje = ex.Message });
+                return SolicitudPedidoApiErrores.Mapear(ex, _logger);
             }
         }
     }

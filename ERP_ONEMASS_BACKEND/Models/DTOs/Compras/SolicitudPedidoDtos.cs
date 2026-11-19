@@ -9,6 +9,9 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         [StringLength(100, ErrorMessage = "El área admite como máximo 100 caracteres.")]
         public string AreaSolicitante { get; set; } = string.Empty;
 
+        [Range(1, int.MaxValue, ErrorMessage = "La sucursal es obligatoria y debe ser válida.")]
+        public int SucursalId { get; set; }
+
         public int? CentroCostoId { get; set; }
 
         [Required(ErrorMessage = "El tipo es obligatorio (MATERIAL o SERVICIO).")]
@@ -56,6 +59,10 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         DateOnly FechaSolicitud,
         int CantidadItems,
         string Estado,
+        int? SucursalId,
+        string? SucursalCodigo,
+        string? SucursalNombre,
+        string? TipoSucursal,
         long? SolicitudCotizacionId,
         long? OrdenCompraId
     );
@@ -81,6 +88,10 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Compras
         string Estado,
         DateTime? FechaDecision,
         string? MotivoRechazo,
+        int? SucursalId,
+        string? SucursalCodigo,
+        string? SucursalNombre,
+        string? TipoSucursal,
         List<SolicitudPedidoDetalleDto> Detalles
     );
 }
