@@ -6,22 +6,21 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 {
-    /// <summary>
-    /// PO.03 Almacenamiento y control de inventarios (propietario: Deisler).
-    /// Trabaja SOLO con las entidades del ApplicationDbContext:
-    /// StockUbicacion (saldo operativo), MovimientoInventario, Kardex y KardexValorizado.
-    /// No crea tablas por SQL: todo cambio de esquema pasa por migraciones.
-    /// </summary>
     public class DAInventario
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DAInventario(ApplicationDbContext context)
+        public DAInventario(
+            ApplicationDbContext context,
+            ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         private sealed record ResultadoUbicacion(string Oi, string Oc, List<int> KardexIds);
@@ -31,15 +30,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         private static string Truncar(string texto, int maximo)
             => texto.Length <= maximo ? texto : texto[..maximo];
 
-        // =====================================================================
-        // PO.03.02 Clasificación y ubicación: órdenes de ingreso (de una OC)
-        // =====================================================================
 
-        /// <summary>
-        /// Órdenes de ingreso emitidas por Recepción y pendientes de ubicar.
-        /// Cada una trae TODAS las líneas (productos) de su orden de compra.
-        /// Excluye las OC de activo fijo y de servicio (no pasan por el Kardex).
-        /// </summary>
         public async Task<List<OrdenIngresoPendienteDto>> ListarOrdenesPendientesAsync(
             int? almacenId = null, string? ordenCompra = null)
         {
@@ -48,6 +39,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                             && o.Estado == EstadoOrdenIngreso.Emitida
                             && o.Recepcion.OrdenCompra.TipoCompra != "ACTIVO"
                             && o.Recepcion.OrdenCompra.TipoCompra != "SERVICIO");
+
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+
+            if (!alcance.AlcanceGlobalOperacion)
+            {
+                var sucursalesPermitidas = alcance.SucursalesOperacionIds;
+
+                q = q.Where(o =>
+                    o.Recepcion.SucursalId.HasValue
+                    && sucursalesPermitidas.Contains(o.Recepcion.SucursalId.Value));
+            }
 
             if (almacenId.HasValue)
                 q = q.Where(o => o.AlmacenId == almacenId.Value);
@@ -126,6 +128,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                     .FirstOrDefaultAsync(o => o.Id == dto.OrdenIngresoId && o.Habilitado);
 
                 if (oi is null) return null;
+
+                var sucursalId = oi.Recepcion.SucursalId;
+
+                if (!sucursalId.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "La recepción no tiene sucursal asignada. No se puede ingresar mercadería al inventario.");
+                }
+
+                if (!await _sucursalScope.PuedeOperarSucursalAsync(sucursalId.Value))
+                {
+                    throw new UnauthorizedAccessException(
+                        "No tienes permiso para operar en la sucursal de esta recepción.");
+                }
+
+                var almacenDestino = await _context.Almacen
+                    .AsNoTracking()
+                    .Where(a => a.Id == oi.AlmacenId && a.Habilitado && a.Activo)
+                    .Select(a => new { a.SucursalId })
+                    .FirstOrDefaultAsync();
+
+                if (almacenDestino is null)
+                {
+                    throw new InvalidOperationException(
+                        "El almacén de la orden de ingreso no existe o está inactivo.");
+                }
+
+                if (almacenDestino.SucursalId != sucursalId.Value)
+                {
+                    throw new UnauthorizedAccessException(
+                        "El almacén de destino no pertenece a la sucursal de la recepción.");
+                }
 
                 var oc = oi.Recepcion.OrdenCompra;
                 if (oi.Estado != EstadoOrdenIngreso.Emitida)
@@ -276,10 +310,6 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             return new UbicacionRegistradaDto(resultado.Oi, resultado.Oc, movimientos.Count, movimientos);
         }
 
-        /// <summary>
-        /// Registra el ingreso y ubicación directamente desde el formulario de Angular (por SKU, Cantidad, Costo y Zona),
-        /// reutilizando AplicarMovimientoAsync para impactar StockUbicacion, MovimientoInventario, Kardex y KardexValorizado.
-        /// </summary>
         public async Task<KardexMovimientoDto> UbicarIngresoDirectoAsync(UbicarOrdenIngresoDto dto)
         {
             var skuNorm = (dto.Sku ?? string.Empty).Trim().ToUpperInvariant();

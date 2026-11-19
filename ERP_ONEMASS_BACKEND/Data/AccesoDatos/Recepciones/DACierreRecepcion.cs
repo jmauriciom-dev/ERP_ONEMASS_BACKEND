@@ -56,7 +56,8 @@ public class DACierreRecepcion
                 Id = a.Id,
                 Codigo = a.Codigo,
                 Nombre = a.Nombre,
-                TipoAlmacen = a.TipoAlmacen
+                TipoAlmacen = a.TipoAlmacen,
+                SucursalId = a.SucursalId
             })
             .ToListAsync();
     }
