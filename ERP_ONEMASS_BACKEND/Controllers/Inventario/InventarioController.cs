@@ -77,8 +77,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
         }
 
         [HttpGet("ordenes-pendientes")]
-        public async Task<IActionResult> OrdenesPendientes(
-    [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
-    => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
+        public async Task<IActionResult> OrdenesPendientes([FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
+                => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
     }
 }
