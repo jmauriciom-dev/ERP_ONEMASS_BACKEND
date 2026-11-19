@@ -12,8 +12,6 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
     /// </summary>
     public class SucursalScopeService : ISucursalScopeService
     {
-        private const string RolGestorMaestros = "GESTOR_MAESTROS";
-
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly ApplicationDbContext _context;
         private Task<AlcanceTerritorialUsuario>? _alcanceCacheTask;
@@ -300,29 +298,12 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
                     "El usuario autenticado no se encuentra activo o habilitado.");
             }
 
-            var esAccesoPruebas = principal.IsInRole(RolesErp.AccesoGeneralPruebas);
-            var esAdminErp = principal.IsInRole(RolesErp.Administrador);
-            var esGerencia = principal.IsInRole(RolesErp.Gerencia);
-            var esAuditor = principal.IsInRole(RolesErp.Auditor);
-            var esGestorMaestros = principal.IsInRole(RolGestorMaestros);
-
-            // Reglas centralizadas de alcance global (Sección 12 y 14):
-            // - ACCESO_GENERAL_PRUEBAS y ADMIN_ERP: consulta y operación global, incluido almacenes sin sucursal.
-            // - GERENCIA y AUDITOR: consulta global (incluyendo almacenes sin sucursal), sin operación global.
-            // - GESTOR_MAESTROS: puede ver y asignar sucursal a almacenes sin sucursal y consultar el catálogo
-            //   de sucursales para administración maestra, pero NO recibe operación territorial global en
-            //   módulos transaccionales (Inventario, Recepciones, Distribución).
-            var alcanceGlobalConsulta =
-                esAccesoPruebas || esAdminErp || esGerencia || esAuditor || esGestorMaestros;
-
-            var alcanceGlobalOperacion =
-                esAccesoPruebas || esAdminErp;
-
-            var puedeVerAlmacenesSinSucursal =
-                esAccesoPruebas || esAdminErp || esGerencia || esAuditor || esGestorMaestros;
-
-            var puedeOperarAlmacenesSinSucursal =
-                esAccesoPruebas || esAdminErp || esGestorMaestros;
+            // La sucursal es contexto operativo, no una barrera de acceso.
+            // Los roles y las autorizaciones por acción siguen aplicándose en la API.
+            var alcanceGlobalConsulta = true;
+            var alcanceGlobalOperacion = true;
+            var puedeVerAlmacenesSinSucursal = true;
+            var puedeOperarAlmacenesSinSucursal = true;
 
             var ahora = DateTime.UtcNow;
 

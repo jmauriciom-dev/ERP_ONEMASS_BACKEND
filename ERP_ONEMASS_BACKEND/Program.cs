@@ -150,18 +150,6 @@ app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseRateLimiter();
 app.UseAuthentication();
-if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
-{
-    app.Use(async (context, next) =>
-    {
-        foreach (var identity in context.User.Identities)
-        {
-            foreach (var claim in identity.FindAll(identity.RoleClaimType).Where(x => x.Value == RolesErp.AccesoGeneralPruebas).ToArray())
-                identity.RemoveClaim(claim);
-        }
-        await next();
-    });
-}
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api") &&
