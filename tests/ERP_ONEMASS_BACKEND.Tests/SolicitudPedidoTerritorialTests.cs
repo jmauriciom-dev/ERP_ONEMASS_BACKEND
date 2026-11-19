@@ -176,9 +176,20 @@ public sealed class SolicitudPedidoTerritorialTests
         Assert.True(AccesoModulosApi.Permitido("/api/solicitudes-pedido", "POST", solicitante));
     }
 
-    private static SolicitudPedidoBackController CrearController(Fixture fixture) =>
-        new(new DASolicitudPedido(fixture.Db, fixture.Scope),
+    private static SolicitudPedidoBackController CrearController(Fixture fixture)
+    {
+        var controller = new SolicitudPedidoBackController(
+            new DASolicitudPedido(fixture.Db, fixture.Scope),
             NullLogger<SolicitudPedidoBackController>.Instance);
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = CrearPrincipal(["SOLICITANTE_AREA"])
+            }
+        };
+        return controller;
+    }
 
     private static SolicitudPedidoGuardarDto CrearDto(int sucursalId) => new()
     {
