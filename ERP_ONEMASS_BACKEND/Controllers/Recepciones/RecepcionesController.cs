@@ -34,6 +34,8 @@ public class RecepcionesController : ControllerBase
     private readonly DAInspeccionCalidad _calidad;
     private readonly DAComprobanteRecepcion _comprobante;
     private readonly DACierreRecepcion _cierre;
+    private readonly DASimulacionFacturaProveedor _simulacion;
+    private readonly IHostEnvironment _environment;
     private readonly ILogger<RecepcionesController> _logger;
 
     public RecepcionesController(
@@ -43,6 +45,8 @@ public class RecepcionesController : ControllerBase
         DAInspeccionCalidad calidad,
         DAComprobanteRecepcion comprobante,
         DACierreRecepcion cierre,
+        DASimulacionFacturaProveedor simulacion,
+        IHostEnvironment environment,
         ILogger<RecepcionesController> logger)
     {
         _da = da;
@@ -51,6 +55,8 @@ public class RecepcionesController : ControllerBase
         _calidad = calidad;
         _comprobante = comprobante;
         _cierre = cierre;
+        _simulacion = simulacion;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -191,6 +197,60 @@ public class RecepcionesController : ControllerBase
     public Task<IActionResult> ValidarComprobante(long id)
         => Ejecutar(() =>
             _comprobante.ValidarComprobanteAsync(id, UsuarioActualId));
+
+    [HttpPost("{id:long}/simular-factura-proveedor")]
+    [Authorize(Roles = "OPERADOR_RECEPCION," + RolesErp.AccesoGeneralPruebas)]
+    public async Task<IActionResult> SimularFacturaProveedor(
+        long id,
+        [FromBody] SimularFacturaProveedorDto dto,
+        CancellationToken cancellationToken)
+    {
+        if (_environment.IsProduction())
+        {
+            return NotFound(new { mensaje = "El simulador de facturas no está disponible en este entorno." });
+        }
+
+        try
+        {
+            var resultado = await _simulacion.SimularFacturaAsync(
+                id,
+                dto,
+                UsuarioActualId,
+                cancellationToken);
+
+            if (resultado.TipoResultado == "EXISTENTE")
+            {
+                return Ok(resultado);
+            }
+
+            return StatusCode(StatusCodes.Status201Created, resultado);
+        }
+        catch (SimulacionFacturaException ex)
+        {
+            return StatusCode(ex.StatusCode, new { mensaje = ex.Message });
+        }
+        catch (AlcanceSucursalException ex)
+        {
+            return ex.Tipo switch
+            {
+                TipoErrorAlcanceSucursal.DatosInvalidos =>
+                    BadRequest(new { mensaje = ex.Message }),
+                TipoErrorAlcanceSucursal.NoAutenticado =>
+                    Unauthorized(new { mensaje = ex.Message }),
+                TipoErrorAlcanceSucursal.AccesoDenegado =>
+                    StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message }),
+                TipoErrorAlcanceSucursal.NoEncontrado =>
+                    NotFound(new { mensaje = ex.Message }),
+                TipoErrorAlcanceSucursal.NoProcesable =>
+                    StatusCode(StatusCodes.Status422UnprocessableEntity, new { mensaje = ex.Message }),
+                _ => StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Ocurrió un error al validar el acceso a la sucursal." })
+            };
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
+        }
+    }
 
     [HttpPost("{id:long}/discrepancias")]
     [Authorize(Roles = RolesDiscrepancias)]

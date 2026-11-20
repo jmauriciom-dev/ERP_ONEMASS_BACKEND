@@ -10,6 +10,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios;
 using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -349,7 +350,7 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
             {
                 SerieNumero = serieNumero,
                 RucProveedor = "20123456789",
-                FechaEmision = DateTime.UtcNow.Date.ToString("yyyy-MM-dd"),
+                FechaEmision = HoraPeru.Hoy().ToString("yyyy-MM-dd"),
                 TipoComprobanteCodigo = "01",
                 Importe = 59m,
                 Subtotal = 50m,
@@ -539,7 +540,7 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
                 TipoComprobanteCodigo = "01",
                 Serie = "F001",
                 Numero = "00000001",
-                FechaEmision = DateOnly.FromDateTime(DateTime.UtcNow.Date),
+                FechaEmision = HoraPeru.Hoy(),
                 FechaRecepcionDocumento = DateTime.UtcNow,
                 MonedaCodigo = "PEN",
                 Subtotal = 50m,
