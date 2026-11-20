@@ -275,8 +275,24 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 .Where(x => x.AsientoContableId == asientoContableId && x.Habilitado)
                 .Select(x => (long?)x.OrdenPago.ProgramacionPagoId)
                 .FirstOrDefaultAsync(cancellationToken);
-            if (!programacionId.HasValue) return null;
-            await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: false, cancellationToken);
+
+            if (programacionId.HasValue)
+            {
+                await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: false, cancellationToken);
+            }
+            else
+            {
+                var sucursalAsiento = await _context.AsientoContable
+                    .AsNoTracking()
+                    .Where(a => a.AsientoContableId == asientoContableId && a.Habilitado)
+                    .Select(a => new { a.AsientoContableId, a.SucursalId, a.TipoDocumentoOrigen })
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (sucursalAsiento is null || string.IsNullOrWhiteSpace(sucursalAsiento.TipoDocumentoOrigen))
+                    return null;
+                if (sucursalAsiento.SucursalId.HasValue && _sucursalScope is not null)
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalAsiento.SucursalId.Value, cancellationToken);
+            }
+
             return await ObtenerConsultaInternoAsync(asientoContableId, cancellationToken);
         }
 
@@ -386,23 +402,34 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                             TipoErrorAsientoContable.NoEncontrado,
                             "Asiento contable no encontrado o inhabilitado.");
                     }
-                    var programacionId = await _context.PagoProveedor
-                        .Where(x => x.AsientoContableId == asientoContableId && x.Habilitado)
-                        .Select(x => (long?)x.OrdenPago.ProgramacionPagoId)
-                        .FirstOrDefaultAsync(cancellationToken);
-                    if (!programacionId.HasValue)
-                        throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, "Asiento contable no encontrado o inhabilitado.");
-                    await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: true, cancellationToken);
+                    var esPagoProveedor = string.Equals(asiento.TipoOperacionCodigo, TipoOperacionPagoProveedor, StringComparison.Ordinal);
+                    if (esPagoProveedor)
+                    {
+                        var programacionId = await _context.PagoProveedor
+                            .Where(x => x.AsientoContableId == asientoContableId && x.Habilitado)
+                            .Select(x => (long?)x.OrdenPago.ProgramacionPagoId)
+                            .FirstOrDefaultAsync(cancellationToken);
+                        if (!programacionId.HasValue)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, "Asiento contable no encontrado o inhabilitado.");
+                        await ValidarAlcanceProgramacionAsync(programacionId.Value, operar: true, cancellationToken);
+                    }
+                    else if (asiento.SucursalId.HasValue && _sucursalScope is not null)
+                    {
+                        await _sucursalScope.ValidarOperacionSucursalAsync(asiento.SucursalId.Value, cancellationToken);
+                    }
 
                     ValidarRowVersion(
                         asiento.RowVersion,
                         rowVersionSolicitado,
                         "El asiento contable fue modificado por otro proceso. Recargue los datos e intente de nuevo.");
 
-                    var ejecutadoPorMismoUsuario = await _context.PagoProveedor
-                        .AnyAsync(x => x.AsientoContableId == asientoContableId && x.OrdenPago.UsuarioEjecutorId == usuarioId, cancellationToken);
-                    if (ejecutadoPorMismoUsuario)
-                        throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó el pago no puede contabilizar su asiento.");
+                    if (esPagoProveedor)
+                    {
+                        var ejecutadoPorMismoUsuario = await _context.PagoProveedor
+                            .AnyAsync(x => x.AsientoContableId == asientoContableId && x.OrdenPago.UsuarioEjecutorId == usuarioId, cancellationToken);
+                        if (ejecutadoPorMismoUsuario)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó el pago no puede contabilizar su asiento.");
+                    }
 
                     if (asiento.Estado != EstadoAsientoContable.Propuesto &&
                         asiento.Estado != EstadoAsientoContable.Contabilizado)
@@ -960,11 +987,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
             AsientoContable asiento,
             CancellationToken cancellationToken)
         {
-            if (!string.Equals(asiento.TipoOperacionCodigo, TipoOperacionPagoProveedor, StringComparison.Ordinal))
+            var esPagoProveedor = string.Equals(asiento.TipoOperacionCodigo, TipoOperacionPagoProveedor, StringComparison.Ordinal);
+            var esReconocimientoCompra = string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.ReconocimientoFacturaProveedor, StringComparison.Ordinal);
+
+            if (!esPagoProveedor && !esReconocimientoCompra)
             {
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.Conflicto,
-                    $"Solo se admite contabilizar asientos de tipo {TipoOperacionPagoProveedor}. Tipo actual: {asiento.TipoOperacionCodigo}.");
+                    $"Solo se admite contabilizar asientos de tipo {TipoOperacionPagoProveedor} o {DAParametrizacionContable.ReconocimientoFacturaProveedor}. Tipo actual: {asiento.TipoOperacionCodigo}.");
             }
 
             if (asiento.TotalDebe <= 0m || asiento.TotalHaber <= 0m)
@@ -1000,11 +1030,17 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
             }
 
             var detalles = asiento.Detalles.ToList();
-            if (detalles.Count != 2)
+            if (esPagoProveedor && detalles.Count != 2)
             {
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.Conflicto,
                     $"El asiento debe tener exactamente 2 líneas de detalle para contabilizar (actual: {detalles.Count}).");
+            }
+            if (!esPagoProveedor && detalles.Count < 2)
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.Conflicto,
+                    $"El asiento debe tener al menos 2 líneas de detalle para contabilizar (actual: {detalles.Count}).");
             }
 
             foreach (var d in detalles)
@@ -1022,11 +1058,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
             var lineasDebe = detalles.Where(d => d.Debe > 0m && d.Haber == 0m).ToList();
             var lineasHaber = detalles.Where(d => d.Haber > 0m && d.Debe == 0m).ToList();
 
-            if (lineasDebe.Count != 1 || lineasHaber.Count != 1)
+            if (esPagoProveedor && (lineasDebe.Count != 1 || lineasHaber.Count != 1))
             {
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.Conflicto,
                     "El asiento debe contener exactamente una línea en Debe y una línea en Haber.");
+            }
+
+            if (!esPagoProveedor && (lineasDebe.Count == 0 || lineasHaber.Count == 0))
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.Conflicto,
+                    "El asiento debe contener al menos una línea en Debe y una línea en Haber.");
             }
 
             var sumaDebe = lineasDebe.Sum(d => d.Debe);
@@ -1040,21 +1083,41 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     "La suma de las líneas Debe/Haber no coincide con los totales de cabecera del asiento.");
             }
 
-            var detalleDebe = lineasDebe[0];
-            var detalleHaber = lineasHaber[0];
-
-            ValidarCuentaContable(detalleDebe.CuentaContable, "Debe", esAcreedora: true);
-            ValidarCuentaContable(detalleHaber.CuentaContable, "Haber", esAcreedora: false);
-
-            if (detalleDebe.CuentaContableId == detalleHaber.CuentaContableId)
+            if (esPagoProveedor)
             {
-                throw new AsientoContableException(
-                    TipoErrorAsientoContable.Conflicto,
-                    "Las cuentas contables de Debe y Haber deben ser distintas.");
+                var detalleDebe = lineasDebe[0];
+                var detalleHaber = lineasHaber[0];
+
+                ValidarCuentaContable(detalleDebe.CuentaContable, "Debe", esAcreedora: true);
+                ValidarCuentaContable(detalleHaber.CuentaContable, "Haber", esAcreedora: false);
+
+                if (detalleDebe.CuentaContableId == detalleHaber.CuentaContableId)
+                {
+                    throw new AsientoContableException(
+                        TipoErrorAsientoContable.Conflicto,
+                        "Las cuentas contables de Debe y Haber deben ser distintas.");
+                }
+            }
+            else
+            {
+                foreach (var d in detalles)
+                {
+                    if (d.CuentaContable is null || !d.CuentaContable.Habilitado || !d.CuentaContable.PermiteMovimiento)
+                    {
+                        throw new AsientoContableException(
+                            TipoErrorAsientoContable.NoProcesable,
+                            $"La cuenta contable {d.CuentaContableId} del asiento está inhabilitada o no permite movimientos.");
+                    }
+                }
             }
 
             // Validar periodo contable abierto según FechaContable
             await ValidarPeriodoAbiertoAsync(asiento.FechaContable, cancellationToken);
+
+            if (!esPagoProveedor)
+            {
+                return;
+            }
 
             // Validar vínculo único y vigencia financiera de PagoProveedor
             var pagosVinculados = await _context.PagoProveedor

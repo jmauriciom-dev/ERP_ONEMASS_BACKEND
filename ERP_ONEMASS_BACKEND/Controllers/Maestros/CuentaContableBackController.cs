@@ -3,6 +3,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Contabilidad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -82,6 +83,28 @@ public sealed class CuentaContableBackController : ControllerBase
         {
             _logger.LogError(ex, "Error inesperado al cambiar estado de cuenta contable {CuentaContableId} por Usuario {UsuarioId}.", id, usuarioId);
             return StatusCode(500, new { mensaje = "No fue posible cambiar el estado de la cuenta contable." });
+        }
+    }
+
+    [HttpPost("cargar-pcge")]
+    [Authorize(Roles = Escritura)]
+    [ProducesResponseType(typeof(CargarCatalogoPcgeRespuestaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CargarCatalogoPcge(
+        [FromBody] CargarCatalogoPcgeDto dto,
+        [FromServices] PlanContablePcgeService pcgeService,
+        CancellationToken cancellationToken)
+    {
+        if (!TryUsuarioId(out var usuarioId)) return Forbid();
+        try
+        {
+            var resultado = await pcgeService.CargarCatalogoVersionadoAsync(dto.VersionPlanContable, usuarioId, cancellationToken);
+            return Ok(resultado);
+        }
+        catch (ContabilidadMantenimientoException ex) { return Mapear(ex); }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error inesperado al cargar catálogo PCGE por Usuario {UsuarioId}.", usuarioId);
+            return StatusCode(500, new { mensaje = "No fue posible cargar el catálogo contable." });
         }
     }
 

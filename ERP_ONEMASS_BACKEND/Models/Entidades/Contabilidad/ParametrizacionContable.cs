@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 {
@@ -19,6 +20,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 
         public int? CentroCostoId { get; set; }
 
+        public int? SucursalId { get; set; }
+
+        [StringLength(30)]
+        public string? TipoDocumento { get; set; }
+
         [StringLength(3)]
         public string? MonedaCodigo { get; set; }
 
@@ -30,5 +36,8 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 
         public CuentaContable CuentaHaber { get; set; } = null!;
 
+        public Sucursal? Sucursal { get; set; }
+
+        public ICollection<ParametrizacionContableDetalle> Detalles { get; set; } = [];
     }
 }

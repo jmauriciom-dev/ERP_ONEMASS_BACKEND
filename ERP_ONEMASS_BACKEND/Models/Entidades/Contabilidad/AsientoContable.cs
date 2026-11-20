@@ -21,6 +21,25 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
         [Required, StringLength(3)]
         public string MonedaCodigo { get; set; } = "PEN";
 
+        [Precision(18, 6)]
+        public decimal TipoCambio { get; set; } = 1m;
+
+        public int? PeriodoContableId { get; set; }
+
+        public int? SucursalId { get; set; }
+
+        [StringLength(40)]
+        public string? TipoDocumentoOrigen { get; set; }
+
+        public long? DocumentoOrigenId { get; set; }
+
+        [StringLength(20)]
+        public string? TerceroTipo { get; set; }
+
+        public int? TerceroId { get; set; }
+
+        public long? AsientoReversadoId { get; set; }
+
         [Required, StringLength(500)]
         public string Glosa { get; set; } = string.Empty;
 
@@ -37,5 +56,11 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
             = [];
 
         public Moneda Moneda { get; set; } = null!;
+
+        public PeriodoContable? PeriodoContable { get; set; }
+
+        public Sucursal? Sucursal { get; set; }
+
+        public AsientoContable? AsientoReversado { get; set; }
     }
 }

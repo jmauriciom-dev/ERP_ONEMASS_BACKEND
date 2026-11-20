@@ -2,6 +2,8 @@ using System.Security.Claims;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Contabilidad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -168,6 +170,78 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
                 return StatusCode(
                     StatusCodes.Status500InternalServerError,
                     new { mensaje = "No fue posible contabilizar el asiento contable." });
+            }
+        }
+
+        // =====================================================
+        // RECONOCIMIENTO CONTABLE DE COMPRA (FACTURA PROVEEDOR)
+        // =====================================================
+
+        /// <summary>
+        /// Genera de forma idempotente el asiento de reconocimiento de compra
+        /// (RECONOCIMIENTO_FACTURA_PROVEEDOR) para un comprobante validado con CxP.
+        /// </summary>
+        [HttpPost("reconocimiento-compra/{comprobanteProveedorId:long}")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(ReconocimientoCompraRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ReconocimientoCompraRespuestaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> GenerarReconocimientoCompra(
+            long comprobanteProveedorId,
+            [FromQuery] string? rowVersionCuentaPorPagar,
+            [FromServices] ReconocimientoCompraService reconocimientoService,
+            CancellationToken cancellationToken)
+        {
+            if (comprobanteProveedorId <= 0)
+                return BadRequest(new { mensaje = "El identificador del comprobante de proveedor no es válido." });
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0)
+                return Forbid();
+
+            try
+            {
+                var resultado = await reconocimientoService.ReconocerFacturaProveedorAsync(
+                    comprobanteProveedorId,
+                    usuarioId,
+                    rowVersionCuentaPorPagar,
+                    cancellationToken);
+
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.Tipo switch
+                {
+                    TipoErrorAlcanceSucursal.NoAutenticado => Unauthorized(new { mensaje = ex.Message }),
+                    TipoErrorAlcanceSucursal.AccesoDenegado => StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message }),
+                    TipoErrorAlcanceSucursal.NoEncontrado => NotFound(new { mensaje = ex.Message }),
+                    _ => BadRequest(new { mensaje = ex.Message })
+                };
+            }
+            catch (AsientoContableException ex)
+            {
+                var cuerpo = new { mensaje = ex.Message };
+                return ex.Tipo switch
+                {
+                    TipoErrorAsientoContable.NoEncontrado => NotFound(cuerpo),
+                    TipoErrorAsientoContable.Conflicto => Conflict(cuerpo),
+                    TipoErrorAsientoContable.NoAutorizado => StatusCode(StatusCodes.Status403Forbidden, cuerpo),
+                    TipoErrorAsientoContable.NoProcesable => UnprocessableEntity(cuerpo),
+                    _ => BadRequest(cuerpo)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar reconocimiento de compra para Comprobante {ComprobanteProveedorId}.", comprobanteProveedorId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento de reconocimiento de compra." });
             }
         }
     }
