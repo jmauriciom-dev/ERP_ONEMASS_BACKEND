@@ -14,6 +14,36 @@ public class CuentaContableCrearDto
     public string NaturalezaCodigo { get; init; } = string.Empty;
 
     public bool PermiteMovimiento { get; init; }
+
+    [StringLength(30)]
+    public string? VersionPlanContable { get; init; }
+
+    public DateOnly? VigenciaDesde { get; init; }
+
+    public DateOnly? VigenciaHasta { get; init; }
+
+    [StringLength(30)]
+    public string? TipoCuenta { get; init; }
+
+    [Range(1, 6)]
+    public byte? Nivel { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int? CuentaPadreId { get; init; }
+
+    public bool RequiereTercero { get; init; }
+
+    public bool RequiereCentroCosto { get; init; }
+
+    public bool RequiereSucursal { get; init; }
+
+    public bool RequiereDocumento { get; init; }
+
+    [StringLength(3)]
+    public string? MonedaPermitida { get; init; }
+
+    [StringLength(20)]
+    public string? Estado { get; init; }
 }
 
 public sealed class CuentaContableEditarDto : CuentaContableCrearDto
@@ -37,7 +67,32 @@ public sealed record CuentaContableDto(
     string NaturalezaCodigo,
     bool PermiteMovimiento,
     bool Habilitado,
-    string RowVersion);
+    string RowVersion,
+    string VersionPlanContable = "PCGE_2019",
+    DateOnly? VigenciaDesde = null,
+    DateOnly? VigenciaHasta = null,
+    string? TipoCuenta = null,
+    byte Nivel = 1,
+    int? CuentaPadreId = null,
+    bool RequiereTercero = false,
+    bool RequiereCentroCosto = false,
+    bool RequiereSucursal = false,
+    bool RequiereDocumento = false,
+    string? MonedaPermitida = null,
+    string Estado = "ACTIVA");
+
+public sealed class CargarCatalogoPcgeDto
+{
+    [Required, StringLength(30)]
+    public string VersionPlanContable { get; init; } = "PCGE_2026";
+}
+
+public sealed record CargarCatalogoPcgeRespuestaDto(
+    string VersionPlanContable,
+    int CuentasInsertadas,
+    int CuentasActualizadasMetadata,
+    int CuentasExistentesConservadas,
+    string Mensaje);
 
 public sealed class PeriodoContableCrearDto
 {
@@ -70,6 +125,41 @@ public sealed record PeriodoContableDto(
     bool Habilitado,
     string RowVersion);
 
+public sealed class ParametrizacionContableDetalleCrearDto
+{
+    [Range(1, 100)]
+    public int Orden { get; init; }
+
+    [Required, StringLength(10)]
+    public string TipoLinea { get; init; } = string.Empty; // DEBE | HABER
+
+    [Required, StringLength(30)]
+    public string Concepto { get; init; } = string.Empty; // BASE | IMPUESTO | TOTAL | INVENTARIO | COSTO_VENTA | DESCUENTO | RETENCION | DETRACCION | DIFERENCIA_CAMBIO | COMISION
+
+    [Range(1, int.MaxValue)]
+    public int CuentaContableId { get; init; }
+
+    [StringLength(100)]
+    public string? FormulaImporte { get; init; }
+
+    public bool RequiereCentroCosto { get; init; }
+
+    public bool RequiereTercero { get; init; }
+}
+
+public sealed record ParametrizacionContableDetalleDto(
+    int ParametrizacionContableDetalleId,
+    int Orden,
+    string TipoLinea,
+    string Concepto,
+    int CuentaContableId,
+    string? CodigoCuenta,
+    string? NombreCuenta,
+    string? FormulaImporte,
+    bool RequiereCentroCosto,
+    bool RequiereTercero,
+    bool Habilitado);
+
 public class ParametrizacionContableCrearDto
 {
     [Required, StringLength(40, MinimumLength = 1)]
@@ -78,14 +168,20 @@ public class ParametrizacionContableCrearDto
     [StringLength(40)]
     public string? TipoMovimientoCodigo { get; init; }
 
-    [Range(1, int.MaxValue)]
+    [Range(0, int.MaxValue)]
     public int CuentaDebeId { get; init; }
 
-    [Range(1, int.MaxValue)]
+    [Range(0, int.MaxValue)]
     public int CuentaHaberId { get; init; }
 
     [Range(1, int.MaxValue)]
     public int? CentroCostoId { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int? SucursalId { get; init; }
+
+    [StringLength(30)]
+    public string? TipoDocumento { get; init; }
 
     [Required, RegularExpression("^[A-Z]{3}$")]
     public string MonedaCodigo { get; init; } = string.Empty;
@@ -93,6 +189,8 @@ public class ParametrizacionContableCrearDto
     public DateOnly FechaInicio { get; init; }
 
     public DateOnly? FechaFin { get; init; }
+
+    public List<ParametrizacionContableDetalleCrearDto>? Detalles { get; init; }
 }
 
 public sealed class ParametrizacionContableEditarDto : ParametrizacionContableCrearDto
@@ -112,4 +210,7 @@ public sealed record ParametrizacionContableDto(
     DateOnly FechaInicio,
     DateOnly? FechaFin,
     bool Habilitado,
-    string RowVersion);
+    string RowVersion,
+    int? SucursalId = null,
+    string? TipoDocumento = null,
+    List<ParametrizacionContableDetalleDto>? Detalles = null);

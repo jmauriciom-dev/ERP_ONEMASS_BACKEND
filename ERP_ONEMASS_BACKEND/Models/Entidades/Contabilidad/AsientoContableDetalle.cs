@@ -15,6 +15,16 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 
         public int? CentroCostoId { get; set; }
 
+        public int? SucursalId { get; set; }
+
+        [StringLength(20)]
+        public string? TerceroTipo { get; set; }
+
+        public int? TerceroId { get; set; }
+
+        [StringLength(30)]
+        public string? Concepto { get; set; }
+
         [Precision(18, 2)]
         public decimal Debe { get; set; }
 
@@ -28,5 +38,6 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad
 
         public CuentaContable CuentaContable { get; set; } = null!;
         public CentroCosto? CentroCosto { get; set; }
+        public Sucursal? Sucursal { get; set; }
     }
 }
