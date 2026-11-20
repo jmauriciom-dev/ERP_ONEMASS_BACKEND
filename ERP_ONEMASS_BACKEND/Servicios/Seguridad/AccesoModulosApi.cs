@@ -35,6 +35,7 @@ public static class AccesoModulosApi
         new("/api/ordenes-pago", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
         new("/api/pagos-proveedor", ["EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["EJECUTOR_TESORERIA"]),
         new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
+        new("/api/contabilidad", ["CONTADOR", "ANALISTA_CXP", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),

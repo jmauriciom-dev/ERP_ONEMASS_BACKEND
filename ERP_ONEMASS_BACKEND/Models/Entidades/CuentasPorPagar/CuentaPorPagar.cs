@@ -49,10 +49,14 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
 
         public int? BloqueadaPorUsuarioId { get; set; }
 
+        public long? AsientoReconocimientoId { get; set; }
+
         public Proveedor Proveedor { get; set; } = null!;
 
         public ComprobanteProveedor ComprobanteProveedor { get; set; }
             = null!;
+
+        public Contabilidad.AsientoContable? AsientoReconocimiento { get; set; }
 
         public ICollection<MovimientoCuentaPorPagar> Movimientos { get; set; }
             = [];
