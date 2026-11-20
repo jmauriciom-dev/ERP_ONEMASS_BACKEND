@@ -101,6 +101,7 @@ builder.Services.AddScoped<DARecepcionDocumental>();
 builder.Services.AddScoped<DAConteoRecepcion>();
 builder.Services.AddScoped<DAInspeccionCalidad>();
 builder.Services.AddScoped<DAComprobanteRecepcion>();
+builder.Services.AddScoped<DASimulacionFacturaProveedor>();
 builder.Services.AddScoped<DACierreRecepcion>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<DACatalogosCompartidos>();
