@@ -34,7 +34,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         /// </summary>
         [HttpGet("{asientoContableId:long}")]
         [Authorize(Roles =
-            "CONTADOR,EJECUTOR_TESORERIA," +
+            "CONTADOR,EJECUTOR_TESORERIA,ANALISTA_CXC," +
             RolesErp.Auditor + "," +
             RolesErp.Gerencia + "," +
             RolesErp.AccesoGeneralPruebas)]
@@ -244,5 +244,158 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
                 return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento de reconocimiento de compra." });
             }
         }
+
+        // =====================================================
+        // RECONOCIMIENTO CONTABLE DE VENTA (VENTA_MERCADERIA)
+        // =====================================================
+
+        [HttpPost("reconocimiento-venta/{comprobanteVentaId:long}")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(ReconocimientoVentaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ReconocimientoVentaRespuestaDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GenerarReconocimientoVenta(
+            long comprobanteVentaId,
+            [FromServices] ReconocimientoVentaService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (comprobanteVentaId <= 0)
+                return BadRequest(new { mensaje = "El identificador del comprobante de venta no es válido." });
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await servicio.ReconocerVentaAsync(comprobanteVentaId, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar reconocimiento de venta para ComprobanteVenta {ComprobanteVentaId}.", comprobanteVentaId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento de reconocimiento de venta." });
+            }
+        }
+
+        // =====================================================
+        // COSTO DE VENTA (COSTO_VENTA)
+        // =====================================================
+
+        [HttpPost("costo-venta/{ventaId:long}")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(CostoVentaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(CostoVentaRespuestaDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GenerarCostoVenta(
+            long ventaId,
+            [FromServices] CostoVentaService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (ventaId <= 0)
+                return BadRequest(new { mensaje = "El identificador de la venta no es válido." });
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await servicio.GenerarCostoVentaAsync(ventaId, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar costo de venta para Venta {VentaId}.", ventaId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento de costo de venta." });
+            }
+        }
+
+        // =====================================================
+        // DESTINO DE COMPRA DE MERCADERÍAS (DESTINO_COMPRA_MERCADERIA)
+        // =====================================================
+
+        [HttpPost("destino-compra/{comprobanteProveedorId:long}")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(DestinoCompraRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(DestinoCompraRespuestaDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GenerarDestinoCompra(
+            long comprobanteProveedorId,
+            [FromServices] DestinoCompraService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (comprobanteProveedorId <= 0)
+                return BadRequest(new { mensaje = "El identificador del comprobante de proveedor no es válido." });
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await servicio.GenerarDestinoCompraAsync(comprobanteProveedorId, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar destino de compra para Comprobante {ComprobanteProveedorId}.", comprobanteProveedorId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento de destino de compra." });
+            }
+        }
+
+        // =====================================================
+        // ASIENTO CONTABLE DE COBRANZA (COBRANZA_CLIENTE)
+        // =====================================================
+
+        [HttpPost("cobranza/{cobranzaClienteId:long}")]
+        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoCobranzaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoCobranzaRespuestaDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GenerarAsientoCobranza(
+            long cobranzaClienteId,
+            [FromServices] CobranzaContableService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (cobranzaClienteId <= 0)
+                return BadRequest(new { mensaje = "El identificador de la cobranza no es válido." });
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await servicio.GenerarAsientoCobranzaAsync(cobranzaClienteId, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar asiento de cobranza para Cobranza {CobranzaClienteId}.", cobranzaClienteId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento contable de la cobranza." });
+            }
+        }
+
+        private IActionResult MapearAlcance(AlcanceSucursalException ex) => ex.Tipo switch
+        {
+            TipoErrorAlcanceSucursal.NoAutenticado => Unauthorized(new { mensaje = ex.Message }),
+            TipoErrorAlcanceSucursal.AccesoDenegado => StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message }),
+            TipoErrorAlcanceSucursal.NoEncontrado => NotFound(new { mensaje = ex.Message }),
+            _ => BadRequest(new { mensaje = ex.Message })
+        };
+
+        private IActionResult MapearContable(AsientoContableException ex) => ex.Tipo switch
+        {
+            TipoErrorAsientoContable.NoEncontrado => NotFound(new { mensaje = ex.Message }),
+            TipoErrorAsientoContable.Conflicto => Conflict(new { mensaje = ex.Message }),
+            TipoErrorAsientoContable.NoAutorizado => StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message }),
+            TipoErrorAsientoContable.NoProcesable => UnprocessableEntity(new { mensaje = ex.Message }),
+            _ => BadRequest(new { mensaje = ex.Message })
+        };
     }
 }
