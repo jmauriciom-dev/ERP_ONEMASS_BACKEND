@@ -1380,7 +1380,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
                             var fechaRegistro =
                                 DateOnly.FromDateTime(
-                                    DateTime.UtcNow
+                                    Servicios.HoraPeru.Ahora()
                                 );
 
                             /*
@@ -1391,7 +1391,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                              */
                             var fechaVencimiento =
                                 comprobante.FechaEmision
-                                    .AddDays(diasCredito);
+                                    .AddDays(diasCredito) < fechaRegistro ? fechaRegistro : comprobante.FechaEmision.AddDays(diasCredito);
 
                             var tipoCambio =
                                 comprobante.MonedaCodigo == "PEN"
@@ -1558,9 +1558,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                             checked((short)numeroCuota),
 
                                         FechaVencimiento =
-                                            comprobante.FechaEmision.AddDays(
-                                                diasVencimientoCuota
-                                            ),
+                                            comprobante.FechaEmision.AddDays(diasVencimientoCuota) < fechaRegistro ? fechaRegistro : comprobante.FechaEmision.AddDays(diasVencimientoCuota),
+                                                // Vencimiento alineado >= FechaRegistro
+
 
                                         ImporteCuota =
                                             importeCuota,
