@@ -8,7 +8,7 @@ public static class AccesoModulosApi
     private static readonly string[] Compras = ["SOLICITANTE_AREA", "JEFATURA_AREA", "ANALISTA_COMPRAS", "COMITE_COMPRAS"];
     private static readonly string[] Distribucion = ["OPERADOR_TIENDA", "COORDINADOR_DISTRIBUCION", "OPERARIO_CEDI", "CONDUCTOR"];
     private static readonly string[] Inventario = ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", .. Distribucion];
-    private static readonly string[] Finanzas = ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR"];
+    private static readonly string[] Finanzas = ["ANALISTA_CXP", "ANALISTA_CXC", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR"];
     private static readonly string[] Supervision = [RolesErp.Auditor, RolesErp.Gerencia];
     private static readonly string[] MaestrosLectura = [.. Compras, "GESTOR_MAESTROS", .. Inventario, "ANALISTA_PLANEAMIENTO", .. Finanzas, "VENDEDOR_CAJERO", "ATENCION_CLIENTE"];
 
@@ -34,8 +34,13 @@ public static class AccesoModulosApi
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
         new("/api/ordenes-pago", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
         new("/api/pagos-proveedor", ["EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["EJECUTOR_TESORERIA"]),
-        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
-        new("/api/contabilidad", ["CONTADOR", "ANALISTA_CXP", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
+        new("/api/clientes", [.. Finanzas, "VENDEDOR_CAJERO", "GESTOR_MAESTROS", .. Supervision], ["ANALISTA_CXC", "VENDEDOR_CAJERO", "GESTOR_MAESTROS"]),
+        new("/api/ventas", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["VENDEDOR_CAJERO", "ANALISTA_CXC"]),
+        new("/api/comprobantes-venta", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
+        new("/api/cuentas-por-cobrar", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
+        new("/api/cobranzas", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
+        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", "ANALISTA_CXC", .. Supervision], ["CONTADOR"]),
+        new("/api/contabilidad", ["CONTADOR", "ANALISTA_CXP", "ANALISTA_CXC", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
         new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
@@ -125,6 +130,22 @@ public static class AccesoModulosApi
                 return usuario.IsInRole("COORDINADOR_DISTRIBUCION");
             if (ruta.StartsWithSegments("/api/cadena-frio/camaras", StringComparison.OrdinalIgnoreCase))
                 return metodo is "POST" or "PUT" or "DELETE" && usuario.IsInRole("COORDINADOR_DISTRIBUCION");
+            return false;
+        }
+        if (ruta.StartsWithSegments("/api/cobranzas", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/confirmar") || TerminaEn(ruta, "/aplicar")))
+                return usuario.IsInRole("EJECUTOR_TESORERIA");
+            return metodo == "POST" && usuario.IsInRole("ANALISTA_CXC");
+        }
+        if (ruta.StartsWithSegments("/api/comprobantes-venta", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/generar-cuenta-por-cobrar"))
+                return usuario.IsInRole("ANALISTA_CXC");
             return false;
         }
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&

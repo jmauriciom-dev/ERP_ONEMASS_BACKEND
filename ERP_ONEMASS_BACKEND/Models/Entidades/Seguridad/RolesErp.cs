@@ -6,8 +6,9 @@ public static class RolesErp
     public const string Auditor = "AUDITOR";
     public const string Gerencia = "GERENCIA";
     public const string AccesoGeneralPruebas = "ACCESO_GENERAL_PRUEBAS";
+    public const string AnalistaCxc = "ANALISTA_CXC";
 
-    // Los 21 roles operativos se activarán por proceso en los siguientes bloques.
+    // Los roles operativos se activarán por proceso en los siguientes bloques.
     public static readonly (int Id, string Codigo, string Nombre)[] Todos =
     [
         (1, "SOLICITANTE_AREA", "Solicitante de área"),
@@ -34,8 +35,12 @@ public static class RolesErp
         (22, Administrador, "Administrador ERP"),
         (23, Auditor, "Auditor"),
         (24, Gerencia, "Gerencia"),
-        (25, AccesoGeneralPruebas, "Acceso general de pruebas")
+        (25, AccesoGeneralPruebas, "Acceso general de pruebas"),
+        (26, AnalistaCxc, "Analista de Cuentas por Cobrar")
     ];
 
-    public static readonly string[] Operativos = Todos.Take(21).Select(x => x.Codigo).ToArray();
+    public static readonly string[] Operativos = Todos
+        .Where(x => x.Codigo is not (Administrador or Auditor or Gerencia or AccesoGeneralPruebas))
+        .Select(x => x.Codigo)
+        .ToArray();
 }
