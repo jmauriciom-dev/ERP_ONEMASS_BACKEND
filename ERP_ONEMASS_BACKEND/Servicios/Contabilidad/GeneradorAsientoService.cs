@@ -105,7 +105,11 @@ public sealed class GeneradorAsientoService
 
         if (detallesActivos.Count > 0)
         {
-            var cuentaIds = detallesActivos.Select(d => d.CuentaContableId).Distinct().ToList();
+            var cuentaIds = detallesActivos.Select(d => d.CuentaContableId).ToList();
+            if (comando.CuentaContableDebeOverrideId.HasValue)
+                cuentaIds.Add(comando.CuentaContableDebeOverrideId.Value);
+            cuentaIds = cuentaIds.Distinct().ToList();
+
             var cuentas = await _context.CuentaContable
                 .AsNoTracking()
                 .Where(c => cuentaIds.Contains(c.CuentaContableId))
@@ -124,18 +128,25 @@ public sealed class GeneradorAsientoService
                         $"El importe calculado para el concepto '{reg.Concepto}' no puede ser negativo.");
                 }
 
-                if (!cuentas.TryGetValue(reg.CuentaContableId, out var cuenta))
+                var esDebe = string.Equals(reg.TipoLinea, "DEBE", StringComparison.OrdinalIgnoreCase);
+                var conceptoNorm = reg.Concepto.Trim().ToUpperInvariant();
+                var cuentaIdEfectiva = esDebe &&
+                    comando.CuentaContableDebeOverrideId.HasValue &&
+                    (conceptoNorm == "COBRANZA" || tipoOperacion == DAParametrizacionContable.CobranzaCliente)
+                        ? comando.CuentaContableDebeOverrideId.Value
+                        : reg.CuentaContableId;
+
+                if (!cuentas.TryGetValue(cuentaIdEfectiva, out var cuenta))
                 {
                     throw new AsientoContableException(
                         TipoErrorAsientoContable.NoProcesable,
-                        $"La cuenta contable {reg.CuentaContableId} configurada en la parametrización no existe.");
+                        $"La cuenta contable {cuentaIdEfectiva} configurada para el asiento no existe.");
                 }
 
                 ValidarCuentaParaAsiento(cuenta, comando.FechaContable, monedaCodigo,
                     centroCostoEfectivo, terceroTipo, comando.TerceroId, comando.SucursalId, comando.Referencia,
                     reg.RequiereCentroCosto, reg.RequiereTercero);
 
-                var esDebe = string.Equals(reg.TipoLinea, "DEBE", StringComparison.OrdinalIgnoreCase);
                 var detalle = new AsientoContableDetalle
                 {
                     CuentaContableId = cuenta.CuentaContableId,
@@ -143,7 +154,7 @@ public sealed class GeneradorAsientoService
                     SucursalId = comando.SucursalId,
                     TerceroTipo = terceroTipo,
                     TerceroId = comando.TerceroId,
-                    Concepto = reg.Concepto.Trim().ToUpperInvariant(),
+                    Concepto = conceptoNorm,
                     Debe = esDebe ? importe : 0m,
                     Haber = esDebe ? 0m : importe,
                     Referencia = Truncar(comando.Referencia, 200)
@@ -155,13 +166,23 @@ public sealed class GeneradorAsientoService
         else
         {
             // Fallback bicomponente clásico (CuentaDebeId / CuentaHaberId)
+            var cuentaDebeIdEfectiva = comando.CuentaContableDebeOverrideId ?? parametrizacion.CuentaDebeId;
+            var cuentaHaberIdEfectiva = parametrizacion.CuentaHaberId;
+
+            if (cuentaDebeIdEfectiva == cuentaHaberIdEfectiva)
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.NoProcesable,
+                    "La cuenta contable Debe y la cuenta contable Haber deben ser distintas.");
+            }
+
             var cuentas = await _context.CuentaContable
                 .AsNoTracking()
-                .Where(c => c.CuentaContableId == parametrizacion.CuentaDebeId || c.CuentaContableId == parametrizacion.CuentaHaberId)
+                .Where(c => c.CuentaContableId == cuentaDebeIdEfectiva || c.CuentaContableId == cuentaHaberIdEfectiva)
                 .ToDictionaryAsync(c => c.CuentaContableId, cancellationToken);
 
-            if (!cuentas.TryGetValue(parametrizacion.CuentaDebeId, out var cuentaDebe) ||
-                !cuentas.TryGetValue(parametrizacion.CuentaHaberId, out var cuentaHaber))
+            if (!cuentas.TryGetValue(cuentaDebeIdEfectiva, out var cuentaDebe) ||
+                !cuentas.TryGetValue(cuentaHaberIdEfectiva, out var cuentaHaber))
             {
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.NoProcesable,
@@ -323,7 +344,8 @@ public sealed class GeneradorAsientoService
             "BASE" or "INVENTARIO" or "COSTO_VENTA" => Math.Round(c.ImporteBase, 2),
             "IMPUESTO" => Math.Round(c.Impuesto, 2),
             "DESCUENTO" => Math.Round(c.Descuento, 2),
-            "TOTAL" => Math.Round(c.ImporteTotal, 2),
+            "DIFERENCIA_CAMBIO" => Math.Round(c.DiferenciaCambio, 2),
+            "TOTAL" or "COBRANZA" => Math.Round(c.ImporteTotal, 2),
             _ => 0m
         };
 

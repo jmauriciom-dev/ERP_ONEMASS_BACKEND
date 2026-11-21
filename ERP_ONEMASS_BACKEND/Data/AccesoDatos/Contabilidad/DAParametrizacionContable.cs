@@ -12,11 +12,19 @@ public sealed class DAParametrizacionContable
 {
     public const string PagoProveedor = "PAGO_PROVEEDOR";
     public const string ReconocimientoFacturaProveedor = "RECONOCIMIENTO_FACTURA_PROVEEDOR";
+    public const string DestinoCompraMercaderia = "DESTINO_COMPRA_MERCADERIA";
+    public const string VentaMercaderia = "VENTA_MERCADERIA";
+    public const string CostoVenta = "COSTO_VENTA";
+    public const string CobranzaCliente = "COBRANZA_CLIENTE";
 
     private static readonly string[] OperacionesSoportadas =
     [
         PagoProveedor,
-        ReconocimientoFacturaProveedor
+        ReconocimientoFacturaProveedor,
+        DestinoCompraMercaderia,
+        VentaMercaderia,
+        CostoVenta,
+        CobranzaCliente
     ];
 
     private static readonly string[] ConceptosPermitidos =
@@ -26,6 +34,7 @@ public sealed class DAParametrizacionContable
         "TOTAL",
         "INVENTARIO",
         "COSTO_VENTA",
+        "COBRANZA",
         "DESCUENTO",
         "RETENCION",
         "DETRACCION",

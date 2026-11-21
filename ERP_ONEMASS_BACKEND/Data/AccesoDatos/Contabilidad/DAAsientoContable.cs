@@ -431,6 +431,24 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                             throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó el pago no puede contabilizar su asiento.");
                     }
 
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.CobranzaCliente, StringComparison.Ordinal))
+                    {
+                        var cobranzaOperadaPorMismoUsuario = await _context.CobranzaCliente
+                            .AnyAsync(c =>
+                                (c.AsientoContableId == asientoContableId ||
+                                 (asiento.TipoDocumentoOrigen == "COBRANZA_CLIENTE" && asiento.DocumentoOrigenId == c.CobranzaClienteId)) &&
+                                (c.ConfirmadoPorUsuarioId == usuarioId ||
+                                 c.AplicadoPorUsuarioId == usuarioId ||
+                                 c.Aplicaciones.Any(a => a.CreadoPorUsuarioId == usuarioId)),
+                                cancellationToken);
+                        if (cobranzaOperadaPorMismoUsuario)
+                        {
+                            throw new AsientoContableException(
+                                TipoErrorAsientoContable.NoAutorizado,
+                                "El usuario que confirmó o aplicó la cobranza no puede contabilizar su asiento.");
+                        }
+                    }
+
                     if (asiento.Estado != EstadoAsientoContable.Propuesto &&
                         asiento.Estado != EstadoAsientoContable.Contabilizado)
                     {
@@ -988,13 +1006,21 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
             CancellationToken cancellationToken)
         {
             var esPagoProveedor = string.Equals(asiento.TipoOperacionCodigo, TipoOperacionPagoProveedor, StringComparison.Ordinal);
-            var esReconocimientoCompra = string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.ReconocimientoFacturaProveedor, StringComparison.Ordinal);
+            var operacionesContabilizables = new[]
+            {
+                TipoOperacionPagoProveedor,
+                DAParametrizacionContable.ReconocimientoFacturaProveedor,
+                DAParametrizacionContable.DestinoCompraMercaderia,
+                DAParametrizacionContable.VentaMercaderia,
+                DAParametrizacionContable.CostoVenta,
+                DAParametrizacionContable.CobranzaCliente
+            };
 
-            if (!esPagoProveedor && !esReconocimientoCompra)
+            if (!operacionesContabilizables.Contains(asiento.TipoOperacionCodigo, StringComparer.Ordinal))
             {
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.Conflicto,
-                    $"Solo se admite contabilizar asientos de tipo {TipoOperacionPagoProveedor} o {DAParametrizacionContable.ReconocimientoFacturaProveedor}. Tipo actual: {asiento.TipoOperacionCodigo}.");
+                    $"No se admite contabilizar asientos de tipo '{asiento.TipoOperacionCodigo}'.");
             }
 
             if (asiento.TotalDebe <= 0m || asiento.TotalHaber <= 0m)

@@ -1,9 +1,12 @@
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Cobranzas;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
+using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorCobrar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Ventas;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.Transporte;
@@ -53,6 +56,20 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<MotivoBloqueo> MotivoBloqueo { get; set; } = null!;
         public DbSet<MotivoRechazoPago> MotivoRechazoPago { get; set; } = null!;
         public DbSet<CuentaContable> CuentaContable { get; set; } = null!;
+        public DbSet<Cliente> Cliente { get; set; } = null!;
+
+        // =====================================================
+        // VENTAS, CUENTAS POR COBRAR Y COBRANZAS (FASE 2)
+        // =====================================================
+
+        public DbSet<Venta> Venta { get; set; } = null!;
+        public DbSet<VentaDetalle> VentaDetalle { get; set; } = null!;
+        public DbSet<ComprobanteVenta> ComprobanteVenta { get; set; } = null!;
+        public DbSet<CuentaPorCobrar> CuentaPorCobrar { get; set; } = null!;
+        public DbSet<CuotaCuentaPorCobrar> CuotaCuentaPorCobrar { get; set; } = null!;
+        public DbSet<MovimientoCuentaPorCobrar> MovimientoCuentaPorCobrar { get; set; } = null!;
+        public DbSet<CobranzaCliente> CobranzaCliente { get; set; } = null!;
+        public DbSet<AplicacionCobranza> AplicacionCobranza { get; set; } = null!;
 
         // =====================================================
         // CONTABILIDAD
@@ -2745,6 +2762,8 @@ namespace ERP_ONEMASS_BACKEND.Data
                 e.HasOne(d => d.Producto).WithMany()
                     .HasForeignKey(d => d.ProductoId).OnDelete(DeleteBehavior.Restrict);
             });
+
+            Fase2VentasCxcCobranzasConfiguration.Aplicar(modelBuilder);
         }
     }
 }
