@@ -163,9 +163,11 @@ public sealed class MotorContableService : IContabilizacionService
     private static string ResolverPrefijoOperacion(string tipoOperacion) => tipoOperacion switch
     {
         "RECONOCIMIENTO_FACTURA_PROVEEDOR" => "COM",
+        "DESTINO_COMPRA_MERCADERIA" => "DES",
         "PAGO_PROVEEDOR" => "PAG",
         "VENTA_MERCADERIA" => "VTA",
         "COSTO_VENTA" => "CVT",
+        "COBRANZA_CLIENTE" => "COB",
         _ => "ASI"
     };
 

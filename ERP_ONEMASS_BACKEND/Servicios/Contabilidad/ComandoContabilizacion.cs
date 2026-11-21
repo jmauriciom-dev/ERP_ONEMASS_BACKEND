@@ -39,7 +39,15 @@ public sealed class ComandoContabilizacion
 
     public decimal Descuento { get; init; }
 
+    public decimal DiferenciaCambio { get; init; }
+
     public decimal ImporteTotal { get; init; }
+
+    /// <summary>
+    /// Cuenta contable Debe derivada internamente por el servidor (ej. CuentaBancaria.CuentaContableId o Caja.CuentaContableId).
+    /// Nunca debe aceptarse desde un DTO de cliente.
+    /// </summary>
+    public int? CuentaContableDebeOverrideId { get; init; }
 
     public int ActorUsuarioId { get; init; }
 
