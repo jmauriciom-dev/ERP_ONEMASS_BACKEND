@@ -285,15 +285,214 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 var sucursalAsiento = await _context.AsientoContable
                     .AsNoTracking()
                     .Where(a => a.AsientoContableId == asientoContableId && a.Habilitado)
-                    .Select(a => new { a.AsientoContableId, a.SucursalId, a.TipoDocumentoOrigen })
+                    .Select(a => new { a.AsientoContableId, a.SucursalId })
                     .FirstOrDefaultAsync(cancellationToken);
-                if (sucursalAsiento is null || string.IsNullOrWhiteSpace(sucursalAsiento.TipoDocumentoOrigen))
+                if (sucursalAsiento is null)
                     return null;
                 if (sucursalAsiento.SucursalId.HasValue && _sucursalScope is not null)
-                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalAsiento.SucursalId.Value, cancellationToken);
+                {
+                    try
+                    {
+                        await _sucursalScope.ValidarConsultaSucursalAsync(sucursalAsiento.SucursalId.Value, cancellationToken);
+                    }
+                    catch (AlcanceSucursalException)
+                    {
+                        return null;
+                    }
+                }
             }
 
             return await ObtenerConsultaInternoAsync(asientoContableId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Consulta paginada de asientos contables con filtros por ejercicio, período,
+        /// rango de fechas, estado, tipo de operación, número de asiento y sucursal.
+        /// </summary>
+        public async Task<AsientoContablePaginadoDto> ListarPaginadoAsync(
+            AsientoContableFiltroDto filtro,
+            CancellationToken cancellationToken = default)
+        {
+            var pagina = Math.Max(1, filtro.Pagina);
+            var tamano = Math.Clamp(filtro.TamanoPagina <= 0 ? 20 : filtro.TamanoPagina, 1, 200);
+
+            DateOnly? desde = filtro.FechaDesde;
+            DateOnly? hasta = filtro.FechaHasta;
+
+            if (filtro.Ejercicio.HasValue)
+            {
+                if (filtro.Ejercicio.Value < 2000 || filtro.Ejercicio.Value > 2100)
+                    throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "El ejercicio debe estar entre 2000 y 2100.");
+                var iniEj = new DateOnly(filtro.Ejercicio.Value, 1, 1);
+                var finEj = new DateOnly(filtro.Ejercicio.Value, 12, 31);
+                desde = desde.HasValue && desde.Value > iniEj ? desde.Value : iniEj;
+                hasta = hasta.HasValue && hasta.Value < finEj ? hasta.Value : finEj;
+            }
+
+            if (!string.IsNullOrWhiteSpace(filtro.Periodo))
+            {
+                var parts = filtro.Periodo.Trim().Split('-', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2 ||
+                    !int.TryParse(parts[0], out var anioP) ||
+                    !int.TryParse(parts[1], out var mesP) ||
+                    anioP < 2000 || anioP > 2100 || mesP < 1 || mesP > 12)
+                {
+                    throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "El parámetro periodo debe tener formato YYYY-MM.");
+                }
+                var iniP = new DateOnly(anioP, mesP, 1);
+                var finP = iniP.AddMonths(1).AddDays(-1);
+                desde = desde.HasValue && desde.Value > iniP ? desde.Value : iniP;
+                hasta = hasta.HasValue && hasta.Value < finP ? hasta.Value : finP;
+            }
+
+            if (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value)
+                throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "FechaDesde no puede ser mayor que FechaHasta.");
+
+            EstadoAsientoContable? estadoFiltro = null;
+            if (!string.IsNullOrWhiteSpace(filtro.Estado))
+            {
+                if (!Enum.TryParse<EstadoAsientoContable>(filtro.Estado.Trim(), true, out var est))
+                    throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, $"Estado de asiento contable inválido: '{filtro.Estado}'.");
+                estadoFiltro = est;
+            }
+
+            if (filtro.SucursalId.HasValue && _sucursalScope is not null)
+                await _sucursalScope.ValidarConsultaSucursalAsync(filtro.SucursalId.Value, cancellationToken);
+
+            var query = _context.AsientoContable
+                .AsNoTracking()
+                .Where(a => a.Habilitado);
+
+            if (_sucursalScope is not null)
+            {
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                if (!alcance.AlcanceGlobalConsulta)
+                {
+                    var permitidas = alcance.SucursalesConsultaIds;
+                    var pagosPermitidos = _context.PagoProveedor
+                        .Where(p => p.Habilitado && p.AsientoContableId != null)
+                        .Where(p => _context.ProgramacionPagoDetalle
+                            .Where(pd => pd.ProgramacionPagoId == p.OrdenPago.ProgramacionPagoId)
+                            .Select(pd => pd.CuentaPorPagar.ComprobanteProveedor.Recepcion == null
+                                ? (int?)null
+                                : pd.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                            .Any(sid => sid != null && permitidas.Contains(sid.Value)))
+                        .Select(p => p.AsientoContableId!.Value);
+
+                    query = query.Where(a =>
+                        (a.SucursalId != null && permitidas.Contains(a.SucursalId.Value)) ||
+                        pagosPermitidos.Contains(a.AsientoContableId));
+                }
+            }
+
+            if (desde.HasValue)
+                query = query.Where(a => a.FechaContable >= desde.Value);
+            if (hasta.HasValue)
+                query = query.Where(a => a.FechaContable <= hasta.Value);
+            if (estadoFiltro.HasValue)
+                query = query.Where(a => a.Estado == estadoFiltro.Value);
+            if (!string.IsNullOrWhiteSpace(filtro.TipoOperacion))
+            {
+                var tipoOp = filtro.TipoOperacion.Trim().ToUpperInvariant();
+                query = query.Where(a => a.TipoOperacionCodigo == tipoOp);
+            }
+            if (!string.IsNullOrWhiteSpace(filtro.NumeroAsiento))
+            {
+                var num = filtro.NumeroAsiento.Trim();
+                query = query.Where(a => a.NumeroAsiento.Contains(num));
+            }
+            if (filtro.SucursalId.HasValue)
+            {
+                var sid = filtro.SucursalId.Value;
+                query = query.Where(a =>
+                    a.SucursalId == sid ||
+                    a.Detalles.Any(d => d.SucursalId == sid) ||
+                    _context.PagoProveedor.Any(p =>
+                        p.Habilitado && p.AsientoContableId == a.AsientoContableId &&
+                        _context.ProgramacionPagoDetalle.Any(pd =>
+                            pd.ProgramacionPagoId == p.OrdenPago.ProgramacionPagoId &&
+                            pd.CuentaPorPagar.ComprobanteProveedor.Recepcion != null &&
+                            pd.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId == sid)));
+            }
+
+            var totalRegistros = await query.CountAsync(cancellationToken);
+            var totalDebeConsulta = totalRegistros == 0 ? 0m : await query.SumAsync(a => a.TotalDebe, cancellationToken);
+            var totalHaberConsulta = totalRegistros == 0 ? 0m : await query.SumAsync(a => a.TotalHaber, cancellationToken);
+
+            var asientos = await query
+                .AsSplitQuery()
+                .Include(a => a.AsientoReversado)
+                .Include(a => a.Detalles)
+                    .ThenInclude(d => d.CuentaContable)
+                .Include(a => a.Detalles)
+                    .ThenInclude(d => d.CentroCosto)
+                .OrderByDescending(a => a.FechaContable)
+                .ThenByDescending(a => a.AsientoContableId)
+                .Skip((pagina - 1) * tamano)
+                .Take(tamano)
+                .ToListAsync(cancellationToken);
+
+            var idsPagina = asientos.Select(a => a.AsientoContableId).ToList();
+            var creadorIds = asientos
+                .Where(a => a.CreadoPorUsuarioId.HasValue)
+                .Select(a => a.CreadoPorUsuarioId!.Value)
+                .Distinct()
+                .ToList();
+
+            var creadores = creadorIds.Count == 0
+                ? new Dictionary<int, string>()
+                : await _context.Usuario.AsNoTracking()
+                    .Where(u => creadorIds.Contains(u.UsuarioId))
+                    .ToDictionaryAsync(u => u.UsuarioId, u => (u.Nombre + " " + u.Apellidos).Trim(), cancellationToken);
+
+            var pagos = idsPagina.Count == 0
+                ? new Dictionary<long, (long PagoProveedorId, long OrdenPagoId, string? ReferenciaBancaria)>()
+                : (await _context.PagoProveedor.AsNoTracking()
+                    .Where(p => p.Habilitado && p.AsientoContableId != null && idsPagina.Contains(p.AsientoContableId.Value))
+                    .Select(p => new { AsientoId = p.AsientoContableId!.Value, p.PagoProveedorId, p.OrdenPagoId, p.ReferenciaBancaria })
+                    .ToListAsync(cancellationToken))
+                    .GroupBy(x => x.AsientoId)
+                    .ToDictionary(g => g.Key, g => (
+                        PagoProveedorId: g.First().PagoProveedorId,
+                        OrdenPagoId: g.First().OrdenPagoId,
+                        ReferenciaBancaria: (string?)g.First().ReferenciaBancaria));
+
+            var reversiones = idsPagina.Count == 0
+                ? new Dictionary<long, (long AsientoId, string NumeroAsiento)>()
+                : (await _context.AsientoContable.AsNoTracking()
+                    .Where(r => r.Habilitado && r.AsientoReversadoId != null && idsPagina.Contains(r.AsientoReversadoId.Value))
+                    .Select(r => new { OriginalId = r.AsientoReversadoId!.Value, r.AsientoContableId, r.NumeroAsiento })
+                    .ToListAsync(cancellationToken))
+                    .GroupBy(x => x.OriginalId)
+                    .ToDictionary(g => g.Key, g => (
+                        AsientoId: g.First().AsientoContableId,
+                        NumeroAsiento: g.First().NumeroAsiento));
+
+            var items = asientos.Select(a =>
+            {
+                creadores.TryGetValue(a.CreadoPorUsuarioId ?? -1, out var creador);
+                pagos.TryGetValue(a.AsientoContableId, out var pagoInfo);
+                var tieneRev = reversiones.TryGetValue(a.AsientoContableId, out var revInfo);
+                return ConstruirConsultaDto(
+                    a,
+                    creador,
+                    pagoInfo.PagoProveedorId == 0 ? null : pagoInfo.PagoProveedorId,
+                    pagoInfo.OrdenPagoId == 0 ? null : pagoInfo.OrdenPagoId,
+                    pagoInfo.ReferenciaBancaria,
+                    tieneRev ? revInfo.AsientoId : null,
+                    tieneRev ? revInfo.NumeroAsiento : null);
+            }).ToList();
+
+            var totalPaginas = totalRegistros == 0 ? 0 : (int)Math.Ceiling(totalRegistros / (double)tamano);
+
+            return new AsientoContablePaginadoDto(
+                Pagina: pagina,
+                TamanoPagina: tamano,
+                TotalRegistros: totalRegistros,
+                TotalPaginas: totalPaginas,
+                TotalDebeConsulta: totalDebeConsulta,
+                TotalHaberConsulta: totalHaberConsulta,
+                Items: items);
         }
 
         /// <summary>
@@ -977,6 +1176,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
         {
             var asiento = await _context.AsientoContable
                 .AsNoTracking()
+                .Include(a => a.AsientoReversado)
                 .Include(a => a.Detalles)
                     .ThenInclude(d => d.CuentaContable)
                 .Include(a => a.Detalles)
@@ -1011,6 +1211,31 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
+            var asientoReversion = await _context.AsientoContable
+                .AsNoTracking()
+                .Where(r => r.AsientoReversadoId == asiento.AsientoContableId && r.Habilitado)
+                .Select(r => new { r.AsientoContableId, r.NumeroAsiento })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return ConstruirConsultaDto(
+                asiento,
+                nombreCreador,
+                pagoVinculado?.PagoProveedorId,
+                pagoVinculado?.OrdenPagoId,
+                pagoVinculado?.ReferenciaBancaria,
+                asientoReversion?.AsientoContableId,
+                asientoReversion?.NumeroAsiento);
+        }
+
+        private static AsientoContableConsultaDto ConstruirConsultaDto(
+            AsientoContable asiento,
+            string? nombreCreador,
+            long? pagoProveedorId,
+            long? ordenPagoId,
+            string? referenciaBancaria,
+            long? asientoReversionId,
+            string? numeroAsientoReversion)
+        {
             var detallesDto = asiento.Detalles
                 .OrderByDescending(d => d.Debe)
                 .ThenBy(d => d.AsientoContableDetalleId)
@@ -1025,7 +1250,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     NombreCentroCosto:        d.CentroCosto?.Nombre,
                     Debe:                     d.Debe,
                     Haber:                    d.Haber,
-                    Referencia:               d.Referencia
+                    Referencia:               d.Referencia,
+                    SucursalId:               d.SucursalId
                 ))
                 .ToList();
 
@@ -1044,10 +1270,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 FechaModificacion:      asiento.FechaModificacion,
                 Habilitado:             asiento.Habilitado,
                 RowVersion:             Convert.ToBase64String(asiento.RowVersion),
-                PagoProveedorId:        pagoVinculado?.PagoProveedorId,
-                OrdenPagoId:            pagoVinculado?.OrdenPagoId,
-                ReferenciaBancaria:     pagoVinculado?.ReferenciaBancaria,
-                Detalles:               detallesDto);
+                PagoProveedorId:        pagoProveedorId,
+                OrdenPagoId:            ordenPagoId,
+                ReferenciaBancaria:     referenciaBancaria,
+                Detalles:               detallesDto,
+                TipoCambio:             asiento.TipoCambio,
+                PeriodoContableId:      asiento.PeriodoContableId,
+                SucursalId:             asiento.SucursalId,
+                CreadoPorUsuarioId:     asiento.CreadoPorUsuarioId,
+                ModificadoPorUsuarioId: asiento.ModificadoPorUsuarioId,
+                AsientoReversadoId:     asiento.AsientoReversadoId,
+                NumeroAsientoReversado: asiento.AsientoReversado?.NumeroAsiento,
+                AsientoReversionId:     asientoReversionId,
+                NumeroAsientoReversion: numeroAsientoReversion);
         }
 
         private async Task SincronizarEstadoOrigenFase3AlContabilizarAsync(
@@ -1144,7 +1379,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 DAParametrizacionContable.TransferenciaBancaria,
                 DAParametrizacionContable.DepositoCajaBanco,
                 DAParametrizacionContable.RetiroBancoCaja,
-                DAParametrizacionContable.ComisionBancaria
+                DAParametrizacionContable.ComisionBancaria,
+                "ASIENTO_MANUAL",
+                "AJUSTE_CONTABLE",
+                "REVERSION_ASIENTO"
             };
 
             if (!operacionesContabilizables.Contains(asiento.TipoOperacionCodigo, StringComparer.Ordinal))
