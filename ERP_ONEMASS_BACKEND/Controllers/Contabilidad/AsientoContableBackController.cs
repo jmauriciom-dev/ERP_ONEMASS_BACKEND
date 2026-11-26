@@ -286,12 +286,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
                 return Forbid();
             }
 
+            var esContadorGeneral = User.IsInRole(RolesErp.ContadorGeneral) || User.IsInRole(RolesErp.AccesoGeneralPruebas);
+
             try
             {
                 var resultado = await _daAsientoContable.ContabilizarAsync(
                     asientoContableId,
                     usuarioId,
                     solicitud,
+                    esContadorGeneral,
                     cancellationToken);
 
                 return Ok(resultado);

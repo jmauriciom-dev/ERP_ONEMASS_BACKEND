@@ -555,10 +555,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
         /// No modifica importes, detalles, fecha contable ni cuentas; únicamente
         /// cambia Estado a Contabilizado y registra FechaModificacion y ModificadoPorUsuarioId.
         /// </summary>
+        public Task<ContabilizarAsientoRespuestaDto> ContabilizarAsync(
+            long asientoContableId,
+            int usuarioId,
+            ContabilizarAsientoDto? solicitud,
+            CancellationToken cancellationToken = default) =>
+            ContabilizarAsync(asientoContableId, usuarioId, solicitud, esContadorGeneral: true, cancellationToken);
+
         public async Task<ContabilizarAsientoRespuestaDto> ContabilizarAsync(
             long asientoContableId,
             int usuarioId,
             ContabilizarAsientoDto? solicitud,
+            bool esContadorGeneral,
             CancellationToken cancellationToken = default)
         {
             if (asientoContableId <= 0)
@@ -621,6 +629,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                         asiento.RowVersion,
                         rowVersionSolicitado,
                         "El asiento contable fue modificado por otro proceso. Recargue los datos e intente de nuevo.");
+
+                    if (string.Equals(asiento.TipoOperacionCodigo, "CIERRE_EJERCICIO", StringComparison.Ordinal) &&
+                        !esContadorGeneral)
+                    {
+                        throw new AsientoContableException(
+                            TipoErrorAsientoContable.NoAutorizado,
+                            "Solo CONTADOR_GENERAL puede contabilizar el asiento de cierre del ejercicio.");
+                    }
 
                     if (esPagoProveedor)
                     {
@@ -1043,6 +1059,48 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 throw new AsientoContableException(
                     TipoErrorAsientoContable.Conflicto,
                     $"El periodo contable {periodo.Anio}-{periodo.Mes:D2} se encuentra en estado {periodo.Estado}. No se permiten nuevos asientos.");
+            }
+        }
+
+        private async Task ValidarPrecondicionesCierreEjercicioParaContabilizarAsync(
+            AsientoContable asiento,
+            CancellationToken cancellationToken)
+        {
+            var anio = asiento.FechaContable.Year;
+            var periodosEjercicio = await _context.PeriodoContable
+                .AsNoTracking()
+                .Where(p => p.Habilitado && p.Anio == anio)
+                .ToListAsync(cancellationToken);
+
+            if (periodosEjercicio.Count == 0)
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.NoEncontrado,
+                    $"No existen periodos contables habilitados para el ejercicio {anio}.");
+            }
+
+            if (periodosEjercicio.Any(p => p.Estado == EstadoPeriodoContable.Abierto))
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.Conflicto,
+                    $"No se puede contabilizar el asiento de cierre del ejercicio {anio} mientras existan periodos contables abiertos.");
+            }
+
+            var iniEj = new DateOnly(anio, 1, 1);
+            var finEj = new DateOnly(anio, 12, 31);
+            var tieneOtrosPropuestos = await _context.AsientoContable
+                .AsNoTracking()
+                .AnyAsync(a => a.Habilitado
+                    && a.AsientoContableId != asiento.AsientoContableId
+                    && a.FechaContable >= iniEj
+                    && a.FechaContable <= finEj
+                    && a.Estado == EstadoAsientoContable.Propuesto, cancellationToken);
+
+            if (tieneOtrosPropuestos)
+            {
+                throw new AsientoContableException(
+                    TipoErrorAsientoContable.Conflicto,
+                    $"No se puede contabilizar el asiento de cierre del ejercicio {anio} porque existen otros asientos pendientes en estado Propuesto.");
             }
         }
 
@@ -1507,8 +1565,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 }
             }
 
-            // Validar periodo contable abierto según FechaContable
-            await ValidarPeriodoAbiertoAsync(asiento.FechaContable, cancellationToken);
+            if (string.Equals(asiento.TipoOperacionCodigo, "CIERRE_EJERCICIO", StringComparison.Ordinal))
+            {
+                await ValidarPrecondicionesCierreEjercicioParaContabilizarAsync(asiento, cancellationToken);
+            }
+            else
+            {
+                // Validar periodo contable abierto según FechaContable
+                await ValidarPeriodoAbiertoAsync(asiento.FechaContable, cancellationToken);
+            }
 
             if (!esPagoProveedor)
             {

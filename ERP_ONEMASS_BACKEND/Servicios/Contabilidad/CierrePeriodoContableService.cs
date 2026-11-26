@@ -551,15 +551,16 @@ public sealed class CierrePeriodoContableService
             var asientoDto = (await _daAsientoContable.ObtenerPorIdAsync(resultado.AsientoId, cancellationToken))!;
             if (resultado.EsExistente)
             {
+                var resumen = CalcularResumenDesdeAsientoCierre(asientoDto, anio);
                 return new AsientoCierreEjercicioRespuestaDto(
                     TipoResultado: "EXISTENTE",
                     Mensaje: $"Ya existe un asiento de cierre registrado para el ejercicio {anio}.",
                     Anio: anio,
-                    TotalIngresos: resultado.TotalIngresos,
-                    TotalGastos: resultado.TotalGastos,
-                    ResultadoEjercicio: resultado.Resultado,
-                    CuentaResultadoCodigo: resultado.CtaResCodigo,
-                    CuentaAcumuladaCodigo: resultado.CtaAcumCodigo,
+                    TotalIngresos: resumen.TotalIngresos,
+                    TotalGastos: resumen.TotalGastos,
+                    ResultadoEjercicio: resumen.ResultadoEjercicio,
+                    CuentaResultadoCodigo: resumen.CuentaResultadoCodigo,
+                    CuentaAcumuladaCodigo: resumen.CuentaAcumuladaCodigo,
                     Asiento: asientoDto);
             }
 
@@ -588,10 +589,17 @@ public sealed class CierrePeriodoContableService
             if (existente is not null)
             {
                 var asientoDto = (await _daAsientoContable.ObtenerPorIdAsync(existente.AsientoContableId, cancellationToken))!;
+                var resumen = CalcularResumenDesdeAsientoCierre(asientoDto, anio);
                 return new AsientoCierreEjercicioRespuestaDto(
                     "EXISTENTE",
                     $"Ya existe un asiento de cierre registrado para el ejercicio {anio}.",
-                    anio, 0m, 0m, 0m, "891", "591", asientoDto);
+                    anio,
+                    resumen.TotalIngresos,
+                    resumen.TotalGastos,
+                    resumen.ResultadoEjercicio,
+                    resumen.CuentaResultadoCodigo,
+                    resumen.CuentaAcumuladaCodigo,
+                    asientoDto);
             }
             throw;
         }
@@ -852,6 +860,31 @@ public sealed class CierrePeriodoContableService
         var copia = periodo.RowVersion is { Length: > 0 } ? periodo.RowVersion.ToArray() : new byte[] { 1, 0, 0, 0, 0, 0, 0, 1 };
         unchecked { copia[^1]++; }
         periodo.RowVersion = copia;
+    }
+
+    private static (decimal TotalIngresos, decimal TotalGastos, decimal ResultadoEjercicio, string CuentaResultadoCodigo, string CuentaAcumuladaCodigo) CalcularResumenDesdeAsientoCierre(
+        AsientoContableConsultaDto asientoDto,
+        int anio)
+    {
+        var totalIngresos = decimal.Round(
+            asientoDto.Detalles
+                .Where(d => d.CodigoCuenta.StartsWith("6", StringComparison.Ordinal) || d.CodigoCuenta.StartsWith("7", StringComparison.Ordinal))
+                .Sum(d => d.Debe),
+            2);
+        var totalGastos = decimal.Round(
+            asientoDto.Detalles
+                .Where(d => d.CodigoCuenta.StartsWith("6", StringComparison.Ordinal) || d.CodigoCuenta.StartsWith("7", StringComparison.Ordinal))
+                .Sum(d => d.Haber),
+            2);
+        var resultado = decimal.Round(totalIngresos - totalGastos, 2);
+        var ctaRes = asientoDto.Detalles
+            .FirstOrDefault(d => string.Equals(d.Referencia, $"RESULTADO-{anio}", StringComparison.Ordinal))?.CodigoCuenta
+            ?? "891";
+        var ctaAcum = asientoDto.Detalles
+            .FirstOrDefault(d => string.Equals(d.Referencia, $"UTILIDAD-{anio}", StringComparison.Ordinal)
+                || string.Equals(d.Referencia, $"PERDIDA-{anio}", StringComparison.Ordinal))?.CodigoCuenta
+            ?? "591";
+        return (totalIngresos, totalGastos, resultado, ctaRes, ctaAcum);
     }
 
     private static PeriodoContableDto MapearPeriodo(PeriodoContable x) => new(

@@ -193,7 +193,9 @@ public static class AccesoModulosApi
                 return usuario.IsInRole("CONTADOR_GENERAL");
             if (metodo == "POST" && TerminaEn(ruta, "/reabrir"))
                 return TieneRol(usuario, ["CONTADOR_GENERAL", RolesErp.Gerencia]);
-            return metodo is "POST" or "PATCH" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+            if (metodo == "PATCH")
+                return usuario.IsInRole("CONTADOR_GENERAL");
+            return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
         if (ruta.StartsWithSegments("/api/ingresos-tesoreria", StringComparison.OrdinalIgnoreCase))
         {
