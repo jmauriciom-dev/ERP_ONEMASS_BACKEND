@@ -16,6 +16,16 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
     [Route("api/asientos-contables")]
     public class AsientoContableBackController : ControllerBase
     {
+        private const string RolesLecturaAsientos =
+            "CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.Auditor + "," +
+            RolesErp.Gerencia + "," +
+            RolesErp.AccesoGeneralPruebas;
+
+        private const string RolesEscrituraAsientos =
+            "CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.AccesoGeneralPruebas;
+
         private readonly DAAsientoContable _daAsientoContable;
         private readonly ILogger<AsientoContableBackController> _logger;
 
@@ -28,19 +38,42 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         }
 
         // =====================================================
-        // CONSULTA DE ASIENTO CONTABLE POR ID
+        // CONSULTA PAGINADA Y POR ID DE ASIENTOS CONTABLES
         // =====================================================
+
+        /// <summary>
+        /// Lista asientos contables paginados con filtros contables, cabecera,
+        /// líneas, totales, auditoría y vínculo de reversión.
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = RolesLecturaAsientos)]
+        [ProducesResponseType(typeof(AsientoContablePaginadoDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> Listar(
+            [FromQuery] AsientoContableFiltroDto filtro,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var resultado = await _daAsientoContable.ListarPaginadoAsync(filtro, cancellationToken);
+                return Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al listar los asientos contables.");
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible listar los asientos contables." });
+            }
+        }
 
         /// <summary>
         /// Obtiene el detalle completo de un asiento contable habilitado.
         /// </summary>
         [HttpGet("{asientoContableId:long}")]
-        [Authorize(Roles =
-            "CONTADOR,CONTADOR_GENERAL,EJECUTOR_TESORERIA,ANALISTA_CXC," +
-            "ANALISTA_INGRESOS,ANALISTA_EGRESOS,CAJERO_TESORERIA,RESPONSABLE_FONDO_FIJO,APROBADOR_EGRESOS," +
-            RolesErp.Auditor + "," +
-            RolesErp.Gerencia + "," +
-            RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = RolesLecturaAsientos)]
         [ProducesResponseType(typeof(AsientoContableConsultaDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -85,6 +118,128 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
                 return StatusCode(
                     StatusCodes.Status500InternalServerError,
                     new { mensaje = "No fue posible consultar el asiento contable." });
+            }
+        }
+
+        // =====================================================
+        // CREACIÓN, EDICIÓN Y REVERSIÓN DE ASIENTOS (FASE 4B)
+        // =====================================================
+
+        /// <summary>
+        /// Registra un asiento manual (ASIENTO_MANUAL) o ajuste contable (AJUSTE_CONTABLE)
+        /// en estado Propuesto.
+        /// </summary>
+        [HttpPost("manual")]
+        [Authorize(Roles = RolesEscrituraAsientos)]
+        [ProducesResponseType(typeof(AsientoContableConsultaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> CrearManual(
+            [FromBody] CrearAsientoManualDto dto,
+            [FromServices] AsientoManualReversionService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var creado = await servicio.CrearManualAsync(dto, usuarioId, cancellationToken);
+                return CreatedAtAction(nameof(ObtenerPorId), new { asientoContableId = creado.AsientoContableId }, creado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al crear asiento manual por Usuario {UsuarioId}.", usuarioId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible registrar el asiento contable manual." });
+            }
+        }
+
+        /// <summary>
+        /// Edita un asiento manual o ajuste contable únicamente en estado Propuesto
+        /// validando RowVersion.
+        /// </summary>
+        [HttpPut("{asientoContableId:long}/manual")]
+        [Authorize(Roles = RolesEscrituraAsientos)]
+        [ProducesResponseType(typeof(AsientoContableConsultaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> EditarManual(
+            long asientoContableId,
+            [FromBody] EditarAsientoManualDto dto,
+            [FromServices] AsientoManualReversionService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (asientoContableId <= 0)
+                return BadRequest(new { mensaje = "El identificador del asiento contable no es válido." });
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var editado = await servicio.EditarManualAsync(asientoContableId, dto, usuarioId, cancellationToken);
+                return Ok(editado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al editar el asiento manual {AsientoContableId}.", asientoContableId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible editar el asiento contable manual." });
+            }
+        }
+
+        /// <summary>
+        /// Reversa de forma idempotente un asiento Contabilizado creando un asiento espejo
+        /// en el período abierto indicado, sin modificar ni eliminar el original.
+        /// </summary>
+        [HttpPost("{asientoContableId:long}/reversar")]
+        [Authorize(Roles = RolesEscrituraAsientos)]
+        [ProducesResponseType(typeof(ReversarAsientoRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ReversarAsientoRespuestaDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> Reversar(
+            long asientoContableId,
+            [FromBody] ReversarAsientoContableDto dto,
+            [FromServices] AsientoManualReversionService servicio,
+            CancellationToken cancellationToken)
+        {
+            if (asientoContableId <= 0)
+                return BadRequest(new { mensaje = "El identificador del asiento contable no es válido." });
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await servicio.ReversarAsync(asientoContableId, dto, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al reversar el asiento {AsientoContableId}.", asientoContableId);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible reversar el asiento contable." });
             }
         }
 
