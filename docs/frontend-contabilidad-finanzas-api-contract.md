@@ -1,8 +1,9 @@
 # Contrato API — Contabilidad y Finanzas (OneMASS ERP)
 
-> **Estado:** FASE 1 validada funcionalmente + FASE 2 implementada en código (Ventas, Comprobantes de Venta, Cuentas por Cobrar, Cuotas y Movimientos, Reconocimiento de Ventas, Costo de Venta valorizado, Destino de Compras, Cobranzas parciales/totales y Asiento de Cobranza).
+> **Estado:** FASES 1, 2, 3 y 4 (4A Conciliación Bancaria, 4B Asientos Manuales y Reversiones, 4C Prevalidación/Cierre/Reapertura y Cierre Anual, 4D Estados Financieros Oficiales, 4E Cierre Técnico Integral) implementadas y validadas en el Backend.
 > **Autenticación:** `Authorization: Bearer <token>` (actor derivado exclusivamente de `ClaimTypes.NameIdentifier`).  
-> **Prohibición:** Nunca enviar `usuarioId`, `creadoPorUsuarioId`, `modificadoPorUsuarioId`, `cuentaContableId` en cobranzas, costos unitarios manuales ni `sucursalId` para evadir alcance territorial.
+> **Prohibición:** Nunca enviar `usuarioId`, `creadoPorUsuarioId`, `modificadoPorUsuarioId`, `cerradoPorUsuarioId`, `reabiertoPorUsuarioId`, `cuentaContableId` en cobranzas, costos unitarios manuales ni `sucursalId` para evadir alcance territorial.
+> **Concurrencia (`RowVersion`):** Todas las operaciones de edición, cierre, reapertura y contabilización exigen `rowVersion` en formato **Base64** (8 bytes en SQL Server). Un token obsoleto o alterado devuelve `409 Conflict`.
 
 ---
 
@@ -626,3 +627,455 @@ Todos los asientos pasan a `Contabilizado` vía `POST /api/asientos-contables/{a
   - `POST /api/seguridad/usuarios/{usuarioId}/restablecer-password`
   - Cuerpo: `{ nuevaContrasena, confirmarContrasena, motivo, rowVersionUsuario }` (mín. 12 y máx. 64 caracteres; sin auto-restablecimiento `403`, con concurrencia optimista `409`, sin devolver contraseña ni hash, con revocación inmediata de sesiones en `SesionUsuario` y bitácora de auditoría).
 - **Mejora futura planificada (fuera de Fase 3):** autoservicio de recuperación por correo electrónico mediante token temporal de un solo uso y canal seguro de entrega (Azure Communication Services / SendGrid) más pantallas Angular dedicadas.
+
+
+---
+
+# FASE 4 — Conciliación Bancaria, Asientos Manuales, Cierre Contable y Estados Financieros
+
+## 17. Fase 4A — Conciliación Bancaria (`/api/conciliaciones-bancarias`)
+
+- **Roles de lectura (`GET`):** `CONTADOR`, `CONTADOR_GENERAL`, `EJECUTOR_TESORERIA`, `AUDITOR`, `GERENCIA` (`ACCESO_GENERAL_PRUEBAS` solo en `Development`/`Testing`; `ADMIN_ERP` bloqueado con `403 Forbidden`).
+- **Roles de escritura (`POST`):** `CONTADOR`, `CONTADOR_GENERAL`, `EJECUTOR_TESORERIA` (`AUDITOR`, `GERENCIA` y `ADMIN_ERP` bloqueados con `403 Forbidden`).
+- **Enmascaramiento bancario obligatorio:** Ningún DTO de respuesta expone `NumeroCuenta` ni `CodigoCuentaInterbancario` completo. Siempre se devuelve `numeroCuentaEnmascarado` con formato `"****XXXX"` (últimos 4 caracteres; p. ej. `"****0-44"`).
+- **Estados de `ConciliacionBancaria`:** `"Borrador"`, `"EnProceso"`, `"Cerrada"`.
+- **Estados de `ExtractoBancarioLinea`:** `"Pendiente"`, `"Conciliada"`.
+
+### 17.1 Listar conciliaciones y consultar detalle / partidas pendientes
+- **`GET /api/conciliaciones-bancarias`**
+  - **Query params opcionales:** `cuentaBancariaId` (`int`), `anio` (`int`), `mes` (`int`), `estado` (`Borrador` | `EnProceso` | `Cerrada`).
+  - **Response (`200 OK`):** arreglo de `ConciliacionBancariaResumenDto`:
+    ```json
+    [
+      {
+        "conciliacionBancariaId": 1,
+        "codigo": "CONC-202611-000001",
+        "cuentaBancariaId": 1,
+        "entidadBancariaNombre": "Banco de Crédito del Perú",
+        "numeroCuentaEnmascarado": "****0-44",
+        "monedaCodigo": "PEN",
+        "anio": 2026,
+        "mes": 11,
+        "saldoInicialBanco": 0.00,
+        "saldoFinalExtracto": 350.00,
+        "saldoSegunLibros": 350.00,
+        "diferencia": 0.00,
+        "estado": "EnProceso",
+        "totalLineas": 2,
+        "lineasConciliadas": 1,
+        "lineasPendientes": 1,
+        "fechaCierreUtc": null,
+        "rowVersion": "AAAAAAAACBM="
+      }
+    ]
+    ```
+- **`GET /api/conciliaciones-bancarias/{id}`**
+  - **Response (`200 OK`):** `ConciliacionBancariaDetalleDto` (con `totalAbonosExtracto`, `totalCargosExtracto`, `saldoExtractoCalculado`, `abonosLibrosEnTransito`, `cargosLibrosEnTransito`, `abonosBancoNoRegistrados`, `cargosBancoNoRegistrados`, `diferenciaConciliada`, `observacion`, `cerradoPorUsuarioId`, `fechaCierreUtc`, `rowVersion`, `lineas[]`).
+  - **Errores:** `401`, `403`, `404` si no existe.
+- **`GET /api/conciliaciones-bancarias/{id}/partidas-pendientes`**
+  - **Response (`200 OK`):** `PartidasPendientesConciliacionDto` (muestra `lineasExtractoPendientes[]` y `movimientosLibrosEnTransito[]` con `movimientoBancarioId`, `codigo`, `fechaOperacion`, `tipoMovimiento`, `cargo`, `abono`, `referencia`, `referenciaNormalizada`, `documentoOrigenTipo`, `documentoOrigenId`).
+  - **Nota de integridad:** Cuando la conciliación está en estado `"Cerrada"`, `saldoSegunLibros` y `diferencia` permanecen congelados con la foto de cierre.
+
+### 17.2 Crear conciliación mensual (`Borrador`)
+- **`POST /api/conciliaciones-bancarias`**
+  - **Regla de unicidad:** Índice único filtrado `UX_ConciliacionBancaria_Cuenta_Anio_Mes` por `(cuentaBancariaId, anio, mes)` activo. Un duplicado responde `409 Conflict`.
+  - **Request (`CrearConciliacionBancariaDto`):**
+    ```json
+    {
+      "cuentaBancariaId": 1,
+      "anio": 2026,
+      "mes": 11,
+      "saldoInicialBanco": 0.00,
+      "saldoFinalExtracto": 350.00,
+      "observacion": "Conciliación noviembre 2026"
+    }
+    ```
+  - **Response (`201 Created`):** `ConciliacionBancariaDetalleDto` con `estado: "Borrador"`, `codigo: "CONC-202611-000001"` y `Location: /api/conciliaciones-bancarias/{id}`.
+  - **Errores:** `400` (`anio` fuera de `2000..2100`, `mes` fuera de `1..12`), `401`, `403`, `409` (duplicada activa), `422` (cuenta bancaria inexistente o inactiva).
+
+### 17.3 Registrar líneas por JSON o importar CSV
+- **`POST /api/conciliaciones-bancarias/{id}/lineas`**
+  - **Request (`RegistrarLineasExtractoDto`):**
+    ```json
+    {
+      "lineas": [
+        {
+          "fecha": "2026-11-21",
+          "referencia": "OP-BCP-001",
+          "descripcion": "Abono cliente",
+          "cargo": 0.00,
+          "abono": 350.00
+        }
+      ]
+    }
+    ```
+  - **Reglas por línea:** `referencia` alfanumérica normalizable (máx. 100 chars), `descripcion` obligatoria (máx. 300 chars), exactamente uno entre `cargo > 0` o `abono > 0` (nunca ambos > 0 ni ambos = 0). Cambia `Borrador` -> `EnProceso`.
+- **`POST /api/conciliaciones-bancarias/{id}/importar-csv`**
+  - **Request (`ImportarExtractoCsvDto`):**
+    ```json
+    {
+      "contenidoCsv": "Fecha;Referencia;Descripcion;Cargo;Abono\n2026-11-21;OP-001;Depósito cliente;0.00;350.00",
+      "tieneEncabezado": true
+    }
+    ```
+- **`POST /api/conciliaciones-bancarias/{id}/importar-csv-archivo?tieneEncabezado=true`**
+  - **Content-Type:** `multipart/form-data` con campo `archivo` (máximo **5 MB**, no vacío).
+  - **Reglas CSV:** Detecta delimitador `,` o `;` (soporta comillas `"..."` y BOM UTF-8). Encabezado exacto de 5 columnas: `Fecha,Referencia,Descripcion,Cargo,Abono`. Formatos de fecha admitidos: `yyyy-MM-dd`, `dd/MM/yyyy`, `yyyy/MM/dd`, `dd-MM-yyyy`. Montos en formato invariante con punto decimal (`CultureInfo.InvariantCulture`).
+  - **Response (`200 OK`):** `ConciliacionBancariaDetalleDto`.
+  - **Errores:** `400` (CSV/archivo inválido o montos inválidos), `404`, `409` (conciliación `Cerrada`).
+
+### 17.4 Emparejamiento automático, manual y desemparejamiento
+- **`POST /api/conciliaciones-bancarias/{id}/emparejar-automatico`**
+  - **Request (`EmparejarAutomaticoDto`, body opcional):**
+    ```json
+    {
+      "toleranciaDias": 3
+    }
+    ```
+  - **Criterio de emparejamiento:** Coincidencia exacta de `cargo` y `abono`, coincidencia exacta de referencia normalizada (solo dígitos/letras en mayúsculas) y `|fechaExtracto - fechaOperacionMovimiento| <= toleranciaDias` (rango `0..30`, default `3`).
+  - **Response (`200 OK`):** `ResultadoEmparejamientoAutomaticoDto` (`lineasEvaluadas`, `lineasEmparejadas`, `lineasPendientesRestantes`, `conciliacion`).
+- **`POST /api/conciliaciones-bancarias/{id}/lineas/{lineaId}/emparejar`**
+  - **Request (`EmparejarManualLineaDto`):**
+    ```json
+    {
+      "movimientoBancarioId": 12
+    }
+    ```
+  - **Reglas:** El movimiento debe pertenecer a la misma `cuentaBancariaId`, no estar `Anulado`, no estar conciliado en otra línea activa (`UX_ExtractoBancarioLinea_MovimientoBancario_Activa` -> `409`) y coincidir exactamente en `cargo` y `abono` (`422` si difiere). Marca `MovimientoBancario.Conciliado = true`.
+- **`POST /api/conciliaciones-bancarias/{id}/lineas/{lineaId}/desemparejar`**
+  - **Body:** vacío. Revierte la línea a `"Pendiente"` y actualiza `MovimientoBancario.Conciliado = false`.
+  - **Errores:** `404` (conciliación, línea o movimiento inexistente), `409` (conciliación cerrada, ya conciliado/ya desemparejado), `422` (otra cuenta, anulado o monto incompatible).
+
+### 17.5 Cerrar conciliación bancaria (`Cerrada`)
+- **`POST /api/conciliaciones-bancarias/{id}/cerrar`**
+  - **Request (`CerrarConciliacionBancariaDto`):**
+    ```json
+    {
+      "rowVersion": "AAAAAAAACBM=",
+      "observacion": "Conciliación revisada y conforme"
+    }
+    ```
+  - **Response (`200 OK`):** `ConciliacionBancariaDetalleDto` con `estado: "Cerrada"`, `cerradoPorUsuarioId` y `fechaCierreUtc`. Bloquea futuras cargas, emparejamientos o recierres con `409 Conflict`.
+
+---
+
+## 18. Fase 4B — Consulta Paginada, Asientos Manuales, Ajustes y Reversiones (`/api/asientos-contables`)
+
+- **Roles de lectura (`GET`):** `CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA` (`ADMIN_ERP` y `EJECUTOR_TESORERIA` bloqueados con `403`).
+- **Roles de escritura (`POST` / `PUT`):** `CONTADOR`, `CONTADOR_GENERAL` (excepto contabilización de `CIERRE_EJERCICIO`, reservada exclusivamente a `CONTADOR_GENERAL`; roles `AUDITOR`, `GERENCIA`, `ADMIN_ERP` bloqueados con `403`).
+- **Estados `AsientoContable`:** `Borrador` (0), `Propuesto` (1), `Validado` (2), `Contabilizado` (3), `Observado` (4), `Anulado` (5), `Revertido` (6).
+
+### 18.1 Listado paginado y detalle por ID
+- **`GET /api/asientos-contables`**
+  - **Query params:** `ejercicio` (`2000..2100`), `periodo` (`YYYY-MM`), `fechaDesde` (`yyyy-MM-dd`), `fechaHasta` (`yyyy-MM-dd`), `estado` (`Propuesto`, `Contabilizado`, etc.), `tipoOperacion` (ej. `ASIENTO_MANUAL`, `AJUSTE_CONTABLE`, `REVERSION_ASIENTO`), `numeroAsiento` (búsqueda parcial), `sucursalId`, `pagina` (default `1`), `tamanoPagina` (default `20`, máx. `200`).
+  - **Response (`200 OK`):** `AsientoContablePaginadoDto`:
+    ```json
+    {
+      "pagina": 1,
+      "tamanoPagina": 20,
+      "totalRegistros": 1,
+      "totalPaginas": 1,
+      "totalDebeConsulta": 250.00,
+      "totalHaberConsulta": 250.00,
+      "items": [
+        {
+          "asientoContableId": 19,
+          "numeroAsiento": "MAN-2026-00000019",
+          "fechaContable": "2026-11-26",
+          "tipoOperacionCodigo": "ASIENTO_MANUAL",
+          "monedaCodigo": "PEN",
+          "glosa": "Provisión mensual de energía eléctrica",
+          "totalDebe": 250.00,
+          "totalHaber": 250.00,
+          "estado": "Propuesto",
+          "fechaCreacion": "2026-11-26T20:00:00Z",
+          "creador": "Contador Principal",
+          "fechaModificacion": null,
+          "habilitado": true,
+          "rowVersion": "AAAAAAAACDA=",
+          "pagoProveedorId": null,
+          "ordenPagoId": null,
+          "referenciaBancaria": null,
+          "detalles": [
+            {
+              "asientoContableDetalleId": 41,
+              "cuentaContableId": 18,
+              "codigoCuenta": "636",
+              "nombreCuenta": "Servicios básicos",
+              "naturalezaCodigo": "DEUDORA",
+              "centroCostoId": 1,
+              "codigoCentroCosto": "CC-01",
+              "nombreCentroCosto": "Tienda Centro",
+              "debe": 250.00,
+              "haber": 0.00,
+              "referencia": "REC-LUZ-11",
+              "sucursalId": 1
+            }
+          ],
+          "tipoCambio": 1.000000,
+          "periodoContableId": 1,
+          "sucursalId": 1,
+          "creadoPorUsuarioId": 5,
+          "modificadoPorUsuarioId": null,
+          "asientoReversadoId": null,
+          "numeroAsientoReversado": null,
+          "asientoReversionId": null,
+          "numeroAsientoReversion": null
+        }
+      ]
+    }
+    ```
+- **`GET /api/asientos-contables/{asientoContableId}`**
+  - **Response (`200 OK`):** `AsientoContableConsultaDto` (misma estructura de detalle; `404` si no existe o fuera de alcance territorial).
+
+### 18.2 Crear y editar asiento manual o ajuste (`Propuesto`)
+- **`POST /api/asientos-contables/manual`** (`201 Created`)
+  - **`tipoOperacionCodigo` permitidos:** `"ASIENTO_MANUAL"` (numeración `MAN-YYYY-00000000`) o `"AJUSTE_CONTABLE"` (`AJU-YYYY-00000000`). Siempre se crea en estado `"Propuesto"`.
+  - **Request (`CrearAsientoManualDto`):**
+    ```json
+    {
+      "tipoOperacionCodigo": "ASIENTO_MANUAL",
+      "fechaContable": "2026-11-26",
+      "monedaCodigo": "PEN",
+      "tipoCambio": 1.000000,
+      "sucursalId": 1,
+      "glosa": "Provisión mensual de energía eléctrica",
+      "lineas": [
+        {
+          "cuentaContableId": 18,
+          "centroCostoId": 1,
+          "sucursalId": 1,
+          "debe": 250.00,
+          "haber": 0.00,
+          "referencia": "REC-LUZ-11"
+        },
+        {
+          "cuentaContableId": 10,
+          "centroCostoId": null,
+          "sucursalId": 1,
+          "debe": 0.00,
+          "haber": 250.00,
+          "referencia": "PROV-LUZ-11"
+        }
+      ]
+    }
+    ```
+  - **Validaciones estrictas (`400` / `403` / `422`):**
+    - Período contable correspondiente a `fechaContable` existente y `Abierto` (`422` si cerrado/inexistente).
+    - Mínimo 2 líneas; cada línea con `Debe > 0` xor `Haber > 0`; `TotalDebe == TotalHaber > 0`.
+    - Cuentas habilitadas, estado `"ACTIVA"` y `PermiteMovimiento == true` (`422`).
+    - `centroCostoId` obligatorio cuando `CuentaContable.RequiereCentroCosto == true` (`422`).
+    - `tipoCambio > 0` obligatorio cuando la moneda no es moneda base / `"PEN"` (`422`).
+    - Alcance territorial en `sucursalId` de cabecera y líneas (`403` si no autorizado); usuarios sin alcance global deben enviar `sucursalId`.
+- **`PUT /api/asientos-contables/{asientoContableId}/manual`** (`200 OK`)
+  - **Request (`EditarAsientoManualDto`):** Mismos campos que `CrearAsientoManualDto` más `rowVersion` (Base64 obligatorio).
+  - **Reglas:** Solo editable si `tipoOperacionCodigo` es `ASIENTO_MANUAL` o `AJUSTE_CONTABLE` y `estado == "Propuesto"` (`409` en `Contabilizado`, asientos automáticos, reversiones o `rowVersion` obsoleto). Asientos corporativos (`sucursalId == null`) solo pueden editarse con alcance global (`403`).
+
+### 18.3 Contabilizar asiento (`Propuesto -> Contabilizado`)
+- **`POST /api/asientos-contables/{asientoContableId}/contabilizar`**
+  - **Request (`ContabilizarAsientoDto`):** `{ "rowVersion": "AAAAAAAACDA=" }`
+  - **Segregación de funciones (SoD):** Bloquea con `403` si el usuario fue el actor operativo del documento origen (pago proveedor, cobranza, ingreso, egreso, transferencia, rendición o reposición).
+  - **Regla de cierre anual:** Si `tipoOperacionCodigo == "CIERRE_EJERCICIO"`, exige rol **`CONTADOR_GENERAL`** (`403` para `CONTADOR`) y valida que todos los períodos del ejercicio estén `Cerrado` y no existan otros asientos `Propuesto` en el año.
+  - **Idempotencia:** Si el asiento ya estaba `Contabilizado` y el `rowVersion` coincide, devuelve `200 OK` con `tipoResultado: "EXISTENTE"` (primera vez: `"CONTABILIZADO"`).
+
+### 18.4 Reversar asiento contabilizado (`REVERSION_ASIENTO`)
+- **`POST /api/asientos-contables/{asientoContableId}/reversar`**
+  - **Request (`ReversarAsientoContableDto`):**
+    ```json
+    {
+      "fechaReversion": "2026-11-26",
+      "periodoReversionId": 1,
+      "motivo": "Corrección de centro de costo en provisión",
+      "rowVersion": "AAAAAAAACDE="
+    }
+    ```
+  - **Reglas de negocio:**
+    - Solo aplica sobre asientos en estado `"Contabilizado"` (`409` en `Propuesto`).
+    - No modifica ni elimina el asiento original; genera un asiento espejo `REV-YYYY-00000000` (`tipoOperacionCodigo: "REVERSION_ASIENTO"`, `asientoReversadoId`) invirtiendo `Debe <-> Haber` y conservando cuentas, centros de costo, moneda y tipo de cambio.
+    - `periodoReversionId` debe estar `"Abierto"` y coincidir en año/mes con `fechaReversion` (`422` si cerrado, `400` si fecha no pertenece al período).
+    - **Idempotencia e inmunidad a doble reversión:** Mismo motivo + misma fecha + mismo período devuelve `200 OK` (`tipoResultado: "EXISTENTE"`); primera reversión devuelve `201 Created` (`tipoResultado: "CREADO"`). Cualquier segundo intento distinto sobre el mismo asiento devuelve `409 Conflict` (`UX_AsientoContable_AsientoReversado_Activo`).
+
+---
+
+## 19. Fase 4C — Prevalidación, Cierre, Reapertura y Cierre Anual (`/api/periodos-contables`)
+
+- **Roles por endpoint:**
+  - `GET /api/periodos-contables`, `GET /api/periodos-contables/{id}`, `GET /api/periodos-contables/{id}/prevalidacion-cierre`: `CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`.
+  - `POST /api/periodos-contables`: `CONTADOR`, `CONTADOR_GENERAL`.
+  - `POST /api/periodos-contables/{id}/cerrar`, `POST /api/periodos-contables/ejercicio/{anio}/asiento-cierre`, `PATCH /api/periodos-contables/{id}/estado`: **`CONTADOR_GENERAL` exclusivo** (`CONTADOR`, `AUDITOR`, `GERENCIA`, `ADMIN_ERP` bloqueados con `403`).
+  - `POST /api/periodos-contables/{id}/reabrir`: **`CONTADOR_GENERAL` y `GERENCIA`** (`CONTADOR`, `AUDITOR`, `ADMIN_ERP` bloqueados con `403`).
+
+### 19.1 Prevalidación del cierre mensual
+- **`GET /api/periodos-contables/{id}/prevalidacion-cierre`**
+  - **Response (`200 OK`):** `PrevalidacionCierrePeriodoDto`:
+    ```json
+    {
+      "periodoContableId": 1,
+      "anio": 2026,
+      "mes": 11,
+      "estadoActual": "Abierto",
+      "asientosPropuestosPendientes": 0,
+      "sesionesCajaAbiertas": 0,
+      "conciliacionesBancariasNoCerradas": 0,
+      "balanceComprobacion": {
+        "totalMovimientoDebe": 1600.65,
+        "totalMovimientoHaber": 1600.65,
+        "totalSaldoFinalDebe": 658.56,
+        "totalSaldoFinalHaber": 658.56,
+        "cuadraMovimientos": true,
+        "cuadraSaldos": true
+      },
+      "cuadraMovimientos": true,
+      "cuadraSaldos": true,
+      "bloqueos": [],
+      "advertencias": [
+        "Hay 1 cuenta(s) bancaria(s) con movimientos en el período que aún no registran conciliación bancaria mensual."
+      ],
+      "puedeCerrar": true
+    }
+    ```
+  - **Códigos de bloqueo posibles (`bloqueos[].codigo`):** `PERIODO_INACTIVO`, `PERIODO_NO_ABIERTO`, `ASIENTOS_PROPUESTOS_PENDIENTES`, `SESIONES_CAJA_ABIERTAS`, `CONCILIACIONES_BANCARIAS_PENDIENTES`, `BALANCE_DESCUADRADO`.
+
+### 19.2 Cerrar período mensual (`CONTADOR_GENERAL`)
+- **`POST /api/periodos-contables/{id}/cerrar`**
+  - **Request (`CerrarPeriodoContableDto`):**
+    ```json
+    {
+      "rowVersion": "AAAAAAAAB+E=",
+      "fechaCierre": "2026-11-30"
+    }
+    ```
+  - **Reglas:** Re-ejecuta la prevalidación dentro de transacción; si `puedeCerrar == false` responde `409 Conflict`. Valida que `fechaCierre` (opcional) pertenezca al año/mes del período (`400`). Exige `rowVersion` Base64 de 8 bytes (`409` si obsoleto).
+  - **Idempotencia:** Si ya estaba `Cerrado` con el `rowVersion` vigente, devuelve `200 OK` con `tipoResultado: "EXISTENTE"`. Al cerrar por primera vez devuelve `200 OK` con `tipoResultado: "CERRADO"`, actualiza `PeriodoContable` y agrega fila en `PeriodoContableHistorial` (`accion: "CIERRE"`).
+  - **Nota sobre `PATCH /api/periodos-contables/{id}/estado`:** Endpoint heredado de mantenimiento; restringido igualmente a `CONTADOR_GENERAL`. Para flujos de Frontend usar siempre `/prevalidacion-cierre`, `/cerrar` y `/reabrir`.
+
+### 19.3 Reabrir período cerrado (`CONTADOR_GENERAL` o `GERENCIA`)
+- **`POST /api/periodos-contables/{id}/reabrir`**
+  - **Request (`ReabrirPeriodoContableDto`):**
+    ```json
+    {
+      "motivo": "Reapertura autorizada para registrar ajuste contable de servicios",
+      "rowVersion": "AAAAAAAACFM="
+    }
+    ```
+  - **Validaciones:** `motivo` obligatorio de **10 a 500 caracteres** (`400`), `rowVersion` vigente (`409` si cambió), estado previo `"Cerrado"` (`409` si ya estaba abierto).
+  - **Response (`200 OK`):** `OperacionPeriodoContableRespuestaDto` con `tipoResultado: "REABIERTO"`, nuevo `periodo.rowVersion` y `ultimoEvento` (`accion: "REAPERTURA"`, `estadoAnterior: "Cerrado"`, `estadoNuevo: "Abierto"`, `motivo`, `usuarioId`).
+
+### 19.4 Asiento de cierre del ejercicio anual (`CONTADOR_GENERAL`)
+- **`POST /api/periodos-contables/ejercicio/{anio}/asiento-cierre`**
+  - **Body:** vacío.
+  - **Precondiciones:** Al menos un período habilitado en `anio`, **ningún** período habilitado del ejercicio en estado `"Abierto"` (`409`), **ningún** asiento `"Propuesto"` pendiente en `anio` (`409`), y existencia de saldos contabilizados en cuentas de clases 6 o 7 (`422` si no hay saldos).
+  - **Dinámica contable:** Cancela saldos acumulados del ejercicio en cuentas de clases 6 y 7 contra la cuenta de resultado configurada (`891`) y traslada la utilidad o pérdida neta a resultados acumulados (`591`). Conserva `centroCostoId` cuando la cuenta de clase 6/7 lo exige.
+  - **Estado e idempotencia:** Se crea como `"Propuesto"` (`201 Created`, `tipoResultado: "CREADO"`, `CIE-YYYY-00000000`). Un reintento devuelve `200 OK` (`tipoResultado: "EXISTENTE"`) con el mismo resumen (`totalIngresos`, `totalGastos`, `resultadoEjercicio`) y asiento. Luego se contabiliza con `POST /api/asientos-contables/{asientoContableId}/contabilizar` por `CONTADOR_GENERAL`.
+
+---
+
+## 20. Fase 4D — Estados Financieros Oficiales (`/api/contabilidad`)
+
+Todos los endpoints siguientes admiten únicamente `GET` para **`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`** (`ADMIN_ERP` y otros roles operativos bloqueados con `403`). Trabajan **exclusivamente** con asientos `Habilitado == true` y `Estado == Contabilizado`, validando alcance territorial en `sucursalId`.
+
+Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**, números decimales con punto (`CultureInfo.InvariantCulture`), cabecera de trazabilidad (`Reporte`, `GeneradoUTC`, `Usuario`, `Moneda`, `Filtros`) y neutralización automática de **CSV Injection** (prefijo `'` si un valor inicia con `=`, `+`, `-`, `@`, `\t`, `\r`).
+
+### 20.1 Estado de Situación Financiera
+- **`GET /api/contabilidad/estado-situacion-financiera`**
+- **`GET /api/contabilidad/estado-situacion-financiera/exportar`**
+- **Query params:** `fechaCorte` (`yyyy-MM-dd`), `ejercicio` (`2000..2100`), `sucursalId`, `monedaCodigo`.
+- **Clasificación PCGE explícita:**
+  - Excluye cuentas de orden (`0*` / `TipoCuenta = ORDEN`).
+  - Excepción `422` (Anticipos a proveedores): `ActivoCorriente`.
+  - Tributos `4011*`: saldo neto deudor -> `ActivoCorriente` (*Crédito fiscal por tributos*); acreedor -> `PasivoCorriente` (*Tributos por pagar*).
+  - Activo Corriente: `10*`, `12*`, `14*`, `16*`, `17*`, `18*`, `2*` (incluyendo contra-cuenta `29*` con signo neto negativo).
+  - Activo No Corriente: `3*` (incluyendo contra-cuenta `39*` depreciación acumulada con signo neto negativo).
+  - Pasivo No Corriente: `45*`, `49*`.
+  - Pasivo Corriente: `40*` (acreedor), `41*`, `42*` (excepto `422`), `43*`, `44*`, `46*`, `47*`, `48*`.
+  - Patrimonio (`5*`): `50*` Capital, `58*` Reservas, `59*` Resultados acumulados + `resultadoEjercicio` (neto acumulado de clases `6`, `7`, `8`, `9` aún no trasladado a `591`).
+- **Response (`200 OK`):** `EstadoSituacionFinancieraDto` (`activoCorriente`, `activoNoCorriente`, `pasivoCorriente`, `pasivoNoCorriente`, `patrimonio`, `resultadoEjercicio`, `totalActivo`, `totalPasivo`, `totalPatrimonio`, `totalPasivoYPatrimonio`, `diferencia`, `cuadra`).
+  ```json
+  {
+    "fechaCorte": "2026-11-30",
+    "ejercicio": 2026,
+    "sucursalId": null,
+    "monedaCodigo": "PEN",
+    "activoCorriente": { "codigo": "ACTIVO_CORRIENTE", "nombre": "Activo Corriente", "subtotal": 4658.56, "lineas": [] },
+    "activoNoCorriente": { "codigo": "ACTIVO_NO_CORRIENTE", "nombre": "Activo No Corriente", "subtotal": 0.00, "lineas": [] },
+    "pasivoCorriente": { "codigo": "PASIVO_CORRIENTE", "nombre": "Pasivo Corriente", "subtotal": 208.56, "lineas": [] },
+    "pasivoNoCorriente": { "codigo": "PASIVO_NO_CORRIENTE", "nombre": "Pasivo No Corriente", "subtotal": 0.00, "lineas": [] },
+    "patrimonio": { "codigo": "PATRIMONIO", "nombre": "Patrimonio", "subtotal": 4000.00, "lineas": [] },
+    "resultadoEjercicio": 450.00,
+    "totalActivo": 4658.56,
+    "totalPasivo": 208.56,
+    "totalPatrimonio": 4450.00,
+    "totalPasivoYPatrimonio": 4658.56,
+    "diferencia": 0.00,
+    "cuadra": true
+  }
+  ```
+
+### 20.2 Estado de Resultados
+- **`GET /api/contabilidad/estado-resultados`**
+- **`GET /api/contabilidad/estado-resultados/exportar`**
+- **Query params:** `ejercicio`, `periodo` (`YYYY-MM` o `MM` junto con `ejercicio`; devuelve `400` si el año de `periodo` contradice `ejercicio`), `fechaDesde`, `fechaHasta`, `sucursalId`, `centroCostoId`, `monedaCodigo`.
+- **Regla de cierre anual:** Excluye asientos con `tipoOperacionCodigo == "CIERRE_EJERCICIO"` para no anular los saldos de resultados del ejercicio consultado.
+- **Agrupación PCGE:** `70`/`74` -> `IngresosOperacionales`; `69`/`60`/`61` -> `CostoVentas`; `631`/`95` -> `GastosVentas`; `6391`/`67` -> `GastosFinancieros`; `62`/`63` restantes/`64`/`68`/`94` -> `GastosAdministrativos`; `73`/`75`/`76` -> `OtrosIngresosOperativos`; `77` -> `IngresosFinancieros`; `65`/`66` -> `OtrosGastosOperativos`; `88` -> `ImpuestoRenta`.
+- **Response (`200 OK`):** `EstadoResultadosDto`:
+  ```json
+  {
+    "ejercicio": 2026,
+    "periodo": "2026-11",
+    "fechaDesde": "2026-11-01",
+    "fechaHasta": "2026-11-30",
+    "sucursalId": null,
+    "centroCostoId": null,
+    "monedaCodigo": "PEN",
+    "ingresosOperacionales": 600.00,
+    "costoVentas": 0.00,
+    "utilidadBruta": 600.00,
+    "gastosVentas": 0.00,
+    "gastosAdministrativos": 150.00,
+    "otrosIngresosOperativos": 0.00,
+    "otrosGastosOperativos": 0.00,
+    "otrosIngresos": 0.00,
+    "otrosGastos": 0.00,
+    "ingresosFinancieros": 0.00,
+    "gastosFinancieros": 0.00,
+    "resultadoOperativo": 450.00,
+    "resultadoAntesImpuestos": 450.00,
+    "impuestoRenta": 0.00,
+    "resultadoNeto": 450.00,
+    "secciones": []
+  }
+  ```
+
+### 20.3 Estado de Flujo de Efectivo (Método Directo)
+- **`GET /api/contabilidad/flujo-efectivo`**
+- **`GET /api/contabilidad/flujo-efectivo/exportar`**
+- **Query params:** `ejercicio`, `periodo` (`YYYY-MM` o `MM` con `ejercicio`), `fechaDesde`, `fechaHasta`, `sucursalId`, `monedaCodigo`.
+- **Reglas clave:**
+  - Fuente única contable: `AsientoContableDetalle` contabilizados sobre cuentas `10*` habilitadas y con `PermiteMovimiento == true` (nunca suma paralelamente `MovimientoCaja` ni `MovimientoBancario`, evitando duplicidad).
+  - Excluye movimientos internos entre cuentas `10*` (donde la suma neta de efectivo dentro del asiento es `0.00`, contabilizado en `movimientosInternosExcluidos`).
+  - Clasificación por contrapartida / operación: `3*` o `COMPRA_ACTIVO_FIJO` -> `Inversion`; `44*`/`45*`/`5*` -> `Financiamiento`; resto -> `Operacion`.
+  - Conciliación automática con `DALibrosContables.ConsultarLibroMayorAsync(CuentaCodigo="10")`: `saldoFinal == saldoFinalLibroMayor`, `diferenciaConciliacion == 0.00`, `conciliado == true`.
+  - CSV exportado: tabla de 9 columnas exactas (`Actividad;Fecha;NumeroAsiento;TipoOperacion;Contrapartida;Glosa;Entrada;Salida;Neto`) tanto en detalle como en filas de totales.
+
+---
+
+## 21. Matriz Consolidada de Seguridad, Roles y Códigos HTTP (Fase 4)
+
+| Recurso / Endpoint | `CONTADOR` | `CONTADOR_GENERAL` | `EJECUTOR_TESORERIA` | `AUDITOR` | `GERENCIA` | `ADMIN_ERP` |
+|---|---|---|---|---|---|---|
+| `GET /api/conciliaciones-bancarias*` | 200 | 200 | 200 | 200 | 200 | 403 |
+| `POST /api/conciliaciones-bancarias*` | 200/201 | 200/201 | 200/201 | 403 | 403 | 403 |
+| `GET /api/asientos-contables*` | 200 | 200 | 403 | 200 | 200 | 403 |
+| `POST /api/asientos-contables/manual` / `PUT /{id}/manual` / `POST /{id}/reversar` | 200/201 | 200/201 | 403 | 403 | 403 | 403 |
+| `POST /api/asientos-contables/{id}/contabilizar` (operaciones normales) | 200* | 200* | 403 | 403 | 403 | 403 |
+| `POST /api/asientos-contables/{id}/contabilizar` (`CIERRE_EJERCICIO`) | 403 | 200 | 403 | 403 | 403 | 403 |
+| `GET /api/periodos-contables*` y `/prevalidacion-cierre` | 200 | 200 | 403 | 200 | 200 | 403 |
+| `POST /api/periodos-contables` | 201 | 201 | 403 | 403 | 403 | 403 |
+| `POST /api/periodos-contables/{id}/cerrar` y `PATCH /{id}/estado` | 403 | 200 | 403 | 403 | 403 | 403 |
+| `POST /api/periodos-contables/ejercicio/{anio}/asiento-cierre` | 403 | 200/201 | 403 | 403 | 403 | 403 |
+| `POST /api/periodos-contables/{id}/reabrir` | 403 | 200 | 403 | 403 | 200 | 403 |
+| `GET /api/contabilidad/estado-situacion-financiera*`, `/estado-resultados*`, `/flujo-efectivo*` | 200 | 200 | 403 | 200 | 200 | 403 |
+
+\* Sujeto a segregación de funciones (SoD): el actor que ejecutó el documento origen recibe `403 Forbidden`.
+- **`ACCESO_GENERAL_PRUEBAS`:** Habilitado **únicamente** en entornos `Development` y `Testing`. En cualquier otro entorno (`Production`, `Staging`), `Program.cs` elimina el claim antes de la autorización y `AccesoModulosApi.Permitido` retorna `false`.
+- **Códigos HTTP globales Fase 4:** `200 OK` (consulta / operación / reintento idempotente `EXISTENTE`), `201 Created` (`CREADO`), `400 Bad Request` (validación DTO, formato CSV, Base64 o filtros incompatibles), `401 Unauthorized` (sin sesión), `403 Forbidden` (rol, `ADMIN_ERP`, alcance de sucursal o SoD), `404 Not Found` (recurso inexistente o fuera de alcance), `409 Conflict` (concurrencia `RowVersion`, estado cerrado/incompatible, duplicado activo o bloqueo de prevalidación), `422 Unprocessable Entity` (regla contable o de negocio: descuadre, período cerrado, falta centro de costo o tipo de cambio, cuenta sin movimiento o importe incompatible).
