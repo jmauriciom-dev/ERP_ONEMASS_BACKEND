@@ -1382,7 +1382,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 DAParametrizacionContable.ComisionBancaria,
                 "ASIENTO_MANUAL",
                 "AJUSTE_CONTABLE",
-                "REVERSION_ASIENTO"
+                "REVERSION_ASIENTO",
+                "CIERRE_EJERCICIO"
             };
 
             if (!operacionesContabilizables.Contains(asiento.TipoOperacionCodigo, StringComparer.Ordinal))

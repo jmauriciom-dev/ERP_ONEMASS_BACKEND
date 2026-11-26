@@ -1756,6 +1756,57 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.PeriodoContableHistorial", b =>
+                {
+                    b.Property<long>("PeriodoContableHistorialId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("PeriodoContableHistorialId"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<short>("EstadoAnterior")
+                        .HasColumnType("smallint");
+
+                    b.Property<short>("EstadoNuevo")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTimeOffset>("FechaEvento")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PeriodoContableId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PeriodoContableHistorialId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("PeriodoContableId", "FechaEvento")
+                        .HasDatabaseName("IX_PeriodoContableHistorial_Periodo_Fecha");
+
+                    b.ToTable("PeriodoContableHistorial", (string)null);
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ControlComprobante", b =>
                 {
                     b.Property<long>("Id")
@@ -11786,6 +11837,25 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("CerradoPorUsuario");
 
                     b.Navigation("ReabiertoPorUsuario");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.PeriodoContableHistorial", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.PeriodoContable", "PeriodoContable")
+                        .WithMany()
+                        .HasForeignKey("PeriodoContableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PeriodoContable");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ControlComprobante", b =>

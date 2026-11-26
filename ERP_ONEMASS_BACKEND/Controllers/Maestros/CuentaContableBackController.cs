@@ -13,8 +13,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros;
 [Route("api/cuentas-contables")]
 public sealed class CuentaContableBackController : ControllerBase
 {
-    private const string Lectura = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,GESTOR_MAESTROS," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
-    private const string Escritura = "CONTADOR,GESTOR_MAESTROS," + RolesErp.AccesoGeneralPruebas;
+    private const string Lectura = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL,GESTOR_MAESTROS," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+    private const string Escritura = "CONTADOR,CONTADOR_GENERAL,GESTOR_MAESTROS," + RolesErp.AccesoGeneralPruebas;
     private readonly DACuentaContable _da;
     private readonly ILogger<CuentaContableBackController> _logger;
 
