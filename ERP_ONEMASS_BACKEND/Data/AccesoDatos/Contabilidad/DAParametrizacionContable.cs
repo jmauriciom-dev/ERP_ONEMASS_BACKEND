@@ -16,6 +16,15 @@ public sealed class DAParametrizacionContable
     public const string VentaMercaderia = "VENTA_MERCADERIA";
     public const string CostoVenta = "COSTO_VENTA";
     public const string CobranzaCliente = "COBRANZA_CLIENTE";
+    public const string IngresoTesoreria = "INGRESO_TESORERIA";
+    public const string EgresoTesoreria = "EGRESO_TESORERIA";
+    public const string CierreCajaDiferencia = "CIERRE_CAJA_DIFERENCIA";
+    public const string RendicionFondoFijo = "RENDICION_FONDO_FIJO";
+    public const string ReposicionFondoFijo = "REPOSICION_FONDO_FIJO";
+    public const string TransferenciaBancaria = "TRANSFERENCIA_BANCARIA";
+    public const string DepositoCajaBanco = "DEPOSITO_CAJA_BANCO";
+    public const string RetiroBancoCaja = "RETIRO_BANCO_CAJA";
+    public const string ComisionBancaria = "COMISION_BANCARIA";
 
     private static readonly string[] OperacionesSoportadas =
     [
@@ -24,7 +33,16 @@ public sealed class DAParametrizacionContable
         DestinoCompraMercaderia,
         VentaMercaderia,
         CostoVenta,
-        CobranzaCliente
+        CobranzaCliente,
+        IngresoTesoreria,
+        EgresoTesoreria,
+        CierreCajaDiferencia,
+        RendicionFondoFijo,
+        ReposicionFondoFijo,
+        TransferenciaBancaria,
+        DepositoCajaBanco,
+        RetiroBancoCaja,
+        ComisionBancaria
     ];
 
     private static readonly string[] ConceptosPermitidos =
@@ -35,6 +53,14 @@ public sealed class DAParametrizacionContable
         "INVENTARIO",
         "COSTO_VENTA",
         "COBRANZA",
+        "INGRESO",
+        "EGRESO",
+        "CAJA",
+        "BANCO_ORIGEN",
+        "BANCO_DESTINO",
+        "DIFERENCIA_CAJA",
+        "FONDO_FIJO",
+        "REPOSICION",
         "DESCUENTO",
         "RETENCION",
         "DETRACCION",

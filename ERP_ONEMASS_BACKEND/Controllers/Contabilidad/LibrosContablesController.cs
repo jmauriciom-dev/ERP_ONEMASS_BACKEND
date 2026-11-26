@@ -13,7 +13,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad;
 public sealed class LibrosContablesController : ControllerBase
 {
     private const string RolesLecturaLibros =
-        "CONTADOR,ANALISTA_CXP,ANALISTA_CXC,EJECUTOR_TESORERIA," +
+        "CONTADOR,CONTADOR_GENERAL,ANALISTA_CXP,ANALISTA_CXC,EJECUTOR_TESORERIA," +
+        "ANALISTA_INGRESOS,ANALISTA_EGRESOS,CAJERO_TESORERIA,RESPONSABLE_FONDO_FIJO,APROBADOR_EGRESOS," +
         RolesErp.Auditor + "," +
         RolesErp.Gerencia + "," +
         RolesErp.AccesoGeneralPruebas;
