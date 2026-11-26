@@ -45,7 +45,7 @@ public static class AccesoModulosApi
         new("/api/comprobantes-venta", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/cuentas-por-cobrar", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/cobranzas", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
-        new("/api/asientos-contables", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/asientos-contables", ["CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/contabilidad", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
@@ -175,8 +175,8 @@ public static class AccesoModulosApi
         if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase))
         {
             if (metodo is "GET" or "HEAD")
-                return TieneRol(usuario, [.. Finanzas, .. Supervision]);
-            return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            return metodo is "POST" or "PUT" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
         if (ruta.StartsWithSegments("/api/ingresos-tesoreria", StringComparison.OrdinalIgnoreCase))
         {
