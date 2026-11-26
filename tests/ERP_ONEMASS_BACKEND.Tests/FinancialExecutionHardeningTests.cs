@@ -260,8 +260,8 @@ public sealed class FinancialExecutionHardeningTests
         var cuotaId = await f.CrearCuotaDisponibleAsync();
         var crearProgDto = new CrearProgramacionPagoDto
         {
-            FechaProgramacion = new DateOnly(2026, 11, 19),
-            FechaPropuestaPago = new DateOnly(2026, 11, 20),
+            FechaProgramacion = DateOnly.FromDateTime(DateTime.UtcNow),
+            FechaPropuestaPago = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1),
             MonedaCodigo = "PEN",
             Detalles =
             [

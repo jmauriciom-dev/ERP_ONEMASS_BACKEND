@@ -7,6 +7,12 @@ public static class RolesErp
     public const string Gerencia = "GERENCIA";
     public const string AccesoGeneralPruebas = "ACCESO_GENERAL_PRUEBAS";
     public const string AnalistaCxc = "ANALISTA_CXC";
+    public const string AnalistaIngresos = "ANALISTA_INGRESOS";
+    public const string AnalistaEgresos = "ANALISTA_EGRESOS";
+    public const string CajeroTesoreria = "CAJERO_TESORERIA";
+    public const string ResponsableFondoFijo = "RESPONSABLE_FONDO_FIJO";
+    public const string AprobadorEgresos = "APROBADOR_EGRESOS";
+    public const string ContadorGeneral = "CONTADOR_GENERAL";
 
     // Los roles operativos se activarán por proceso en los siguientes bloques.
     public static readonly (int Id, string Codigo, string Nombre)[] Todos =
@@ -36,7 +42,13 @@ public static class RolesErp
         (23, Auditor, "Auditor"),
         (24, Gerencia, "Gerencia"),
         (25, AccesoGeneralPruebas, "Acceso general de pruebas"),
-        (26, AnalistaCxc, "Analista de Cuentas por Cobrar")
+        (26, AnalistaCxc, "Analista de Cuentas por Cobrar"),
+        (27, AnalistaIngresos, "Analista de Ingresos"),
+        (28, AnalistaEgresos, "Analista de Egresos"),
+        (29, CajeroTesoreria, "Cajero de Tesorería"),
+        (30, ResponsableFondoFijo, "Responsable de Fondo Fijo"),
+        (31, AprobadorEgresos, "Aprobador de Egresos"),
+        (32, ContadorGeneral, "Contador General")
     ];
 
     public static readonly string[] Operativos = Todos

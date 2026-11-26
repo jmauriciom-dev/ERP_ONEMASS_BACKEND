@@ -112,6 +112,63 @@ public class SeguridadController(
         catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
     }
 
+    [Authorize(Roles = RolesErp.Administrador)]
+    [HttpPost("usuarios/{usuarioId:int}/restablecer-password")]
+    [ProducesResponseType(typeof(RestablecerPasswordResultadoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RestablecerPasswordAdmin(
+        int usuarioId,
+        [FromBody] RestablecerPasswordAdminDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            return BadRequest(new { mensaje = "El identificador del usuario no es válido." });
+        }
+
+        if (!TryObtenerUsuarioAutenticadoId(out var actorId))
+        {
+            return Forbid();
+        }
+
+        var rolesActor = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
+        var ambiente = HttpContext?.RequestServices.GetService<IHostEnvironment>()?.EnvironmentName ?? "Production";
+        var actorTecnico = User.FindFirstValue(ClaimTypes.Email) ?? $"Usuario:{actorId}";
+
+        try
+        {
+            var resultado = await seguridad.RestablecerPasswordPorAdminAsync(
+                usuarioId,
+                dto,
+                actorId,
+                rolesActor,
+                ambiente,
+                actorTecnico,
+                cancellationToken);
+            return Ok(resultado);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            return MapearErrorTerritorial(ex);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Error inesperado al restablecer la contraseña del usuario {UsuarioId} por Actor {ActorId}.",
+                usuarioId,
+                actorId);
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible restablecer la contraseña del usuario." });
+        }
+    }
+
     [Authorize]
     [HttpGet("me/sucursales")]
     [ProducesResponseType(typeof(AlcanceSucursalUsuarioDto), StatusCodes.Status200OK)]

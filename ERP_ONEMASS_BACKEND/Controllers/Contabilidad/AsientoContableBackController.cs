@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Tesoreria;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Servicios.Contabilidad;
 using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Tesoreria;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -34,7 +36,8 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         /// </summary>
         [HttpGet("{asientoContableId:long}")]
         [Authorize(Roles =
-            "CONTADOR,EJECUTOR_TESORERIA,ANALISTA_CXC," +
+            "CONTADOR,CONTADOR_GENERAL,EJECUTOR_TESORERIA,ANALISTA_CXC," +
+            "ANALISTA_INGRESOS,ANALISTA_EGRESOS,CAJERO_TESORERIA,RESPONSABLE_FONDO_FIJO,APROBADOR_EGRESOS," +
             RolesErp.Auditor + "," +
             RolesErp.Gerencia + "," +
             RolesErp.AccesoGeneralPruebas)]
@@ -94,7 +97,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         /// validando cuadratura, periodo abierto y vínculo financiero vigente.
         /// </summary>
         [HttpPost("{asientoContableId:long}/contabilizar")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(ContabilizarAsientoRespuestaDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -182,7 +185,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         /// (RECONOCIMIENTO_FACTURA_PROVEEDOR) para un comprobante validado con CxP.
         /// </summary>
         [HttpPost("reconocimiento-compra/{comprobanteProveedorId:long}")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(ReconocimientoCompraRespuestaDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ReconocimientoCompraRespuestaDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -250,7 +253,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         // =====================================================
 
         [HttpPost("reconocimiento-venta/{comprobanteVentaId:long}")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(ReconocimientoVentaRespuestaDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ReconocimientoVentaRespuestaDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GenerarReconocimientoVenta(
@@ -284,7 +287,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         // =====================================================
 
         [HttpPost("costo-venta/{ventaId:long}")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(CostoVentaRespuestaDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(CostoVentaRespuestaDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GenerarCostoVenta(
@@ -318,7 +321,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         // =====================================================
 
         [HttpPost("destino-compra/{comprobanteProveedorId:long}")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(DestinoCompraRespuestaDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(DestinoCompraRespuestaDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GenerarDestinoCompra(
@@ -352,7 +355,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
         // =====================================================
 
         [HttpPost("cobranza/{cobranzaClienteId:long}")]
-        [Authorize(Roles = "CONTADOR," + RolesErp.AccesoGeneralPruebas)]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
         [ProducesResponseType(typeof(AsientoCobranzaRespuestaDto), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(AsientoCobranzaRespuestaDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GenerarAsientoCobranza(
@@ -378,6 +381,115 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Contabilidad
             {
                 _logger.LogError(ex, "Error inesperado al generar asiento de cobranza para Cobranza {CobranzaClienteId}.", cobranzaClienteId);
                 return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "No fue posible generar el asiento contable de la cobranza." });
+            }
+        }
+
+        // =====================================================
+        // ASIENTOS CONTABLES FASE 3 (TESORERÍA, CAJA Y BANCOS)
+        // =====================================================
+
+        [HttpPost("ingreso-tesoreria/{ingresoTesoreriaId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoIngresoTesoreria(
+            long ingresoTesoreriaId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(ingresoTesoreriaId, "ingreso de tesorería",
+                (id, uid, ct) => servicio.GenerarAsientoIngresoAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("egreso-tesoreria/{egresoTesoreriaId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoEgresoTesoreria(
+            long egresoTesoreriaId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(egresoTesoreriaId, "egreso de tesorería",
+                (id, uid, ct) => servicio.GenerarAsientoEgresoAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("cierre-caja-diferencia/{cajaSesionId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoDiferenciaCaja(
+            long cajaSesionId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(cajaSesionId, "diferencia de cierre de caja",
+                (id, uid, ct) => servicio.GenerarAsientoDiferenciaCajaAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("transferencia-bancaria/{transferenciaBancariaId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoTransferenciaBancaria(
+            long transferenciaBancariaId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(transferenciaBancariaId, "transferencia bancaria",
+                (id, uid, ct) => servicio.GenerarAsientoTransferenciaBancariaAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("rendicion-fondo/{rendicionFondoFijoId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoRendicionFondo(
+            long rendicionFondoFijoId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(rendicionFondoFijoId, "rendición de fondo fijo",
+                (id, uid, ct) => servicio.GenerarAsientoRendicionFondoAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("reposicion-fondo/{reposicionFondoFijoId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoReposicionFondo(
+            long reposicionFondoFijoId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(reposicionFondoFijoId, "reposición de fondo fijo",
+                (id, uid, ct) => servicio.GenerarAsientoReposicionFondoAsync(id, uid, ct), cancellationToken);
+
+        [HttpPost("comision-bancaria/{comisionBancariaId:long}")]
+        [Authorize(Roles = "CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(AsientoTesoreriaRespuestaDto), StatusCodes.Status200OK)]
+        public Task<IActionResult> GenerarAsientoComisionBancaria(
+            long comisionBancariaId,
+            [FromServices] ContabilidadFase3Service servicio,
+            CancellationToken cancellationToken) =>
+            EjecutarAsientoTesoreriaAsync(comisionBancariaId, "comisión bancaria",
+                (id, uid, ct) => servicio.GenerarAsientoComisionBancariaAsync(id, uid, ct), cancellationToken);
+
+        private async Task<IActionResult> EjecutarAsientoTesoreriaAsync(
+            long id,
+            string nombreOperacion,
+            Func<long, int, CancellationToken, Task<AsientoTesoreriaRespuestaDto>> fn,
+            CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+                return BadRequest(new { mensaje = $"El identificador de {nombreOperacion} no es válido." });
+
+            var claimUsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimUsuarioId, out var usuarioId) || usuarioId <= 0) return Forbid();
+
+            try
+            {
+                var resultado = await fn(id, usuarioId, cancellationToken);
+                return resultado.TipoResultado == "CREADO"
+                    ? StatusCode(StatusCodes.Status201Created, resultado)
+                    : Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex) { return MapearAlcance(ex); }
+            catch (AsientoContableException ex) { return MapearContable(ex); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error inesperado al generar asiento de {Operacion} para Id {Id}.", nombreOperacion, id);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = $"No fue posible generar el asiento contable de {nombreOperacion}." });
             }
         }
 

@@ -22,7 +22,10 @@ public sealed class SeguridadTerritorialException(TipoErrorSeguridadTerritorial 
     public TipoErrorSeguridadTerritorial Tipo { get; } = tipo;
 }
 
-public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> hasher)
+public class SeguridadService(
+    ApplicationDbContext db,
+    IPasswordHasher<Usuario> hasher,
+    IAuditoriaSeguridadService? auditoria = null)
 {
     public async Task<SesionDto?> LoginAsync(LoginDto dto)
     {
@@ -585,5 +588,415 @@ public class SeguridadService(ApplicationDbContext db, IPasswordHasher<Usuario> 
         return mensaje.Contains("IX_UsuarioSucursal_", StringComparison.OrdinalIgnoreCase)
             || mensaje.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
             || mensaje.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<RestablecerPasswordResultadoDto> RestablecerPasswordRecuperacionLocalAsync(
+        string correo,
+        string nuevaContrasena,
+        string confirmarContrasena,
+        string motivo,
+        string ambiente,
+        bool autorizacionExplicitaProduccion,
+        string? actorTecnico = null,
+        CancellationToken cancellationToken = default)
+    {
+        var envNorm = string.IsNullOrWhiteSpace(ambiente) ? "Production" : ambiente.Trim();
+        var correoNorm = (correo ?? string.Empty).Trim().ToLowerInvariant();
+        var motivoLimpio = string.IsNullOrWhiteSpace(motivo) ? "(sin motivo)" : motivo.Trim();
+        var tecnico = string.IsNullOrWhiteSpace(actorTecnico) ? Environment.UserName : actorTecnico.Trim();
+
+        if (!string.Equals(envNorm, "Development", StringComparison.OrdinalIgnoreCase) && !autorizacionExplicitaProduccion)
+        {
+            await RegistrarAuditoriaSeguridadAsync(
+                "RECUPERACION_LOCAL_CLI",
+                usuarioIdAfectado: null,
+                correoNorm,
+                actorUsuarioId: null,
+                tecnico,
+                envNorm,
+                motivoLimpio,
+                "RECHAZADO_AMBIENTE",
+                sesionesRevocadas: 0,
+                "Recuperación local rechazada fuera de Development sin autorización explícita.",
+                cancellationToken);
+
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Prohibido,
+                $"La recuperación administrativa local está bloqueada en el ambiente '{envNorm}' sin autorización explícita.");
+        }
+
+        try
+        {
+            motivoLimpio = PoliticaPasswordSeguridad.ValidarMotivo(motivo);
+            PoliticaPasswordSeguridad.ValidarNuevaContrasena(nuevaContrasena, confirmarContrasena);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            await RegistrarAuditoriaSeguridadAsync(
+                "RECUPERACION_LOCAL_CLI",
+                usuarioIdAfectado: null,
+                correoNorm,
+                actorUsuarioId: null,
+                tecnico,
+                envNorm,
+                motivoLimpio,
+                "RECHAZADO_POLITICA",
+                sesionesRevocadas: 0,
+                ex.Message,
+                cancellationToken);
+            throw;
+        }
+
+        if (string.IsNullOrWhiteSpace(correoNorm))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "El correo del usuario es obligatorio.");
+        }
+
+        return await EjecutarRestablecimientoCoreAsync(
+            usuarioIdObjetivo: null,
+            correoObjetivo: correoNorm,
+            nuevaContrasena: nuevaContrasena,
+            motivo: motivoLimpio,
+            rowVersionSolicitado: null,
+            verificarRowVersion: false,
+            tipoOperacion: "RECUPERACION_LOCAL_CLI",
+            actorUsuarioId: null,
+            actorTecnico: tecnico,
+            ambiente: envNorm,
+            cancellationToken: cancellationToken);
+    }
+
+    public async Task<RestablecerPasswordResultadoDto> RestablecerPasswordPorAdminAsync(
+        int usuarioId,
+        RestablecerPasswordAdminDto dto,
+        int actorUsuarioId,
+        IReadOnlyCollection<string> rolesActor,
+        string ambiente,
+        string? actorTecnico = null,
+        CancellationToken cancellationToken = default)
+    {
+        var envNorm = string.IsNullOrWhiteSpace(ambiente) ? "Production" : ambiente.Trim();
+        var tecnico = string.IsNullOrWhiteSpace(actorTecnico) ? $"Usuario:{actorUsuarioId}" : actorTecnico.Trim();
+        var motivoSeguro = string.IsNullOrWhiteSpace(dto?.Motivo) ? "(sin motivo)" : dto.Motivo.Trim();
+
+        if (usuarioId <= 0)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "El identificador del usuario no es válido.");
+        }
+
+        if (actorUsuarioId <= 0 || rolesActor is null || !rolesActor.Any(r => string.Equals(r, RolesErp.Administrador, StringComparison.OrdinalIgnoreCase)))
+        {
+            await RegistrarAuditoriaSeguridadAsync(
+                "RESTABLECIMIENTO_ADMIN_API",
+                usuarioId,
+                $"usuario:{usuarioId}",
+                actorUsuarioId > 0 ? actorUsuarioId : null,
+                tecnico,
+                envNorm,
+                motivoSeguro,
+                "RECHAZADO_NO_AUTORIZADO",
+                sesionesRevocadas: 0,
+                "El actor no posee el rol exclusivo ADMIN_ERP.",
+                cancellationToken);
+
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Prohibido,
+                "Solo un Administrador ERP autorizado puede restablecer contraseñas administrativas.");
+        }
+
+        if (actorUsuarioId == usuarioId)
+        {
+            await RegistrarAuditoriaSeguridadAsync(
+                "RESTABLECIMIENTO_ADMIN_API",
+                usuarioId,
+                $"usuario:{usuarioId}",
+                actorUsuarioId,
+                tecnico,
+                envNorm,
+                motivoSeguro,
+                "RECHAZADO_AUTORESTABLECIMIENTO",
+                sesionesRevocadas: 0,
+                "Se bloqueó el intento de auto-restablecimiento mediante endpoint administrativo.",
+                cancellationToken);
+
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.Prohibido,
+                "No puedes restablecer tu propia contraseña desde este endpoint administrativo.");
+        }
+
+        if (dto is null)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La solicitud de restablecimiento no es válida.");
+        }
+
+        var rowVersionSolicitado = DecodificarRowVersion(dto.RowVersionUsuario, nameof(dto.RowVersionUsuario));
+
+        string motivoLimpio;
+        try
+        {
+            motivoLimpio = PoliticaPasswordSeguridad.ValidarMotivo(dto.Motivo);
+            PoliticaPasswordSeguridad.ValidarNuevaContrasena(dto.NuevaContrasena, dto.ConfirmarContrasena);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            await RegistrarAuditoriaSeguridadAsync(
+                "RESTABLECIMIENTO_ADMIN_API",
+                usuarioId,
+                $"usuario:{usuarioId}",
+                actorUsuarioId,
+                tecnico,
+                envNorm,
+                motivoSeguro,
+                "RECHAZADO_POLITICA",
+                sesionesRevocadas: 0,
+                ex.Message,
+                cancellationToken);
+            throw;
+        }
+
+        return await EjecutarRestablecimientoCoreAsync(
+            usuarioIdObjetivo: usuarioId,
+            correoObjetivo: null,
+            nuevaContrasena: dto.NuevaContrasena,
+            motivo: motivoLimpio,
+            rowVersionSolicitado: rowVersionSolicitado,
+            verificarRowVersion: true,
+            tipoOperacion: "RESTABLECIMIENTO_ADMIN_API",
+            actorUsuarioId: actorUsuarioId,
+            actorTecnico: tecnico,
+            ambiente: envNorm,
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task<RestablecerPasswordResultadoDto> EjecutarRestablecimientoCoreAsync(
+        int? usuarioIdObjetivo,
+        string? correoObjetivo,
+        string nuevaContrasena,
+        string motivo,
+        byte[]? rowVersionSolicitado,
+        bool verificarRowVersion,
+        string tipoOperacion,
+        int? actorUsuarioId,
+        string actorTecnico,
+        string ambiente,
+        CancellationToken cancellationToken)
+    {
+        var correoReferencia = correoObjetivo ?? $"usuario:{usuarioIdObjetivo}";
+        var estrategia = db.Database.CreateExecutionStrategy();
+
+        try
+        {
+            var resultado = await estrategia.ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                var esRelacional = db.Database.IsRelational();
+                Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaccion = esRelacional
+                    ? await db.Database.BeginTransactionAsync(cancellationToken)
+                    : null;
+
+                try
+                {
+                    Usuario? usuario = usuarioIdObjetivo.HasValue
+                        ? await db.Usuario.FirstOrDefaultAsync(u => u.UsuarioId == usuarioIdObjetivo.Value, cancellationToken)
+                        : await db.Usuario
+                            .Where(u => u.Correo == correoObjetivo)
+                            .OrderBy(u => u.UsuarioId)
+                            .FirstOrDefaultAsync(cancellationToken);
+
+                    if (usuario is null)
+                    {
+                        throw new SeguridadTerritorialException(
+                            TipoErrorSeguridadTerritorial.NoEncontrado,
+                            usuarioIdObjetivo.HasValue
+                                ? $"No existe el usuario {usuarioIdObjetivo.Value}."
+                                : $"No existe un usuario con el correo '{correoObjetivo}'.");
+                    }
+
+                    correoReferencia = usuario.Correo;
+                    usuarioIdObjetivo = usuario.UsuarioId;
+
+                    if (!usuario.Habilitado || !string.Equals(usuario.EstadoCodigo, "ACTIVO", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new SeguridadTerritorialException(
+                            TipoErrorSeguridadTerritorial.Conflicto,
+                            $"El usuario '{usuario.Correo}' se encuentra deshabilitado o inactivo ({usuario.EstadoCodigo}).");
+                    }
+
+                    if (verificarRowVersion && rowVersionSolicitado is not null)
+                    {
+                        if (usuario.RowVersion.Length != rowVersionSolicitado.Length ||
+                            !CryptographicOperations.FixedTimeEquals(usuario.RowVersion, rowVersionSolicitado))
+                        {
+                            throw new SeguridadTerritorialException(
+                                TipoErrorSeguridadTerritorial.Conflicto,
+                                "El usuario fue modificado por otro proceso. Recarga los datos e intenta de nuevo.");
+                        }
+
+                        if (esRelacional)
+                        {
+                            db.Entry(usuario).Property(x => x.RowVersion).OriginalValue = rowVersionSolicitado;
+                        }
+                    }
+
+                    PasswordVerificationResult verificacionActual;
+                    try
+                    {
+                        verificacionActual = hasher.VerifyHashedPassword(usuario, usuario.PasswordHash, nuevaContrasena);
+                    }
+                    catch (FormatException)
+                    {
+                        verificacionActual = PasswordVerificationResult.Failed;
+                    }
+
+                    if (verificacionActual is PasswordVerificationResult.Success or PasswordVerificationResult.SuccessRehashNeeded)
+                    {
+                        throw new SeguridadTerritorialException(
+                            TipoErrorSeguridadTerritorial.DatosInvalidos,
+                            "La nueva contraseña no puede ser igual a la contraseña actual.");
+                    }
+
+                    var ahora = DateTime.UtcNow;
+                    usuario.PasswordHash = hasher.HashPassword(usuario, nuevaContrasena);
+                    usuario.FechaModificacion = ahora;
+                    usuario.ModificadoPorUsuarioId = actorUsuarioId;
+
+                    if (!esRelacional)
+                    {
+                        var rv = usuario.RowVersion is { Length: 8 }
+                            ? usuario.RowVersion.ToArray()
+                            : [1, 0, 0, 0, 0, 0, 0, 1];
+                        unchecked { rv[^1]++; }
+                        usuario.RowVersion = rv;
+                    }
+
+                    var sesionesActivas = await db.SesionUsuario
+                        .Where(s => s.UsuarioId == usuario.UsuarioId && s.RevocadaUtc == null)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var sesion in sesionesActivas)
+                    {
+                        sesion.RevocadaUtc = ahora;
+                    }
+
+                    await db.SaveChangesAsync(cancellationToken);
+                    if (transaccion is not null)
+                    {
+                        await transaccion.CommitAsync(cancellationToken);
+                    }
+
+                    return new RestablecerPasswordResultadoDto(
+                        usuario.UsuarioId,
+                        usuario.Correo,
+                        ahora,
+                        sesionesActivas.Count,
+                        Convert.ToBase64String(usuario.RowVersion),
+                        "Contraseña restablecida correctamente y sesiones previas revocadas.");
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    if (transaccion is not null)
+                    {
+                        try { await transaccion.RollbackAsync(cancellationToken); } catch { }
+                    }
+
+                    throw new SeguridadTerritorialException(
+                        TipoErrorSeguridadTerritorial.Conflicto,
+                        "El usuario fue modificado concurrentemente. Recarga los datos e intenta de nuevo.");
+                }
+                catch
+                {
+                    if (transaccion is not null)
+                    {
+                        try { await transaccion.RollbackAsync(cancellationToken); } catch { }
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (transaccion is not null)
+                    {
+                        await transaccion.DisposeAsync();
+                    }
+                }
+            });
+
+            await RegistrarAuditoriaSeguridadAsync(
+                tipoOperacion,
+                resultado.UsuarioId,
+                resultado.Correo,
+                actorUsuarioId,
+                actorTecnico,
+                ambiente,
+                motivo,
+                "EXITOSO",
+                resultado.SesionesRevocadas,
+                "Contraseña restablecida mediante hash oficial y sesiones revocadas.",
+                cancellationToken);
+
+            return resultado;
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            var codigoResultado = ex.Tipo switch
+            {
+                TipoErrorSeguridadTerritorial.NoEncontrado => "RECHAZADO_NO_ENCONTRADO",
+                TipoErrorSeguridadTerritorial.Conflicto => "RECHAZADO_CONFLICTO",
+                TipoErrorSeguridadTerritorial.Prohibido => "RECHAZADO_PROHIBIDO",
+                _ => "RECHAZADO_VALIDACION"
+            };
+
+            await RegistrarAuditoriaSeguridadAsync(
+                tipoOperacion,
+                usuarioIdObjetivo,
+                correoReferencia,
+                actorUsuarioId,
+                actorTecnico,
+                ambiente,
+                motivo,
+                codigoResultado,
+                sesionesRevocadas: 0,
+                ex.Message,
+                cancellationToken);
+
+            throw;
+        }
+    }
+
+    private Task RegistrarAuditoriaSeguridadAsync(
+        string tipoOperacion,
+        int? usuarioIdAfectado,
+        string correoAfectado,
+        int? actorUsuarioId,
+        string? actorTecnico,
+        string ambiente,
+        string motivo,
+        string resultado,
+        int sesionesRevocadas,
+        string? detalle,
+        CancellationToken cancellationToken)
+    {
+        if (auditoria is null) return Task.CompletedTask;
+
+        return auditoria.RegistrarAsync(
+            new EventoAuditoriaSeguridad(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                tipoOperacion,
+                usuarioIdAfectado,
+                correoAfectado,
+                actorUsuarioId,
+                actorTecnico,
+                ambiente,
+                motivo,
+                resultado,
+                sesionesRevocadas,
+                detalle),
+            cancellationToken);
     }
 }
