@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
@@ -16,8 +17,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -190,6 +193,105 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
         Assert.Equal(TipoMovimientoCuentaPorPagar.RegistroInicial, movimiento.TipoMovimiento);
         Assert.Equal(UsuarioId, movimiento.CreadoPorUsuarioId);
         Assert.NotEqual(default, movimiento.FechaCreacion);
+    }
+
+    [Fact]
+    public async Task GenerarCuentaContadoConFechaEmisionPasadaCumpleRestriccionFechaVencimientoMayorOIgualARegistro()
+    {
+        await using var fixture = await Fixture.CrearAsync(conComprobantePendiente: true, resultadoValidacion: "CONFORME");
+        var comprobante = await fixture.Db.ComprobanteProveedor.SingleAsync();
+        comprobante.FechaEmision = HoraPeru.Hoy().AddDays(-2);
+        var validacion = await fixture.Db.ValidacionDocumentaria.SingleAsync();
+        validacion.DocumentosCoincidentes = true;
+        await fixture.Db.SaveChangesAsync();
+
+        var resultado = await fixture.Controller.GenerarCuentaPorPagar(
+            comprobante.ComprobanteProveedorId, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(resultado);
+        var cuenta = await fixture.Db.CuentaPorPagar.SingleAsync();
+        var cuota = await fixture.Db.CuotaCuentaPorPagar.SingleAsync();
+        Assert.Equal(HoraPeru.Hoy(), cuenta.FechaRegistro);
+        Assert.True(cuenta.FechaVencimiento >= cuenta.FechaRegistro);
+        Assert.True(cuota.FechaVencimiento >= cuenta.FechaRegistro);
+    }
+
+    [Fact]
+    public async Task GenerarCuentaContadoConFechaEmisionPasadaCumpleCheckConstraintEnSqlite()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options;
+        await using var db = new SqliteTestDbContext(options);
+        var bloques = db.Database.GenerateCreateScript()
+            .Replace("\r\n", "\n")
+            .Split(";\n\n", StringSplitOptions.RemoveEmptyEntries);
+        foreach (var bloque in bloques)
+        {
+            if (bloque.TrimStart().StartsWith("CREATE TABLE ", StringComparison.OrdinalIgnoreCase))
+            {
+                var ddl = Regex.Replace(
+                    bloque,
+                    @",\s*CONSTRAINT ""CK_[^""]+"" CHECK \([^\n]*(?:CONVERT|ISNULL|DATEDIFF|GETDATE|LEN\(|YEAR\(|MONTH\(|TRY_CONVERT)[^\n]*",
+                    string.Empty,
+                    RegexOptions.IgnoreCase)
+                    .Replace("nvarchar(max)", "TEXT", StringComparison.OrdinalIgnoreCase)
+                    .Replace("varbinary(max)", "BLOB", StringComparison.OrdinalIgnoreCase)
+                    .Replace("\"RowVersion\" BLOB NOT NULL", "\"RowVersion\" BLOB NOT NULL DEFAULT (X'0102030405060708')", StringComparison.OrdinalIgnoreCase);
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText = ddl + ";";
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+
+        // Verificar que la restricción CK_CuentaPorPagar_Fechas está activa en SQLite
+        await Assert.ThrowsAsync<SqliteException>(async () =>
+        {
+            await using var checkCmd = connection.CreateCommand();
+            checkCmd.CommandText =
+                "INSERT INTO CuentaPorPagar (Codigo, ProveedorId, ComprobanteProveedorId, FechaRegistro, FechaVencimiento, MonedaCodigo, TipoCambio, ImporteOriginal, ImporteMonedaBase, SaldoPendiente, Estado, Bloqueada, FechaCreacion, Habilitado, RowVersion) " +
+                "VALUES ('TEST-CHK', 4, 999, '2026-11-21', '2026-11-19', 'PEN', 1, 9.09, 9.09, 9.09, 1, 0, '2026-11-21', 1, X'0102030405060708');";
+            await checkCmd.ExecuteNonQueryAsync();
+        });
+
+        var fechaPasada = HoraPeru.Hoy().AddDays(-2);
+        var ahora = DateTime.UtcNow;
+
+        db.Moneda.Add(new Moneda { MonedaCodigo = "PEN", Nombre = "Sol", Simbolo = "S/", EsMonedaBase = true, Habilitada = true });
+        db.TipoComprobante.Add(new TipoComprobante { TipoComprobanteCodigo = "FACTURA", Nombre = "Factura", CodigoSunat = "01", IncrementaDeuda = true, Habilitado = true });
+        db.CondicionPago.Add(new CondicionPago { CondicionPagoId = 1, Codigo = "CONT", Nombre = "Contado", DiasCredito = 0, EsContado = true, PermiteCuotas = false, CantidadCuotas = null, FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.Proveedor.Add(new Proveedor { ProveedorId = 4, Ruc = "20100055237", RazonSocial = "ALICORP S.A.A.", MonedaCodigo = "PEN", FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.Sucursal.Add(new Sucursal { Id = 2, Codigo = "CEDI-CENTRAL", Nombre = "CEDI Central", TipoSucursal = "CEDI", Activo = true, FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.OrdenCompra.Add(new OrdenCompra { Id = 7, Numero = "OC-2026-0002", TipoCompra = "MATERIAL", ProveedorId = 4, SucursalId = 2, CondicionPagoId = 1, MonedaCodigo = "PEN", TipoCambio = 1m, FechaEmision = fechaPasada, Subtotal = 7.70m, ImpuestoTotal = 1.39m, ImporteTotal = 9.09m, Estado = "RECIBIDA", FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.Recepcion.Add(new Recepcion { Id = 7, Numero = "REC-2026-000002", OrdenCompraId = 7, ProveedorId = 4, SucursalId = 2, FechaLlegada = ahora, FechaCierre = ahora, Placa = "ABC-123", Transportista = "Transp", RucTransportista = "20100000001", ConductorNombre = "Juan", ConductorDocumento = "12345678", SerieGuia = "T001", NumeroGuia = "000123", FechaEmisionGuia = fechaPasada, EstadoGuia = EstadoGuia.Valida, Estado = EstadoRecepcion.Conforme, FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.ComprobanteProveedor.Add(new ComprobanteProveedor { ComprobanteProveedorId = 2, ProveedorId = 4, TipoComprobanteCodigo = "FACTURA", Serie = "E001", Numero = "000123", FechaEmision = fechaPasada, FechaRecepcionDocumento = ahora, MonedaCodigo = "PEN", Subtotal = 7.70m, Impuesto = 1.39m, ImporteTotal = 9.09m, OrdenCompraId = 7, RecepcionId = 7, FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        db.ValidacionDocumentaria.Add(new ValidacionDocumentaria { ValidacionDocumentariaId = 3, ComprobanteProveedorId = 2, FechaValidacion = DateTimeOffset.UtcNow, ExpedienteCompleto = true, ProveedorValido = true, ComprobanteValido = true, ComprobanteDuplicado = false, DocumentosCoincidentes = true, ResultadoCodigo = "CONFORME", FechaCreacion = ahora, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+        await db.SaveChangesAsync();
+
+        var scope = new ScopeStub();
+        var controller = new ComprobanteProveedorBackController(new DAComprobanteProveedor(db, scope), db, scope)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, "20"), new Claim(ClaimTypes.Role, "ANALISTA_CXP")], "test"))
+                }
+            }
+        };
+
+        var resultado = await controller.GenerarCuentaPorPagar(2, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(resultado);
+        var cuenta = await db.CuentaPorPagar.SingleAsync(x => x.ComprobanteProveedorId == 2);
+        Assert.Equal(9.09m, cuenta.ImporteOriginal);
+        Assert.Equal(9.09m, cuenta.SaldoPendiente);
+        Assert.True(cuenta.FechaVencimiento >= cuenta.FechaRegistro);
+        var cuota = await db.CuotaCuentaPorPagar.SingleAsync(x => x.CuentaPorPagarId == cuenta.CuentaPorPagarId);
+        Assert.Equal(9.09m, cuota.ImporteCuota);
+        Assert.True(cuota.FechaVencimiento >= cuenta.FechaRegistro);
     }
 
     [Fact]
@@ -593,5 +695,24 @@ public sealed class RecepcionCuentasPorPagarIntegrationTests
         public Task ValidarOperacionAlmacenAsync(int almacenId, int? sucursalIdEsperada = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public IQueryable<Sucursal> AplicarFiltroConsultaSucursales(IQueryable<Sucursal> query, AlcanceTerritorialUsuario alcance) => query;
         public IQueryable<Almacen> AplicarFiltroConsultaAlmacenes(IQueryable<Almacen> query, AlcanceTerritorialUsuario alcance) => query;
+    }
+
+    private sealed class SqliteTestDbContext : ApplicationDbContext
+    {
+        public SqliteTestDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) { }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                var props = entityType.ClrType.GetProperties()
+                    .Where(p => p.PropertyType == typeof(DateTimeOffset) || p.PropertyType == typeof(DateTimeOffset?));
+                foreach (var prop in props)
+                {
+                    modelBuilder.Entity(entityType.Name).Property(prop.Name).HasConversion(new DateTimeOffsetToBinaryConverter());
+                }
+            }
+        }
     }
 }
