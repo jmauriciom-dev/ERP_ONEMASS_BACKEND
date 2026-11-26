@@ -12,9 +12,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros;
 public sealed class CuentaBancariaApiController : ControllerBase
 {
     private const string RolesLectura =
-        "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,GESTOR_MAESTROS,AUDITOR,GERENCIA," +
+        "ANALISTA_CXP,ANALISTA_CXC,ANALISTA_INGRESOS,ANALISTA_EGRESOS,CAJERO_TESORERIA,RESPONSABLE_FONDO_FIJO,APROBADOR_EGRESOS," +
+        "PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL,GESTOR_MAESTROS,AUDITOR,GERENCIA," +
         RolesErp.AccesoGeneralPruebas;
-    private const string RolesEscritura = "GESTOR_MAESTROS," + RolesErp.AccesoGeneralPruebas;
+    private const string RolesEscritura = "GESTOR_MAESTROS,CONTADOR,CONTADOR_GENERAL," + RolesErp.AccesoGeneralPruebas;
 
     private readonly DACuentaBancaria _da;
     private readonly ILogger<CuentaBancariaApiController> _logger;

@@ -49,12 +49,30 @@ public sealed class ComandoContabilizacion
     /// </summary>
     public int? CuentaContableDebeOverrideId { get; init; }
 
+    /// <summary>
+    /// Cuenta contable Haber derivada internamente por el servidor (ej. CuentaBancaria origen, Caja, FondoFijo o Categoría).
+    /// Nunca debe aceptarse desde un DTO de cliente.
+    /// </summary>
+    public int? CuentaContableHaberOverrideId { get; init; }
+
+    /// <summary>
+    /// Desglose Debe derivado internamente por el servidor cuando una operación agrupa múltiples cuentas/centros de costo (ej. Rendición de Fondo Fijo).
+    /// Nunca debe aceptarse desde un DTO de cliente.
+    /// </summary>
+    public List<LineaContableOverride>? LineasDebeOverride { get; init; }
+
     public int ActorUsuarioId { get; init; }
 
     public string? RowVersionOrigen { get; init; }
 
     public EstadoAsientoContable EstadoInicial { get; init; } = EstadoAsientoContable.Propuesto;
 }
+
+public sealed record LineaContableOverride(
+    int CuentaContableId,
+    decimal Importe,
+    int? CentroCostoId = null,
+    string? Concepto = null);
 
 public sealed record ResultadoMotorContableDto(
     long AsientoContableId,

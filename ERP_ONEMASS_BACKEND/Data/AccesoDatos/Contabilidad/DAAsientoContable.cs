@@ -449,6 +449,52 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                         }
                     }
 
+                    // SoD Fase 3: quien confirma ingreso, ejecuta egreso, ejecuta transferencia o rinde/repone fondo no contabiliza el mismo movimiento
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.IngresoTesoreria, StringComparison.Ordinal))
+                    {
+                        var mismoActor = await _context.IngresoTesoreria.AnyAsync(i =>
+                            (i.AsientoContableId == asientoContableId || (asiento.TipoDocumentoOrigen == "INGRESO_TESORERIA" && asiento.DocumentoOrigenId == i.IngresoTesoreriaId)) &&
+                            i.ConfirmadoPorUsuarioId == usuarioId, cancellationToken);
+                        if (mismoActor)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que confirmó el ingreso no puede contabilizar su asiento.");
+                    }
+
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.EgresoTesoreria, StringComparison.Ordinal))
+                    {
+                        var mismoActor = await _context.EgresoTesoreria.AnyAsync(e =>
+                            (e.AsientoContableId == asientoContableId || (asiento.TipoDocumentoOrigen == "EGRESO_TESORERIA" && asiento.DocumentoOrigenId == e.EgresoTesoreriaId)) &&
+                            e.EjecutadoPorUsuarioId == usuarioId, cancellationToken);
+                        if (mismoActor)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó el egreso no puede contabilizar su asiento.");
+                    }
+
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.TransferenciaBancaria, StringComparison.Ordinal))
+                    {
+                        var mismoActor = await _context.TransferenciaBancaria.AnyAsync(t =>
+                            (t.AsientoContableId == asientoContableId || (asiento.TipoDocumentoOrigen == "TRANSFERENCIA_BANCARIA" && asiento.DocumentoOrigenId == t.TransferenciaBancariaId)) &&
+                            t.EjecutadoPorUsuarioId == usuarioId, cancellationToken);
+                        if (mismoActor)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó la transferencia bancaria no puede contabilizar su asiento.");
+                    }
+
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.RendicionFondoFijo, StringComparison.Ordinal))
+                    {
+                        var mismoActor = await _context.RendicionFondoFijo.AnyAsync(r =>
+                            (r.AsientoContableId == asientoContableId || (asiento.TipoDocumentoOrigen == "RENDICION_FONDO_FIJO" && asiento.DocumentoOrigenId == r.RendicionFondoFijoId)) &&
+                            r.ResponsableUsuarioId == usuarioId, cancellationToken);
+                        if (mismoActor)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El responsable que registró la rendición no puede contabilizar su asiento.");
+                    }
+
+                    if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.ReposicionFondoFijo, StringComparison.Ordinal))
+                    {
+                        var mismoActor = await _context.ReposicionFondoFijo.AnyAsync(rp =>
+                            (rp.AsientoContableId == asientoContableId || (asiento.TipoDocumentoOrigen == "REPOSICION_FONDO_FIJO" && asiento.DocumentoOrigenId == rp.ReposicionFondoFijoId)) &&
+                            rp.EjecutadoPorUsuarioId == usuarioId, cancellationToken);
+                        if (mismoActor)
+                            throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, "El usuario que ejecutó la reposición de fondo fijo no puede contabilizar su asiento.");
+                    }
+
                     if (asiento.Estado != EstadoAsientoContable.Propuesto &&
                         asiento.Estado != EstadoAsientoContable.Contabilizado)
                     {
@@ -489,9 +535,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     }
 
                     // Propuesto -> Contabilizado (auditoría temporal vía FechaModificacion / ModificadoPorUsuarioId)
+                    var ahoraContabilizacion = DateTime.UtcNow;
                     asiento.Estado = EstadoAsientoContable.Contabilizado;
-                    asiento.FechaModificacion = DateTime.UtcNow;
+                    asiento.FechaModificacion = ahoraContabilizacion;
                     asiento.ModificadoPorUsuarioId = usuarioId;
+
+                    await SincronizarEstadoOrigenFase3AlContabilizarAsync(asiento, usuarioId, ahoraContabilizacion, cancellationToken);
 
                     await _context.SaveChangesAsync(cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
@@ -1001,6 +1050,79 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 Detalles:               detallesDto);
         }
 
+        private async Task SincronizarEstadoOrigenFase3AlContabilizarAsync(
+            AsientoContable asiento,
+            int usuarioId,
+            DateTime ahoraUtc,
+            CancellationToken cancellationToken)
+        {
+            if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.IngresoTesoreria, StringComparison.Ordinal))
+            {
+                var ing = await _context.IngresoTesoreria.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (ing is not null && ing.Estado == EstadoIngresoTesoreria.Confirmado)
+                {
+                    ing.Estado = EstadoIngresoTesoreria.Contabilizado;
+                    ing.ModificadoPorUsuarioId = usuarioId;
+                    ing.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.EgresoTesoreria, StringComparison.Ordinal))
+            {
+                var egr = await _context.EgresoTesoreria.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (egr is not null && egr.Estado == EstadoEgresoTesoreria.Ejecutado)
+                {
+                    egr.Estado = EstadoEgresoTesoreria.Contabilizado;
+                    egr.ModificadoPorUsuarioId = usuarioId;
+                    egr.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.RendicionFondoFijo, StringComparison.Ordinal))
+            {
+                var ren = await _context.RendicionFondoFijo.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (ren is not null && ren.Estado == EstadoRendicionFondoFijo.Aprobada)
+                {
+                    ren.Estado = EstadoRendicionFondoFijo.Contabilizada;
+                    ren.ModificadoPorUsuarioId = usuarioId;
+                    ren.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.ReposicionFondoFijo, StringComparison.Ordinal))
+            {
+                var rep = await _context.ReposicionFondoFijo.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (rep is not null && rep.Estado == EstadoReposicionFondoFijo.Ejecutada)
+                {
+                    rep.Estado = EstadoReposicionFondoFijo.Contabilizada;
+                    rep.ModificadoPorUsuarioId = usuarioId;
+                    rep.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.ComisionBancaria, StringComparison.Ordinal))
+            {
+                var com = await _context.ComisionBancaria.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (com is not null && com.Estado == EstadoComisionBancaria.Confirmada)
+                {
+                    com.Estado = EstadoComisionBancaria.Contabilizada;
+                    com.ModificadoPorUsuarioId = usuarioId;
+                    com.FechaModificacion = ahoraUtc;
+                }
+            }
+
+            var movsBanco = await _context.MovimientoBancario
+                .Where(m => m.AsientoContableId == asiento.AsientoContableId && m.Habilitado && m.Estado == EstadoMovimientoBancario.Confirmado)
+                .ToListAsync(cancellationToken);
+            foreach (var mb in movsBanco)
+            {
+                mb.Estado = EstadoMovimientoBancario.Contabilizado;
+                mb.ModificadoPorUsuarioId = usuarioId;
+                mb.FechaModificacion = ahoraUtc;
+            }
+        }
+
         private async Task ValidarAsientoParaContabilizarAsync(
             AsientoContable asiento,
             CancellationToken cancellationToken)
@@ -1013,7 +1135,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 DAParametrizacionContable.DestinoCompraMercaderia,
                 DAParametrizacionContable.VentaMercaderia,
                 DAParametrizacionContable.CostoVenta,
-                DAParametrizacionContable.CobranzaCliente
+                DAParametrizacionContable.CobranzaCliente,
+                DAParametrizacionContable.IngresoTesoreria,
+                DAParametrizacionContable.EgresoTesoreria,
+                DAParametrizacionContable.CierreCajaDiferencia,
+                DAParametrizacionContable.RendicionFondoFijo,
+                DAParametrizacionContable.ReposicionFondoFijo,
+                DAParametrizacionContable.TransferenciaBancaria,
+                DAParametrizacionContable.DepositoCajaBanco,
+                DAParametrizacionContable.RetiroBancoCaja,
+                DAParametrizacionContable.ComisionBancaria
             };
 
             if (!operacionesContabilizables.Contains(asiento.TipoOperacionCodigo, StringComparer.Ordinal))
