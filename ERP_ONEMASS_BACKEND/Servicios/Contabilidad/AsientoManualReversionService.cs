@@ -149,7 +149,19 @@ public sealed class AsientoManualReversionService
                     ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe el asiento contable {asientoContableId}.");
 
                 if (asiento.SucursalId.HasValue)
+                {
                     await ValidarOperacionSucursalAsync(asiento.SucursalId.Value, cancellationToken);
+                }
+                else
+                {
+                    var alcanceActual = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                    if (!alcanceActual.AlcanceGlobalOperacion)
+                    {
+                        throw new AsientoContableException(
+                            TipoErrorAsientoContable.NoAutorizado,
+                            "No tiene alcance global para editar un asiento corporativo sin sucursal asignada.");
+                    }
+                }
 
                 if (asiento.TipoOperacionCodigo is not (TipoAsientoManual or TipoAjusteContable))
                 {
@@ -679,7 +691,31 @@ public sealed class AsientoManualReversionService
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (sucursalPago.HasValue)
+            {
                 await ValidarOperacionSucursalAsync(sucursalPago.Value, cancellationToken);
+                return;
+            }
+        }
+
+        var sucursalesDetalles = original.Detalles
+            .Where(d => d.SucursalId.HasValue)
+            .Select(d => d.SucursalId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (sucursalesDetalles.Count > 0)
+        {
+            foreach (var sid in sucursalesDetalles)
+                await ValidarOperacionSucursalAsync(sid, cancellationToken);
+            return;
+        }
+
+        var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (!alcance.AlcanceGlobalOperacion)
+        {
+            throw new AsientoContableException(
+                TipoErrorAsientoContable.NoAutorizado,
+                "No tiene alcance global para reversar un asiento corporativo sin sucursal asignada.");
         }
     }
 
