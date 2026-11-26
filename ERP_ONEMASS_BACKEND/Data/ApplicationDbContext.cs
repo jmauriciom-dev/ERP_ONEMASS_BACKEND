@@ -109,6 +109,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<ParametrizacionContable> ParametrizacionContable { get; set; } = null!;
         public DbSet<ParametrizacionContableDetalle> ParametrizacionContableDetalle { get; set; } = null!;
         public DbSet<PeriodoContable> PeriodoContable { get; set; } = null!;
+        public DbSet<PeriodoContableHistorial> PeriodoContableHistorial { get; set; } = null!;
 
         // =====================================================
         // COMPRAS
@@ -2795,6 +2796,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             Fase2VentasCxcCobranzasConfiguration.Aplicar(modelBuilder);
             Fase3TesoreriaCajaConfiguration.Aplicar(modelBuilder);
             Fase4AConciliacionBancariaConfiguration.Aplicar(modelBuilder);
+            Fase4CPeriodoContableHistorialConfiguration.Aplicar(modelBuilder);
         }
     }
 }
