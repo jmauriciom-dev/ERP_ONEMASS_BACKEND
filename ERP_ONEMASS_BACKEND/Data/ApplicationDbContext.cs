@@ -97,6 +97,8 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<MovimientoBancario> MovimientoBancario { get; set; } = null!;
         public DbSet<TransferenciaBancaria> TransferenciaBancaria { get; set; } = null!;
         public DbSet<ComisionBancaria> ComisionBancaria { get; set; } = null!;
+        public DbSet<ConciliacionBancaria> ConciliacionBancaria { get; set; } = null!;
+        public DbSet<ExtractoBancarioLinea> ExtractoBancarioLinea { get; set; } = null!;
 
         // =====================================================
         // CONTABILIDAD
@@ -2792,6 +2794,7 @@ namespace ERP_ONEMASS_BACKEND.Data
 
             Fase2VentasCxcCobranzasConfiguration.Aplicar(modelBuilder);
             Fase3TesoreriaCajaConfiguration.Aplicar(modelBuilder);
+            Fase4AConciliacionBancariaConfiguration.Aplicar(modelBuilder);
         }
     }
 }
