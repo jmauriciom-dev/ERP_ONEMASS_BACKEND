@@ -114,6 +114,7 @@ builder.Services.AddScoped<IngresosEgresosTesoreriaService>();
 builder.Services.AddScoped<CajaFondoFijoService>();
 builder.Services.AddScoped<ContabilidadFase3Service>();
 builder.Services.AddScoped<BancosTesoreriaService>();
+builder.Services.AddScoped<ConciliacionBancariaService>();
 builder.Services.AddScoped<DASolicitudPedido>();
 builder.Services.AddScoped<DASolicitudCotizacion>();
 builder.Services.AddScoped<DAOrdenCompra>();
