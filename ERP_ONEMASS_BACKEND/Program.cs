@@ -99,6 +99,7 @@ builder.Services.AddScoped<DAEjecucionOrdenPago>();
 builder.Services.AddScoped<DAAplicacionPago>();
 builder.Services.AddScoped<DAAsientoContable>();
 builder.Services.AddScoped<AsientoManualReversionService>();
+builder.Services.AddScoped<CierrePeriodoContableService>();
 builder.Services.AddScoped<DALibrosContables>();
 builder.Services.AddScoped<PlanContablePcgeService>();
 builder.Services.AddScoped<GeneradorAsientoService>();

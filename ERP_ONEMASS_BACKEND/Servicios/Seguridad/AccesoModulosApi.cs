@@ -56,7 +56,7 @@ public static class AccesoModulosApi
         new("/api/entidades-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
         new("/api/cuentas-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
-        new("/api/periodos-contables", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/periodos-contables", ["CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/parametrizaciones-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
         new("/api/categorias-ingreso", [.. Finanzas, "GESTOR_MAESTROS", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
         new("/api/categorias-egreso", [.. Finanzas, "GESTOR_MAESTROS", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
@@ -177,6 +177,16 @@ public static class AccesoModulosApi
             if (metodo is "GET" or "HEAD")
                 return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
             return metodo is "POST" or "PUT" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
+        if (ruta.StartsWithSegments("/api/periodos-contables", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/cerrar") || TerminaEn(ruta, "/asiento-cierre")))
+                return usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "POST" && TerminaEn(ruta, "/reabrir"))
+                return TieneRol(usuario, ["CONTADOR_GENERAL", RolesErp.Gerencia]);
+            return metodo is "POST" or "PATCH" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
         if (ruta.StartsWithSegments("/api/ingresos-tesoreria", StringComparison.OrdinalIgnoreCase))
         {
