@@ -58,7 +58,7 @@ public sealed class PeriodoContableController : ControllerBase
     }
 
     [HttpPatch("{id:int}/estado")]
-    [Authorize(Roles = Escritura)]
+    [Authorize(Roles = RolesCierre)]
     public async Task<IActionResult> CambiarEstado(int id, [FromBody] PeriodoContableEstadoDto dto, CancellationToken cancellationToken)
     {
         if (id <= 0) return BadRequest(new { mensaje = "El identificador de período contable no es válido." });

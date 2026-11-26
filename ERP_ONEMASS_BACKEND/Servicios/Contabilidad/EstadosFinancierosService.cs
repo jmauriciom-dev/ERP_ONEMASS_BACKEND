@@ -572,23 +572,28 @@ public sealed class EstadosFinancierosService
                     FormatearDecimal(m.Salida),
                     FormatearDecimal(m.Neto)));
             }
-            sb.AppendLine(string.Join(";",
+            sb.AppendLine(FilaResumenFlujo9(
                 FormatearCsv($"SUBTOTAL {act.Nombre.ToUpperInvariant()}"),
-                "", "", "", "", "",
-                FormatearDecimal(act.TotalEntradas),
-                FormatearDecimal(act.TotalSalidas),
-                FormatearDecimal(act.FlujoNeto)));
+                c6: FormatearDecimal(act.TotalEntradas),
+                c7: FormatearDecimal(act.TotalSalidas),
+                c8: FormatearDecimal(act.FlujoNeto)));
         }
 
-        sb.AppendLine(string.Join(";", "SALDO INICIAL DE EFECTIVO", "", "", "", "", "", "", "", FormatearDecimal(fe.SaldoInicial)));
-        sb.AppendLine(string.Join(";", "TOTAL ENTRADAS DE EFECTIVO", "", "", "", "", "", FormatearDecimal(fe.TotalEntradas), "", ""));
-        sb.AppendLine(string.Join(";", "TOTAL SALIDAS DE EFECTIVO", "", "", "", "", "", "", FormatearDecimal(fe.TotalSalidas), ""));
-        sb.AppendLine(string.Join(";", "FLUJO NETO DE EFECTIVO", "", "", "", "", "", "", "", FormatearDecimal(fe.FlujoNeto)));
-        sb.AppendLine(string.Join(";", "SALDO FINAL DE EFECTIVO", "", "", "", "", "", "", "", FormatearDecimal(fe.SaldoFinal)));
-        sb.AppendLine(string.Join(";", "SALDO FINAL LIBRO MAYOR EFECTIVO", "", "", "", "", "", "", "", FormatearDecimal(fe.SaldoFinalLibroMayor)));
-        sb.AppendLine(string.Join(";", "DIFERENCIA CONCILIACION", "", "", "", FormatearCsv(fe.Conciliado ? "CONCILIADO" : "DIFERENCIA"), "", "", "", FormatearDecimal(fe.DiferenciaConciliacion)));
+        sb.AppendLine(FilaResumenFlujo9("SALDO INICIAL DE EFECTIVO", c8: FormatearDecimal(fe.SaldoInicial)));
+        sb.AppendLine(FilaResumenFlujo9("TOTAL ENTRADAS DE EFECTIVO", c6: FormatearDecimal(fe.TotalEntradas)));
+        sb.AppendLine(FilaResumenFlujo9("TOTAL SALIDAS DE EFECTIVO", c7: FormatearDecimal(fe.TotalSalidas)));
+        sb.AppendLine(FilaResumenFlujo9("FLUJO NETO DE EFECTIVO", c8: FormatearDecimal(fe.FlujoNeto)));
+        sb.AppendLine(FilaResumenFlujo9("SALDO FINAL DE EFECTIVO", c8: FormatearDecimal(fe.SaldoFinal)));
+        sb.AppendLine(FilaResumenFlujo9("SALDO FINAL LIBRO MAYOR EFECTIVO", c8: FormatearDecimal(fe.SaldoFinalLibroMayor)));
+        sb.AppendLine(FilaResumenFlujo9(
+            "DIFERENCIA CONCILIACION",
+            c5: FormatearCsv(fe.Conciliado ? "CONCILIADO" : "DIFERENCIA"),
+            c8: FormatearDecimal(fe.DiferenciaConciliacion)));
 
         return GenerarBytesUtf8ConBom(sb.ToString());
+
+        static string FilaResumenFlujo9(string c0, string c5 = "", string c6 = "", string c7 = "", string c8 = "") =>
+            string.Join(";", c0, "", "", "", "", c5, c6, c7, c8);
     }
 
     // =========================================================
@@ -666,6 +671,12 @@ public sealed class EstadosFinancierosService
                     anioP is < 2000 or > 2100 || mesP is < 1 or > 12)
                 {
                     throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "El período debe tener formato YYYY-MM o MM (con ejercicio).");
+                }
+                if (ejercicio.HasValue && anioP != ejercicio.Value)
+                {
+                    throw new AsientoContableException(
+                        TipoErrorAsientoContable.DatosInvalidos,
+                        $"El ejercicio ({ejercicio.Value}) no coincide con el año del período ({anioP}).");
                 }
                 mesNumero = mesP;
                 var iniP = new DateOnly(anioP, mesP, 1);

@@ -143,7 +143,9 @@ public sealed class ConciliacionBancariaService
             .Select(MapearLinea)
             .ToList();
 
-        var saldoLibros = await CalcularSaldoSegunLibrosAsync(conc.CuentaBancariaId, finPeriodo, cancellationToken);
+        var saldoLibros = conc.Estado == EstadoConciliacionBancaria.Cerrada
+            ? conc.SaldoSegunLibros
+            : await CalcularSaldoSegunLibrosAsync(conc.CuentaBancariaId, finPeriodo, cancellationToken);
         var diferencia = decimal.Round(conc.SaldoFinalExtracto - saldoLibros, 2);
 
         var abonosLibrosEnTransito = decimal.Round(movimientosLibrosPendientes.Sum(m => m.Abono), 2);
