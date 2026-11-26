@@ -69,6 +69,7 @@ public static class AccesoModulosApi
         new("/api/movimientos-bancarios", [.. Finanzas, .. Supervision], ["CAJERO_TESORERIA", "EJECUTOR_TESORERIA"]),
         new("/api/transferencias-bancarias", [.. Finanzas, .. Supervision], ["PROGRAMADOR_PAGOS", "EJECUTOR_TESORERIA", "AUTORIZADOR_PAGOS", "APROBADOR_EGRESOS"]),
         new("/api/comisiones-bancarias", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
+        new("/api/conciliaciones-bancarias", ["CONTADOR", "CONTADOR_GENERAL", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "EJECUTOR_TESORERIA"]),
         new("/api/motivos-bloqueo", Finanzas, ["GESTOR_MAESTROS", "ANALISTA_CXP"]),
         new("/api/motivos-rechazo-pago", Finanzas, ["GESTOR_MAESTROS", "AUTORIZADOR_PAGOS"])
     ];

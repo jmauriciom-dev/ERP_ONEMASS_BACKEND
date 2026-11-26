@@ -9410,6 +9410,98 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ConciliacionBancaria", b =>
+                {
+                    b.Property<long>("ConciliacionBancariaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ConciliacionBancariaId"));
+
+                    b.Property<int>("Anio")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CerradoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CuentaBancariaId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Diferencia")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<byte>("Estado")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime?>("FechaCierreUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Mes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("SaldoFinalExtracto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("SaldoInicialBanco")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("SaldoSegunLibros")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("ConciliacionBancariaId");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ConciliacionBancaria_Codigo");
+
+                    b.HasIndex("Anio", "Mes", "Estado")
+                        .HasDatabaseName("IX_ConciliacionBancaria_Periodo_Estado");
+
+                    b.HasIndex("CuentaBancariaId", "Anio", "Mes")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ConciliacionBancaria_Cuenta_Anio_Mes")
+                        .HasFilter("[Habilitado] = 1");
+
+                    b.ToTable("ConciliacionBancaria", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ConciliacionBancaria_Periodo", "[Anio] >= 2000 AND [Anio] <= 2100 AND [Mes] >= 1 AND [Mes] <= 12");
+                        });
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.EgresoTesoreria", b =>
                 {
                     b.Property<long>("EgresoTesoreriaId")
@@ -9633,6 +9725,102 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.ToTable("EntregaFondoFijo", null, t =>
                         {
                             t.HasCheckConstraint("CK_EntregaFondoFijo_Importe", "[ImporteEntregado] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ExtractoBancarioLinea", b =>
+                {
+                    b.Property<long>("ExtractoBancarioLineaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ExtractoBancarioLineaId"));
+
+                    b.Property<decimal>("Abono")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Cargo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<long>("ConciliacionBancariaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("EmparejadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EsEmparejamientoManual")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Estado")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaEmparejamientoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("MovimientoBancarioId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("NumeroLinea")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Referencia")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ReferenciaNormalizada")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("ExtractoBancarioLineaId");
+
+                    b.HasIndex("MovimientoBancarioId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExtractoBancarioLinea_MovimientoBancarioId")
+                        .HasFilter("[MovimientoBancarioId] IS NOT NULL AND [Habilitado] = 1");
+
+                    b.HasIndex("ConciliacionBancariaId", "NumeroLinea")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExtractoBancarioLinea_Conciliacion_NumeroLinea");
+
+                    b.HasIndex("ConciliacionBancariaId", "Estado", "Fecha", "ReferenciaNormalizada")
+                        .HasDatabaseName("IX_ExtractoBancarioLinea_BusquedaEmparejamiento");
+
+                    b.ToTable("ExtractoBancarioLinea", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExtractoBancarioLinea_Importes", "[NumeroLinea] > 0 AND [Cargo] >= 0 AND [Abono] >= 0 AND (([Cargo] > 0 AND [Abono] = 0) OR ([Abono] > 0 AND [Cargo] = 0))");
                         });
                 });
 
@@ -13508,6 +13696,17 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Sucursal");
                 });
 
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ConciliacionBancaria", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CuentaBancaria", "CuentaBancaria")
+                        .WithMany()
+                        .HasForeignKey("CuentaBancariaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CuentaBancaria");
+                });
+
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.EgresoTesoreria", b =>
                 {
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.AsientoContable", "AsientoContable")
@@ -13609,6 +13808,24 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("FondoFijo");
 
                     b.Navigation("Sucursal");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ExtractoBancarioLinea", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ConciliacionBancaria", "ConciliacionBancaria")
+                        .WithMany("Lineas")
+                        .HasForeignKey("ConciliacionBancariaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.MovimientoBancario", "MovimientoBancario")
+                        .WithMany()
+                        .HasForeignKey("MovimientoBancarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ConciliacionBancaria");
+
+                    b.Navigation("MovimientoBancario");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.FondoFijo", b =>
@@ -14411,6 +14628,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Arqueos");
 
                     b.Navigation("Movimientos");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.ConciliacionBancaria", b =>
+                {
+                    b.Navigation("Lineas");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria.FondoFijo", b =>
