@@ -172,6 +172,13 @@ public static class AccesoModulosApi
         {
             return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
+        if (ruta.StartsWithSegments("/api/contabilidad/estado-situacion-financiera", StringComparison.OrdinalIgnoreCase)
+            || ruta.StartsWithSegments("/api/contabilidad/estado-resultados", StringComparison.OrdinalIgnoreCase)
+            || ruta.StartsWithSegments("/api/contabilidad/flujo-efectivo", StringComparison.OrdinalIgnoreCase))
+        {
+            return metodo is "GET" or "HEAD"
+                && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+        }
         if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase))
         {
             if (metodo is "GET" or "HEAD")
