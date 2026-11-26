@@ -52,6 +52,7 @@ builder.Services.AddAuthentication(SesionAuthenticationHandler.Esquema)
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+builder.Services.AddSingleton<IAuditoriaSeguridadService, AuditoriaSeguridadService>();
 builder.Services.AddScoped<SeguridadService>();
 builder.Services.AddScoped<ISucursalScopeService, SucursalScopeService>();
 builder.Services.AddRateLimiter(options =>
