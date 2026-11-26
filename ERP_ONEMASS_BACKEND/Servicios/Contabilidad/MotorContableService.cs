@@ -168,6 +168,15 @@ public sealed class MotorContableService : IContabilizacionService
         "VENTA_MERCADERIA" => "VTA",
         "COSTO_VENTA" => "CVT",
         "COBRANZA_CLIENTE" => "COB",
+        "INGRESO_TESORERIA" => "ING",
+        "EGRESO_TESORERIA" => "EGR",
+        "CIERRE_CAJA_DIFERENCIA" => "CAJ",
+        "RENDICION_FONDO_FIJO" => "REN",
+        "REPOSICION_FONDO_FIJO" => "REP",
+        "TRANSFERENCIA_BANCARIA" => "TRF",
+        "DEPOSITO_CAJA_BANCO" => "DEP",
+        "RETIRO_BANCO_CAJA" => "RET",
+        "COMISION_BANCARIA" => "COMI",
         _ => "ASI"
     };
 

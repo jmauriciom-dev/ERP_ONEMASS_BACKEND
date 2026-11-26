@@ -6,6 +6,7 @@ using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Costos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorCobrar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Tesoreria;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Ventas;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Logistica.CadenaFrio;
@@ -70,6 +71,32 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<MovimientoCuentaPorCobrar> MovimientoCuentaPorCobrar { get; set; } = null!;
         public DbSet<CobranzaCliente> CobranzaCliente { get; set; } = null!;
         public DbSet<AplicacionCobranza> AplicacionCobranza { get; set; } = null!;
+
+        // =====================================================
+        // TESORERÍA, CAJA, FONDO FIJO, INGRESOS Y EGRESOS (FASE 3)
+        // =====================================================
+
+        public DbSet<CategoriaIngreso> CategoriaIngreso { get; set; } = null!;
+        public DbSet<IngresoTesoreria> IngresoTesoreria { get; set; } = null!;
+        public DbSet<IngresoTesoreriaDetalle> IngresoTesoreriaDetalle { get; set; } = null!;
+        public DbSet<CategoriaEgreso> CategoriaEgreso { get; set; } = null!;
+        public DbSet<SolicitudEgreso> SolicitudEgreso { get; set; } = null!;
+        public DbSet<SolicitudEgresoDetalle> SolicitudEgresoDetalle { get; set; } = null!;
+        public DbSet<AprobacionEgreso> AprobacionEgreso { get; set; } = null!;
+        public DbSet<EgresoTesoreria> EgresoTesoreria { get; set; } = null!;
+        public DbSet<Caja> Caja { get; set; } = null!;
+        public DbSet<CajaSesion> CajaSesion { get; set; } = null!;
+        public DbSet<MovimientoCaja> MovimientoCaja { get; set; } = null!;
+        public DbSet<ArqueoCaja> ArqueoCaja { get; set; } = null!;
+        public DbSet<ArqueoCajaDetalle> ArqueoCajaDetalle { get; set; } = null!;
+        public DbSet<FondoFijo> FondoFijo { get; set; } = null!;
+        public DbSet<EntregaFondoFijo> EntregaFondoFijo { get; set; } = null!;
+        public DbSet<RendicionFondoFijo> RendicionFondoFijo { get; set; } = null!;
+        public DbSet<RendicionFondoFijoDetalle> RendicionFondoFijoDetalle { get; set; } = null!;
+        public DbSet<ReposicionFondoFijo> ReposicionFondoFijo { get; set; } = null!;
+        public DbSet<MovimientoBancario> MovimientoBancario { get; set; } = null!;
+        public DbSet<TransferenciaBancaria> TransferenciaBancaria { get; set; } = null!;
+        public DbSet<ComisionBancaria> ComisionBancaria { get; set; } = null!;
 
         // =====================================================
         // CONTABILIDAD
@@ -2764,6 +2791,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             });
 
             Fase2VentasCxcCobranzasConfiguration.Aplicar(modelBuilder);
+            Fase3TesoreriaCajaConfiguration.Aplicar(modelBuilder);
         }
     }
 }

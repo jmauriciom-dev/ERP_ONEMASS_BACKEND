@@ -20,3 +20,19 @@ public record CambiarEstadoUsuarioDto(bool Activar);
 public record RolDto(string Codigo, string Nombre);
 public record UsuarioDto(int UsuarioId, string Correo, string Nombre, string Apellidos, string Estado, string[] Roles);
 public record SesionDto(string Token, DateTime ExpiraUtc, UsuarioDto Usuario);
+
+public class RestablecerPasswordAdminDto
+{
+    public string NuevaContrasena { get; set; } = string.Empty;
+    public string ConfirmarContrasena { get; set; } = string.Empty;
+    public string Motivo { get; set; } = string.Empty;
+    public string RowVersionUsuario { get; set; } = string.Empty;
+}
+
+public record RestablecerPasswordResultadoDto(
+    int UsuarioId,
+    string Correo,
+    DateTime FechaRestablecimientoUtc,
+    int SesionesRevocadas,
+    string RowVersionUsuario,
+    string Mensaje);

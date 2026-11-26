@@ -18,6 +18,7 @@ using ERP_ONEMASS_BACKEND.Servicios.Cobranzas;
 using ERP_ONEMASS_BACKEND.Servicios.Contabilidad;
 using ERP_ONEMASS_BACKEND.Servicios.CuentasPorCobrar;
 using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Tesoreria;
 using ERP_ONEMASS_BACKEND.Servicios.Ventas;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -51,6 +52,7 @@ builder.Services.AddAuthentication(SesionAuthenticationHandler.Esquema)
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+builder.Services.AddSingleton<IAuditoriaSeguridadService, AuditoriaSeguridadService>();
 builder.Services.AddScoped<SeguridadService>();
 builder.Services.AddScoped<ISucursalScopeService, SucursalScopeService>();
 builder.Services.AddRateLimiter(options =>
@@ -108,6 +110,10 @@ builder.Services.AddScoped<CobranzaContableService>();
 builder.Services.AddScoped<VentasService>();
 builder.Services.AddScoped<ICuentaPorCobrarService, CuentaPorCobrarService>();
 builder.Services.AddScoped<ICobranzaService, CobranzaService>();
+builder.Services.AddScoped<IngresosEgresosTesoreriaService>();
+builder.Services.AddScoped<CajaFondoFijoService>();
+builder.Services.AddScoped<ContabilidadFase3Service>();
+builder.Services.AddScoped<BancosTesoreriaService>();
 builder.Services.AddScoped<DASolicitudPedido>();
 builder.Services.AddScoped<DASolicitudCotizacion>();
 builder.Services.AddScoped<DAOrdenCompra>();

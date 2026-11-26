@@ -8,7 +8,13 @@ public static class AccesoModulosApi
     private static readonly string[] Compras = ["SOLICITANTE_AREA", "JEFATURA_AREA", "ANALISTA_COMPRAS", "COMITE_COMPRAS"];
     private static readonly string[] Distribucion = ["OPERADOR_TIENDA", "COORDINADOR_DISTRIBUCION", "OPERARIO_CEDI", "CONDUCTOR"];
     private static readonly string[] Inventario = ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", .. Distribucion];
-    private static readonly string[] Finanzas = ["ANALISTA_CXP", "ANALISTA_CXC", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR"];
+    private static readonly string[] Finanzas =
+    [
+        "ANALISTA_CXP", "ANALISTA_CXC", "ANALISTA_INGRESOS", "ANALISTA_EGRESOS",
+        "CAJERO_TESORERIA", "RESPONSABLE_FONDO_FIJO", "APROBADOR_EGRESOS",
+        "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA",
+        "CONTADOR", "CONTADOR_GENERAL"
+    ];
     private static readonly string[] Supervision = [RolesErp.Auditor, RolesErp.Gerencia];
     private static readonly string[] MaestrosLectura = [.. Compras, "GESTOR_MAESTROS", .. Inventario, "ANALISTA_PLANEAMIENTO", .. Finanzas, "VENDEDOR_CAJERO", "ATENCION_CLIENTE"];
 
@@ -39,19 +45,30 @@ public static class AccesoModulosApi
         new("/api/comprobantes-venta", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/cuentas-por-cobrar", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/cobranzas", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
-        new("/api/asientos-contables", ["CONTADOR", "EJECUTOR_TESORERIA", "ANALISTA_CXC", .. Supervision], ["CONTADOR"]),
-        new("/api/contabilidad", ["CONTADOR", "ANALISTA_CXP", "ANALISTA_CXC", "EJECUTOR_TESORERIA", .. Supervision], ["CONTADOR"]),
-        new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
-        new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
-        new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
-        new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
-        new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR"]),
+        new("/api/asientos-contables", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/contabilidad", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/monedas", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/tipos-cambio", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/tipos-comprobante", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia, RolesErp.Administrador], ["GESTOR_MAESTROS"]),
         new("/api/entidades-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
-        new("/api/cuentas-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
-        new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
-        new("/api/periodos-contables", [.. Finanzas, .. Supervision], ["CONTADOR"]),
-        new("/api/parametrizaciones-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "GESTOR_MAESTROS"]),
+        new("/api/cuentas-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
+        new("/api/periodos-contables", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
+        new("/api/parametrizaciones-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
+        new("/api/categorias-ingreso", [.. Finanzas, "GESTOR_MAESTROS", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
+        new("/api/categorias-egreso", [.. Finanzas, "GESTOR_MAESTROS", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
+        new("/api/ingresos-tesoreria", [.. Finanzas, .. Supervision], ["ANALISTA_INGRESOS", "EJECUTOR_TESORERIA"]),
+        new("/api/solicitudes-egreso", [.. Finanzas, "JEFATURA_AREA", .. Supervision], ["ANALISTA_EGRESOS", "SOLICITANTE_AREA", "APROBADOR_EGRESOS", "AUTORIZADOR_PAGOS", "JEFATURA_AREA"]),
+        new("/api/egresos-tesoreria", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
+        new("/api/cajas", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS", "CAJERO_TESORERIA"]),
+        new("/api/fondos-fijos", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS", "APROBADOR_EGRESOS", "EJECUTOR_TESORERIA", "CAJERO_TESORERIA"]),
+        new("/api/rendiciones-fondo", [.. Finanzas, "JEFATURA_AREA", .. Supervision], ["RESPONSABLE_FONDO_FIJO", "APROBADOR_EGRESOS", "JEFATURA_AREA", "EJECUTOR_TESORERIA", "CAJERO_TESORERIA"]),
+        new("/api/movimientos-bancarios", [.. Finanzas, .. Supervision], ["CAJERO_TESORERIA", "EJECUTOR_TESORERIA"]),
+        new("/api/transferencias-bancarias", [.. Finanzas, .. Supervision], ["PROGRAMADOR_PAGOS", "EJECUTOR_TESORERIA", "AUTORIZADOR_PAGOS", "APROBADOR_EGRESOS"]),
+        new("/api/comisiones-bancarias", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
         new("/api/motivos-bloqueo", Finanzas, ["GESTOR_MAESTROS", "ANALISTA_CXP"]),
         new("/api/motivos-rechazo-pago", Finanzas, ["GESTOR_MAESTROS", "AUTORIZADOR_PAGOS"])
     ];
@@ -152,13 +169,82 @@ public static class AccesoModulosApi
             metodo is not ("GET" or "HEAD") &&
             (ruta.Value?.EndsWith("/generar-asiento-contable", StringComparison.OrdinalIgnoreCase) ?? false))
         {
-            return usuario.IsInRole("CONTADOR");
+            return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
-        if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase) &&
-            metodo is not ("GET" or "HEAD") &&
-            (ruta.Value?.EndsWith("/contabilizar", StringComparison.OrdinalIgnoreCase) ?? false))
+        if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase))
         {
-            return usuario.IsInRole("CONTADOR");
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
+        if (ruta.StartsWithSegments("/api/ingresos-tesoreria", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/confirmar"))
+                return TieneRol(usuario, ["ANALISTA_INGRESOS", "EJECUTOR_TESORERIA"]);
+            return metodo == "POST" && usuario.IsInRole("ANALISTA_INGRESOS");
+        }
+        if (ruta.StartsWithSegments("/api/solicitudes-egreso", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, "JEFATURA_AREA", .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/decidir"))
+                return TieneRol(usuario, ["APROBADOR_EGRESOS", "AUTORIZADOR_PAGOS", "JEFATURA_AREA"]);
+            if (metodo == "POST" && TerminaEn(ruta, "/enviar-aprobacion"))
+                return TieneRol(usuario, ["ANALISTA_EGRESOS", "SOLICITANTE_AREA"]);
+            return metodo == "POST" && TieneRol(usuario, ["ANALISTA_EGRESOS", "SOLICITANTE_AREA"]);
+        }
+        if (ruta.StartsWithSegments("/api/egresos-tesoreria", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            return metodo == "POST" && usuario.IsInRole("EJECUTOR_TESORERIA");
+        }
+        if (ruta.StartsWithSegments("/api/cajas", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/abrir") || TerminaEn(ruta, "/movimientos") || TerminaEn(ruta, "/arqueos") || TerminaEn(ruta, "/cerrar")))
+                return usuario.IsInRole("CAJERO_TESORERIA");
+            return metodo == "POST" && string.Equals(ruta.Value?.TrimEnd('/'), "/api/cajas", StringComparison.OrdinalIgnoreCase)
+                && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]);
+        }
+        if (ruta.StartsWithSegments("/api/fondos-fijos", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/entregar"))
+                return TieneRol(usuario, ["EJECUTOR_TESORERIA", "CAJERO_TESORERIA"]);
+            return metodo == "POST" && string.Equals(ruta.Value?.TrimEnd('/'), "/api/fondos-fijos", StringComparison.OrdinalIgnoreCase)
+                && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS", "APROBADOR_EGRESOS"]);
+        }
+        if (ruta.StartsWithSegments("/api/rendiciones-fondo", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, "JEFATURA_AREA", .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/decidir"))
+                return TieneRol(usuario, ["APROBADOR_EGRESOS", "JEFATURA_AREA"]);
+            if (metodo == "POST" && TerminaEn(ruta, "/reponer"))
+                return TieneRol(usuario, ["EJECUTOR_TESORERIA", "CAJERO_TESORERIA"]);
+            return metodo == "POST" && string.Equals(ruta.Value?.TrimEnd('/'), "/api/rendiciones-fondo", StringComparison.OrdinalIgnoreCase)
+                && usuario.IsInRole("RESPONSABLE_FONDO_FIJO");
+        }
+        if (ruta.StartsWithSegments("/api/movimientos-bancarios", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/deposito-caja-banco") || TerminaEn(ruta, "/retiro-banco-caja")))
+                return TieneRol(usuario, ["CAJERO_TESORERIA", "EJECUTOR_TESORERIA"]);
+            return false;
+        }
+        if (ruta.StartsWithSegments("/api/transferencias-bancarias", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/autorizar"))
+                return TieneRol(usuario, ["AUTORIZADOR_PAGOS", "APROBADOR_EGRESOS"]);
+            if (metodo == "POST" && TerminaEn(ruta, "/ejecutar"))
+                return usuario.IsInRole("EJECUTOR_TESORERIA");
+            return metodo == "POST" && string.Equals(ruta.Value?.TrimEnd('/'), "/api/transferencias-bancarias", StringComparison.OrdinalIgnoreCase)
+                && TieneRol(usuario, ["PROGRAMADOR_PAGOS", "EJECUTOR_TESORERIA"]);
+        }
+        if (ruta.StartsWithSegments("/api/comisiones-bancarias", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD") return TieneRol(usuario, [.. Finanzas, .. Supervision]);
+            return metodo == "POST" && usuario.IsInRole("EJECUTOR_TESORERIA");
         }
         if (metodo is "GET" or "HEAD" &&
             (string.Equals(ruta.Value?.TrimEnd('/'), "/api/recepciones/dashboard-kpis", StringComparison.OrdinalIgnoreCase)
