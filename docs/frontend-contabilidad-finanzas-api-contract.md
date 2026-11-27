@@ -299,7 +299,7 @@ Todos los endpoints bajo `/api/contabilidad` requieren:
 ## 7. Clientes, Ventas y Comprobantes de Venta
 
 ### 7.1 Clientes
-- `GET /api/clientes` (Roles lectura: `ANALISTA_CXC`, `VENDEDOR_CAJERO`, `GESTOR_MAESTROS`, `EJECUTOR_TESORERIA`, `CONTADOR`, `AUDITOR`, `GERENCIA`)
+- `GET /api/clientes` (Roles lectura: `ANALISTA_CXC`, `VENDEDOR_CAJERO`, `GESTOR_MAESTROS`, `EJECUTOR_TESORERIA`, `CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`)
 - `POST /api/clientes` (Roles escritura: `ANALISTA_CXC`, `VENDEDOR_CAJERO`, `GESTOR_MAESTROS`)
 
 **Request (`POST /api/clientes`):**
@@ -1266,6 +1266,14 @@ Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**,
 ```
 > **Códigos HTTP:** `400` validaciones DTO/catálogos SUNAT inválidos, `401` sin autenticar, `403` rol o sucursal no autorizada (`ANALISTA_CXC`/`ANALISTA_CXP` no pueden contabilizar ni revertir), `404` comprobante o nota no encontrada, `409` `rowVersion` obsoleto o serie/número duplicado o saldo CxC/CxP excedido, `422` período contable cerrado o cuenta origen anulada/sin moneda compatible.
 
+### 23.3 Permisos de lectura de selectores heredados (Fase 5B)
+| Endpoint `GET` de selector | `CONTADOR` | `CONTADOR_GENERAL` | `ANALISTA_CXC` | `ANALISTA_CXP` | `AUDITOR` / `GERENCIA` | `ADMIN_ERP` |
+|---|---|---|---|---|---|---|
+| `/api/clientes`, `/api/comprobantes-venta*`, `/api/cuentas-por-cobrar*` | 200 | 200 | 200 | 403 | 200 | 403 |
+| `/api/proveedores*`, `/api/comprobantes-proveedor*`, `/api/cuentas-por-pagar*` | 200 | 200 | 403 | 200 | 200 | 403 |
+
+> Ninguno de estos roles contables ni de supervisión adquiere permisos de escritura (`POST`/`PUT`/`PATCH`) sobre estos recursos heredados (`403 Forbidden`). `EJECUTOR_TESORERIA` no tiene acceso a `/api/contabilidad/notas-credito-debito` (`403`).
+
 ---
 
 ## 24. Fase 5C: Liquidación Mensual de IGV (`/api/contabilidad/igv`)
@@ -1319,6 +1327,13 @@ Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**,
 | `GET /api/contabilidad/detracciones/historial` | Lectura | `200 OK` | Historial completo con filtros. |
 | `GET /api/contabilidad/detracciones/{id}` | Lectura | `200 OK` / `404` | Detalle completo de detracción y aplicaciones. |
 | `GET /api/contabilidad/detracciones/exportar` | Lectura | `200 OK` (`text/csv`) | Exportación CSV de detracciones. |
+
+### 25.2 Permisos de lectura de selectores heredados (Fase 5D)
+| Endpoint `GET` de selector | `CONTADOR` | `CONTADOR_GENERAL` | `EJECUTOR_TESORERIA` | `AUDITOR` / `GERENCIA` | `ADMIN_ERP` |
+|---|---|---|---|---|---|
+| `/api/clientes`, `/api/proveedores*`, `/api/comprobantes-venta*`, `/api/comprobantes-proveedor*`, `/api/cuentas-por-cobrar*`, `/api/cuentas-por-pagar*`, `/api/entidades-bancarias*`, `/api/cuentas-bancarias*` | 200 | 200 | 200 | 200 | 403 |
+
+> `EJECUTOR_TESORERIA` queda limitado a los catálogos/documentos necesarios para operar tesorería y detracciones (recibe `403` en `/api/proveedores/{id}/precios` y `/api/contabilidad/notas-credito-debito`). `CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR` y `GERENCIA` permanecen sin escritura (`403`) en los 7 endpoints heredados; `ACCESO_GENERAL_PRUEBAS` solo se habilita en `Development`/`Testing`.
 
 ---
 

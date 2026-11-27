@@ -26,7 +26,7 @@ public static class AccesoModulosApi
         new("/api/solicitudes-cotizacion", Compras, Compras),
         new("/api/ordenes-compra", [.. Compras, "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP"], Compras),
         new("/api/catalogo-servicios", [.. Compras, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
-        new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION"], ["GESTOR_MAESTROS"]),
+        new("/api/proveedores", [.. Compras, "GESTOR_MAESTROS", "ANALISTA_CXP", "OPERADOR_RECEPCION", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["GESTOR_MAESTROS"]),
         new("/api/catalogos", [.. MaestrosLectura, RolesErp.Administrador], []),
         new("/api/productos", MaestrosLectura, ["GESTOR_MAESTROS"]),
         new("/api/almacenes", [.. MaestrosLectura, .. Supervision], ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
@@ -35,15 +35,15 @@ public static class AccesoModulosApi
         new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
         new("/api/planeamiento", ["ANALISTA_PLANEAMIENTO"], ["ANALISTA_PLANEAMIENTO"]),
         new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP"], ["ANALISTA_CXP"]),
-        new("/api/comprobantes-proveedor", [.. Finanzas, .. Supervision], ["ANALISTA_CXP"]),
-        new("/api/cuentas-por-pagar", [.. Finanzas, .. Supervision], ["ANALISTA_CXP"]),
+        new("/api/comprobantes-proveedor", ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXP"]),
+        new("/api/cuentas-por-pagar", ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXP"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
         new("/api/ordenes-pago", [.. Finanzas, .. Supervision], ["EJECUTOR_TESORERIA"]),
         new("/api/pagos-proveedor", ["EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["EJECUTOR_TESORERIA"]),
-        new("/api/clientes", [.. Finanzas, "VENDEDOR_CAJERO", "GESTOR_MAESTROS", .. Supervision], ["ANALISTA_CXC", "VENDEDOR_CAJERO", "GESTOR_MAESTROS"]),
+        new("/api/clientes", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "GESTOR_MAESTROS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXC", "VENDEDOR_CAJERO", "GESTOR_MAESTROS"]),
         new("/api/ventas", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["VENDEDOR_CAJERO", "ANALISTA_CXC"]),
-        new("/api/comprobantes-venta", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
-        new("/api/cuentas-por-cobrar", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
+        new("/api/comprobantes-venta", ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXC"]),
+        new("/api/cuentas-por-cobrar", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/cobranzas", ["ANALISTA_CXC", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision], ["ANALISTA_CXC"]),
         new("/api/asientos-contables", ["CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/contabilidad", [.. Finanzas, .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
@@ -53,7 +53,7 @@ public static class AccesoModulosApi
         new("/api/condiciones-pago", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/centros-costo", MaestrosLectura, ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/sucursales", ["GESTOR_MAESTROS", "ANALISTA_COMPRAS", "OPERADOR_RECEPCION", "CONTROL_INVENTARIO", "COORDINADOR_DISTRIBUCION", "ANALISTA_PLANEAMIENTO", RolesErp.Auditor, RolesErp.Gerencia, RolesErp.Administrador], ["GESTOR_MAESTROS"]),
-        new("/api/entidades-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS"]),
+        new("/api/entidades-bancarias", ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS", .. Supervision], ["GESTOR_MAESTROS"]),
         new("/api/cuentas-bancarias", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["GESTOR_MAESTROS", "CONTADOR", "CONTADOR_GENERAL"]),
         new("/api/cuentas-contables", [.. Finanzas, .. Supervision, "GESTOR_MAESTROS"], ["CONTADOR", "CONTADOR_GENERAL", "GESTOR_MAESTROS"]),
         new("/api/periodos-contables", ["CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["CONTADOR", "CONTADOR_GENERAL"]),
@@ -161,10 +161,17 @@ public static class AccesoModulosApi
         if (ruta.StartsWithSegments("/api/comprobantes-venta", StringComparison.OrdinalIgnoreCase))
         {
             if (metodo is "GET" or "HEAD")
-                return TieneRol(usuario, ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", .. Supervision]);
+                return TieneRol(usuario, ["ANALISTA_CXC", "VENDEDOR_CAJERO", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
             if (metodo == "POST" && TerminaEn(ruta, "/generar-cuenta-por-cobrar"))
                 return usuario.IsInRole("ANALISTA_CXC");
             return false;
+        }
+        if (ruta.StartsWithSegments("/api/proveedores", StringComparison.OrdinalIgnoreCase) &&
+            (TerminaEn(ruta, "/precios") || (ruta.Value?.Contains("/precios/", StringComparison.OrdinalIgnoreCase) ?? false)))
+        {
+            return metodo is "GET" or "HEAD"
+                ? TieneRol(usuario, [.. Compras, "GESTOR_MAESTROS"])
+                : usuario.IsInRole("GESTOR_MAESTROS");
         }
         if (ruta.StartsWithSegments("/api/pagos-proveedor", StringComparison.OrdinalIgnoreCase) &&
             metodo is not ("GET" or "HEAD") &&

@@ -2,7 +2,12 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Text;
 using System.Text.RegularExpressions;
+using ERP_ONEMASS_BACKEND.Controllers;
 using ERP_ONEMASS_BACKEND.Controllers.Contabilidad;
+using ERP_ONEMASS_BACKEND.Controllers.CuentasPorCobrar;
+using ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Controllers.Maestros;
+using ERP_ONEMASS_BACKEND.Controllers.Ventas;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Migrations;
@@ -211,6 +216,99 @@ public sealed class Fase5DDetraccionesTests
         var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.SqlServer");
         typeof(Fase5DDetracciones).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(mig, [builder]);
         Assert.DoesNotContain(builder.Operations, op => op is DropTableOperation or DropColumnOperation or SqlOperation);
+    }
+
+    [Fact]
+    public async Task SelectoresHeredadosDetracciones_LecturaAutorizada_SinEscrituraNiAdminErp()
+    {
+        var rutasSelectores5D = new[]
+        {
+            "/api/clientes",
+            "/api/proveedores",
+            "/api/proveedores/1",
+            "/api/comprobantes-venta",
+            "/api/comprobantes-venta/1",
+            "/api/comprobantes-proveedor",
+            "/api/comprobantes-proveedor/1",
+            "/api/cuentas-por-cobrar",
+            "/api/cuentas-por-cobrar/1",
+            "/api/cuentas-por-pagar",
+            "/api/cuentas-por-pagar/1",
+            "/api/entidades-bancarias",
+            "/api/entidades-bancarias/1",
+            "/api/cuentas-bancarias"
+        };
+
+        var accionesLectura = new (Type Controller, string Action)[]
+        {
+            (typeof(ClientesController), nameof(ClientesController.Listar)),
+            (typeof(ProveedorBackController), nameof(ProveedorBackController.Listar)),
+            (typeof(ProveedorBackController), nameof(ProveedorBackController.Obtener)),
+            (typeof(VentasController), nameof(VentasController.ListarComprobantes)),
+            (typeof(VentasController), nameof(VentasController.ObtenerComprobante)),
+            (typeof(ComprobanteProveedorBackController), nameof(ComprobanteProveedorBackController.Listar)),
+            (typeof(ComprobanteProveedorBackController), nameof(ComprobanteProveedorBackController.Obtener)),
+            (typeof(CuentaPorCobrarController), nameof(CuentaPorCobrarController.Listar)),
+            (typeof(CuentaPorCobrarController), nameof(CuentaPorCobrarController.ObtenerPorId)),
+            (typeof(CuentaPorPagarBackController), nameof(CuentaPorPagarBackController.Listar)),
+            (typeof(CuentaPorPagarBackController), nameof(CuentaPorPagarBackController.Obtener)),
+            (typeof(EntidadBancariaApiController), nameof(EntidadBancariaApiController.Listar)),
+            (typeof(EntidadBancariaApiController), nameof(EntidadBancariaApiController.ObtenerPorId)),
+            (typeof(CuentaBancariaApiController), nameof(CuentaBancariaApiController.Listar))
+        };
+
+        foreach (var rol in new[] { "CONTADOR", RolesErp.ContadorGeneral, "EJECUTOR_TESORERIA", RolesErp.Auditor, RolesErp.Gerencia })
+        {
+            var user = UsuarioConRol(rol);
+            foreach (var ruta in rutasSelectores5D)
+                Assert.True(AccesoModulosApi.Permitido(new PathString(ruta), "GET", user, entornoPruebas: false), $"Debe permitir GET {ruta} para {rol}");
+
+            foreach (var (controller, action) in accionesLectura)
+                Assert.Equal(StatusCodes.Status200OK, await AuthorizeActionAsync(controller, action, user));
+        }
+
+        // EJECUTOR_TESORERIA queda acotado: bloqueado en precios de proveedor y en Notas de Crédito/Débito (Fase 5B)
+        var tesorero = UsuarioConRol("EJECUTOR_TESORERIA");
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/proveedores/1/precios"), "GET", tesorero, entornoPruebas: false));
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/contabilidad/notas-credito-debito"), "GET", tesorero, entornoPruebas: false));
+        Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(typeof(PrecioProveedorProductoBackController), nameof(PrecioProveedorProductoBackController.Listar), tesorero));
+        Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(typeof(NotasCreditoDebitoController), nameof(NotasCreditoDebitoController.Listar), tesorero));
+
+        // No se abren escrituras para CONTADOR, CONTADOR_GENERAL, EJECUTOR_TESORERIA, AUDITOR ni GERENCIA
+        var escriturasHeredadas = new (string Metodo, string Ruta, Type Controller, string Action)[]
+        {
+            ("POST", "/api/clientes", typeof(ClientesController), nameof(ClientesController.Crear)),
+            ("POST", "/api/proveedores", typeof(ProveedorBackController), nameof(ProveedorBackController.Registrar)),
+            ("PUT", "/api/proveedores/1", typeof(ProveedorBackController), nameof(ProveedorBackController.Actualizar)),
+            ("POST", "/api/comprobantes-venta/1/generar-cuenta-por-cobrar", typeof(VentasController), nameof(VentasController.GenerarCuentaPorCobrar)),
+            ("POST", "/api/comprobantes-proveedor/1/validar", typeof(ComprobanteProveedorBackController), nameof(ComprobanteProveedorBackController.Validar)),
+            ("POST", "/api/entidades-bancarias", typeof(EntidadBancariaApiController), nameof(EntidadBancariaApiController.Crear))
+        };
+
+        foreach (var rol in new[] { "CONTADOR", RolesErp.ContadorGeneral, "EJECUTOR_TESORERIA", RolesErp.Auditor, RolesErp.Gerencia })
+        {
+            var user = UsuarioConRol(rol);
+            foreach (var (metodo, ruta, controller, action) in escriturasHeredadas)
+            {
+                Assert.False(AccesoModulosApi.Permitido(new PathString(ruta), metodo, user, entornoPruebas: false));
+                Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(controller, action, user));
+            }
+        }
+
+        // ADMIN_ERP sin acceso funcional a lectura ni escritura de estos endpoints
+        var admin = UsuarioConRol(RolesErp.Administrador);
+        foreach (var ruta in rutasSelectores5D.Take(13))
+            Assert.False(AccesoModulosApi.Permitido(new PathString(ruta), "GET", admin, entornoPruebas: true));
+        foreach (var (controller, action) in accionesLectura.Take(13))
+            Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(controller, action, admin));
+
+        // ACCESO_GENERAL_PRUEBAS únicamente en Development/Testing
+        var pruebas = UsuarioConRol(RolesErp.AccesoGeneralPruebas);
+        foreach (var ruta in rutasSelectores5D)
+        {
+            Assert.False(AccesoModulosApi.Permitido(new PathString(ruta), "GET", pruebas, entornoPruebas: false));
+            Assert.True(AccesoModulosApi.Permitido(new PathString(ruta), "GET", pruebas, entornoPruebas: true));
+        }
     }
 
     private static ClaimsPrincipal UsuarioConRol(string rol, int id = 993) => new(new ClaimsIdentity(
