@@ -28,6 +28,13 @@ public sealed class DAParametrizacionContable
     public const string CapitalizacionActivoFijo = "CAPITALIZACION_ACTIVO_FIJO";
     public const string MejoraActivoFijo = "MEJORA_ACTIVO_FIJO";
     public const string DepreciacionActivoFijo = "DEPRECIACION_ACTIVO_FIJO";
+    public const string NotaCreditoVenta = "NOTA_CREDITO_VENTA";
+    public const string NotaDebitoVenta = "NOTA_DEBITO_VENTA";
+    public const string NotaCreditoCompra = "NOTA_CREDITO_COMPRA";
+    public const string NotaDebitoCompra = "NOTA_DEBITO_COMPRA";
+    public const string LiquidacionMensualIgv = "LIQUIDACION_MENSUAL_IGV";
+    public const string DetraccionCompra = "DETRACCION_COMPRA";
+    public const string DetraccionVenta = "DETRACCION_VENTA";
 
     private static readonly string[] OperacionesSoportadas =
     [
