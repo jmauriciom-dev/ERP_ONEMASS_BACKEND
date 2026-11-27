@@ -110,6 +110,18 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<ParametrizacionContableDetalle> ParametrizacionContableDetalle { get; set; } = null!;
         public DbSet<PeriodoContable> PeriodoContable { get; set; } = null!;
         public DbSet<PeriodoContableHistorial> PeriodoContableHistorial { get; set; } = null!;
+        public DbSet<NotaCreditoDebito> NotaCreditoDebito { get; set; } = null!;
+        public DbSet<NotaCreditoDebitoDetalle> NotaCreditoDebitoDetalle { get; set; } = null!;
+        public DbSet<AplicacionNotaCreditoDebito> AplicacionNotaCreditoDebito { get; set; } = null!;
+        public DbSet<ParametrizacionTributariaIgv> ParametrizacionTributariaIgv { get; set; } = null!;
+        public DbSet<LiquidacionMensualIgv> LiquidacionMensualIgv { get; set; } = null!;
+        public DbSet<LiquidacionMensualIgvDocumento> LiquidacionMensualIgvDocumento { get; set; } = null!;
+        public DbSet<ParametrizacionDetraccion> ParametrizacionDetraccion { get; set; } = null!;
+        public DbSet<OperacionDetraccion> OperacionDetraccion { get; set; } = null!;
+        public DbSet<AplicacionDetraccion> AplicacionDetraccion { get; set; } = null!;
+        public DbSet<ConfiguracionLibroElectronico> ConfiguracionLibroElectronico { get; set; } = null!;
+        public DbSet<GeneracionLibroElectronico> GeneracionLibroElectronico { get; set; } = null!;
+        public DbSet<GeneracionLibroElectronicoObservacion> GeneracionLibroElectronicoObservacion { get; set; } = null!;
 
         // =====================================================
         // COMPRAS
@@ -2799,6 +2811,10 @@ namespace ERP_ONEMASS_BACKEND.Data
             Fase4AConciliacionBancariaConfiguration.Aplicar(modelBuilder);
             Fase4CPeriodoContableHistorialConfiguration.Aplicar(modelBuilder);
             Fase5AActivosFijosContabilidadConfiguration.Aplicar(modelBuilder);
+            Fase5BNotasCreditoDebitoConfiguration.Aplicar(modelBuilder);
+            Fase5CLiquidacionIgvConfiguration.Aplicar(modelBuilder);
+            Fase5DDetraccionesConfiguration.Aplicar(modelBuilder);
+            Fase5ELibrosElectronicosConfiguration.Aplicar(modelBuilder);
         }
     }
 }

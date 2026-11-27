@@ -189,6 +189,50 @@ public static class AccesoModulosApi
                 return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
             return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
         }
+        if (ruta.StartsWithSegments("/api/contabilidad/notas-credito-debito", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "ANALISTA_CXC", "ANALISTA_CXP", .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/contabilizar") || TerminaEn(ruta, "/revertir")))
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+            return metodo is "POST" or "PUT" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "ANALISTA_CXC", "ANALISTA_CXP"]);
+        }
+        if (ruta.StartsWithSegments("/api/contabilidad/igv", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            if (ruta.StartsWithSegments("/api/contabilidad/igv/parametrizaciones", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" && usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "POST" && TerminaEn(ruta, "/simular"))
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            if (metodo == "POST" && TerminaEn(ruta, "/cerrar"))
+                return usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "POST" && TerminaEn(ruta, "/reabrir"))
+                return TieneRol(usuario, ["CONTADOR_GENERAL", RolesErp.Gerencia]);
+            return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
+        if (ruta.StartsWithSegments("/api/contabilidad/detracciones", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "EJECUTOR_TESORERIA", .. Supervision]);
+            if (ruta.StartsWithSegments("/api/contabilidad/detracciones/parametrizaciones", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" && usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "POST" && TerminaEn(ruta, "/simular"))
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "EJECUTOR_TESORERIA", .. Supervision]);
+            if (metodo == "POST" && (TerminaEn(ruta, "/deposito") || TerminaEn(ruta, "/aplicar")))
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", "EJECUTOR_TESORERIA"]);
+            return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
+        if (ruta.StartsWithSegments("/api/contabilidad/libros-electronicos", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            if (ruta.StartsWithSegments("/api/contabilidad/libros-electronicos/configuraciones", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" && usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "PATCH")
+                return usuario.IsInRole("CONTADOR_GENERAL");
+            return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
         if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase))
         {
             if (metodo is "GET" or "HEAD")

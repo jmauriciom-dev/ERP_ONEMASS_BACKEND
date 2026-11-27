@@ -9,6 +9,9 @@
         NotaDebito = 5,
         AjustePositivo = 6,
         AjusteNegativo = 7,
-        Anulacion = 8
+        Anulacion = 8,
+        ReversionNota = 9,
+        Detraccion = 10,
+        ReversionDetraccion = 11
     }
 }

@@ -37,7 +37,12 @@ public enum TipoMovimientoCuentaPorCobrar : byte
     ReversionCobranza = 3,
     Bloqueo = 4,
     Desbloqueo = 5,
-    Anulacion = 6
+    Anulacion = 6,
+    NotaCredito = 7,
+    NotaDebito = 8,
+    ReversionNota = 9,
+    Detraccion = 10,
+    ReversionDetraccion = 11
 }
 
 public enum EstadoCobranzaCliente : byte
