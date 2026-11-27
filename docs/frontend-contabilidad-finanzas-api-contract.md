@@ -1,6 +1,6 @@
 # Contrato API — Contabilidad y Finanzas (OneMASS ERP)
 
-> **Estado:** FASES 1, 2, 3, 4 (4A Conciliación Bancaria, 4B Asientos Manuales y Reversiones, 4C Prevalidación/Cierre/Reapertura y Cierre Anual, 4D Estados Financieros Oficiales, 4E Cierre Técnico Integral) y 5A (Integración Contable de Activos Fijos y Depreciación Automática) implementadas y validadas en el Backend.
+> **Estado:** FASES 1, 2, 3, 4 (4A–4E) y 5 (5A Activos Fijos/Depreciación, 5B Notas de Crédito y Débito, 5C Liquidación Mensual de IGV, 5D Detracciones SPOT, 5E Libros Electrónicos PLE y Soporte SIRE) implementadas y validadas en el Backend.
 > **Autenticación:** `Authorization: Bearer <token>` (actor derivado exclusivamente de `ClaimTypes.NameIdentifier`).  
 > **Prohibición:** Nunca enviar `usuarioId`, `creadoPorUsuarioId`, `modificadoPorUsuarioId`, `cerradoPorUsuarioId`, `reabiertoPorUsuarioId`, `cuentaContableId` en cobranzas, costos unitarios manuales ni `sucursalId` para evadir alcance territorial.
 > **Concurrencia (`RowVersion`):** Todas las operaciones de edición, cierre, reapertura y contabilización exigen `rowVersion` en formato **Base64** (8 bytes en SQL Server). Un token obsoleto o alterado devuelve `409 Conflict`.
@@ -1194,3 +1194,158 @@ Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**,
 | `POST /{id}/capitalizar`, `POST /{id}/mejoras`, `POST /{id}/transferir-centro-costo`, `POST /{id}/suspender-depreciacion`, `POST /{id}/reanudar-depreciacion`, `POST /{id}/depreciar`, `POST /depreciacion/masiva`, `POST /depreciaciones/{depId}/reversar` | 200/201 | 200/201 | 403 | 403 | 403 | 403 |
 
 - **Códigos HTTP adicionales Fase 5A:** `409 Conflict` (`RowVersion` obsoleto, parametrización solapada, suspensión duplicada o activo ya depreciado en estado incompatible), `422 Unprocessable Entity` (sin parametrización vigente, cuentas inválidas o sin movimiento, falta de centro de costo requerido, base depreciable cero o ya cubierta, activo dado de baja/suspendido, período contable cerrado).
+
+
+---
+
+## 23. Fase 5B: Notas de Crédito y Débito en CxC y CxP (`/api/contabilidad/notas-credito-debito`)
+
+> **Referencias SUNAT oficiales (consultadas al 2026-11-26):**
+> - **Catálogo N° 01 SUNAT** (Reglamento de Comprobantes de Pago — R.S. N° 007-99/SUNAT y modificatorias): `07` Nota de Crédito, `08` Nota de Débito (`TipoComprobanteCodigo` local compatible de 10 chars: `NOTA_CRED` / `NOTA_DEB`, o código existente en `TipoComprobante` con `CodigoSunat = "07"|"08"`).
+> - **Catálogo N° 09 SUNAT** (Anexo N° 8 — R.S. N° 097-2012/SUNAT): Motivos válidos de Nota de Crédito (`01` Anulación de la operación, `02` Anulación por error en el RUC, `03` Corrección por error en la descripción, `04` Descuento global, `05` Descuento por ítem, `06` Devolución total, `07` Devolución por ítem, `08` Bonificación, `09` Disminución en el valor, `10` Otros conceptos).
+> - **Catálogo N° 10 SUNAT**: Motivos válidos de Nota de Débito (`01` Intereses por mora, `02` Aumento en el valor, `03` Penalidades / otros conceptos).
+
+### 23.1 Endpoints disponibles
+| Método y Ruta | Roles Permitidos | Respuesta | Descripción |
+|---|---|---|---|
+| `GET /api/contabilidad/notas-credito-debito` | `CONTADOR`, `CONTADOR_GENERAL`, `ANALISTA_CXC`, `ANALISTA_CXP`, `AUDITOR`, `GERENCIA` | `200 OK` | Listado paginado (`NotaCreditoDebitoPaginadoDto`) con filtros por `ambito`, `tipoNota`, `estado`, `sucursalId`, `clienteId`, `proveedorId`, `comprobanteVentaOrigenId`, `comprobanteProveedorOrigenId`, `fechaDesde`, `fechaHasta`, `serieNumero`. |
+| `GET /api/contabilidad/notas-credito-debito/{id}` | Lectura | `200 OK` / `404` | Detalle completo de cabecera, líneas y aplicaciones a CxC/CxP. |
+| `POST /api/contabilidad/notas-credito-debito` | `CONTADOR`, `CONTADOR_GENERAL`, `ANALISTA_CXC`, `ANALISTA_CXP` | `201 Created` | Crea nota en estado `BORRADOR`. Recalcula totales en servidor. |
+| `PUT /api/contabilidad/notas-credito-debito/{id}` | Operación | `200 OK` | Edita nota en estado `BORRADOR` (exige `rowVersion` Base64). |
+| `POST /api/contabilidad/notas-credito-debito/{id}/emitir` | Operación | `200 OK` | Valida origen, moneda, catálogo 09/10 y período abierto; pasa de `BORRADOR` a `EMITIDA`. |
+| `POST /api/contabilidad/notas-credito-debito/{id}/aplicar` | Operación | `200 OK` | Aplica parcial o totalmente sobre `CuentaPorCobrar` (`VENTA`) o `CuentaPorPagar` (`COMPRA`), exigiendo `rowVersionNota` y `rowVersionCuentaOrigen`. |
+| `GET /api/contabilidad/notas-credito-debito/{id}/aplicaciones` | Lectura | `200 OK` | Historial de aplicaciones de la nota. |
+| `POST /api/contabilidad/notas-credito-debito/{id}/contabilizar` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` / `200 OK` | Idempotente (`CREADO` / `EXISTENTE`). Genera asiento `Propuesto` (`NOTA_CREDITO_VENTA`, `NOTA_DEBITO_VENTA`, `NOTA_CREDITO_COMPRA` o `NOTA_DEBITO_COMPRA`). Al ejecutar `POST /api/asientos-contables/{asientoId}/contabilizar`, la nota pasa automáticamente a `CONTABILIZADA`. |
+| `POST /api/contabilidad/notas-credito-debito/{id}/revertir` | `CONTADOR`, `CONTADOR_GENERAL` | `200 OK` | Revierte aplicaciones en CxC/CxP, anula asiento `Propuesto` o genera asiento inverso si estaba `Contabilizado`, dejando la nota en `REVERTIDA`. |
+
+### 23.2 Ejemplo Request / Response
+**Request `POST /api/contabilidad/notas-credito-debito`:**
+```json
+{
+  "ambito": "VENTA",
+  "tipoNota": "NOTA_CREDITO",
+  "codigoMotivoSunat": "04",
+  "serie": "FC01",
+  "numero": "00000105",
+  "fechaEmision": "2026-11-18",
+  "fechaContable": "2026-11-18",
+  "comprobanteOrigenId": 1,
+  "motivoSustento": "Descuento comercial posterior acordado",
+  "monedaCodigo": "PEN",
+  "porcentajeIgv": 18.0,
+  "lineas": [
+    {
+      "cuentaContableId": 65,
+      "descripcion": "Descuento mercadería",
+      "cantidad": 1,
+      "valorUnitario": 50.00,
+      "afectoIgv": true
+    }
+  ]
+}
+```
+
+**Response `201 Created` (`NotaCreditoDebitoDto` resumido):**
+```json
+{
+  "notaCreditoDebitoId": 1,
+  "codigo": "NC-V-2026-000001",
+  "ambito": "VENTA",
+  "tipoNota": "NOTA_CREDITO",
+  "codigoSunatTipoDocumento": "07",
+  "codigoMotivoSunat": "04",
+  "descripcionMotivoSunat": "Descuento global",
+  "baseImponible": 50.00,
+  "igv": 9.00,
+  "importeTotal": 59.00,
+  "importeAplicado": 0.00,
+  "saldoDisponible": 59.00,
+  "estado": "BORRADOR",
+  "rowVersion": "AAAAAAAAB9E="
+}
+```
+> **Códigos HTTP:** `400` validaciones DTO/catálogos SUNAT inválidos, `401` sin autenticar, `403` rol o sucursal no autorizada (`ANALISTA_CXC`/`ANALISTA_CXP` no pueden contabilizar ni revertir), `404` comprobante o nota no encontrada, `409` `rowVersion` obsoleto o serie/número duplicado o saldo CxC/CxP excedido, `422` período contable cerrado o cuenta origen anulada/sin moneda compatible.
+
+---
+
+## 24. Fase 5C: Liquidación Mensual de IGV (`/api/contabilidad/igv`)
+
+> **Referencia tributaria SUNAT:** Ley del IGV e ISC (TUO D.S. N° 055-99-EF y Reglamento D.S. N° 029-94-EF): Débito Fiscal (ventas + ND venta − NC venta), Crédito Fiscal (compras + ND compra − NC compra), aplicación de Saldo a Favor de períodos anteriores y determinación mensual de IGV por pagar o Saldo a Favor del siguiente período (cuenta por vigencia `40112`, `40113`, `40114`, `1673` sin asumir cuentas fijas).
+
+### 24.1 Endpoints disponibles
+| Método y Ruta | Roles Permitidos | Respuesta | Descripción |
+|---|---|---|---|
+| `GET /api/contabilidad/igv/parametrizaciones` | Lectura (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) | `200 OK` | Lista configuraciones de tasas y cuentas IGV por vigencia. |
+| `GET /api/contabilidad/igv/parametrizaciones/{id}` | Lectura | `200 OK` / `404` | Obtiene parametrización tributaria IGV. |
+| `POST /api/contabilidad/igv/parametrizaciones` | `CONTADOR_GENERAL` | `201 Created` | Crea parametrización sin solapamientos de vigencia (`409` si solapa). |
+| `PUT /api/contabilidad/igv/parametrizaciones/{id}` | `CONTADOR_GENERAL` | `200 OK` | Actualiza parametrización (exige `rowVersion`). |
+| `GET /api/contabilidad/igv/prevalidacion?anio=&mes=&sucursalId=` | Lectura | `200 OK` | Checklist (`PrevalidacionLiquidacionIgvDto`): período abierto, parametrización vigente, documentos incluidos/observados, conciliación IGV vs cuenta contable `4011*`. |
+| `POST /api/contabilidad/igv/simular` | Lectura | `200 OK` | Simulación sin persistencia (`SimulacionLiquidacionIgvDto`). |
+| `GET /api/contabilidad/igv/liquidaciones?anio=&sucursalId=&estado=` | Lectura | `200 OK` | Listado histórico de liquidaciones. |
+| `GET /api/contabilidad/igv/liquidaciones/{id}` | Lectura | `200 OK` / `404` | Detalle de liquidación mensual de IGV. |
+| `POST /api/contabilidad/igv/liquidaciones` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` | Genera liquidación (`GENERADA`) persistiendo `LiquidacionMensualIgvDocumento`. Exige período abierto y previene duplicados activos (`409`). |
+| `GET /api/contabilidad/igv/liquidaciones/{id}/documentos-incluidos` | Lectura | `200 OK` | Comprobantes y notas incluidos con su signo tributario. |
+| `GET /api/contabilidad/igv/liquidaciones/{id}/documentos-observados` | Lectura | `200 OK` | Documentos excluidos u observados (ej. sin asiento contabilizado o tipo de cambio inválido). |
+| `POST /api/contabilidad/igv/liquidaciones/{id}/cerrar` | `CONTADOR_GENERAL` | `200 OK` | Cierra liquidación (`CERRADA`, exige `rowVersion`). |
+| `POST /api/contabilidad/igv/liquidaciones/{id}/reabrir` | `CONTADOR_GENERAL`, `GERENCIA` | `200 OK` | Reabre liquidación cerrada (exige `rowVersion` y `motivo >= 5`). |
+| `POST /api/contabilidad/igv/liquidaciones/{id}/asiento` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` / `200 OK` | Idempotente. Crea asiento `Propuesto` (`LIQUIDACION_MENSUAL_IGV`) de compensación débito vs crédito vs saldo a favor / IGV por pagar. Al contabilizar el asiento, la liquidación pasa a `CONTABILIZADA`. |
+| `POST /api/contabilidad/igv/liquidaciones/{id}/revertir` | `CONTADOR`, `CONTADOR_GENERAL` | `200 OK` | Revierte asiento y cambia estado a `REVERTIDA`. |
+| `GET /api/contabilidad/igv/liquidaciones/{id}/exportar` | Lectura | `200 OK` (`text/csv`) | Descarga reporte CSV de la liquidación y su detalle documental. |
+
+---
+
+## 25. Fase 5D: Detracciones SPOT (`/api/contabilidad/detracciones`)
+
+> **Referencias SUNAT oficiales (consultadas al 2026-11-26):**
+> - **TUO D. Leg. N° 940** y **R.S. N° 183-2004/SUNAT** (Sistema de Pago de Obligaciones Tributarias — SPOT) y **Catálogo N° 54 SUNAT**.
+> - **Art. 17 R.S. N° 183-2004/SUNAT:** Redondeo al entero superior o inferior (`RedondearAEntero = true` redondea fracción `>= 0.50` hacia arriba y `< 0.50` hacia abajo) cuando la parametrización lo indique, y umbral configurable (`ImporteMinimoSoles` convertido a PEN para moneda extranjera).
+
+### 25.1 Endpoints disponibles
+| Método y Ruta | Roles Permitidos | Respuesta | Descripción |
+|---|---|---|---|
+| `GET /api/contabilidad/detracciones/parametrizaciones` | Lectura (`CONTADOR`, `CONTADOR_GENERAL`, `EJECUTOR_TESORERIA`, `AUDITOR`, `GERENCIA`) | `200 OK` | Lista reglas SPOT por vigencia y código bien/servicio SUNAT (`037`, `022`, etc.). |
+| `GET /api/contabilidad/detracciones/parametrizaciones/{id}` | Lectura | `200 OK` / `404` | Detalle de parametrización de detracción. |
+| `POST /api/contabilidad/detracciones/parametrizaciones` | `CONTADOR_GENERAL` | `201 Created` | Crea parametrización validando solapamientos y cuentas (`1674`, `4213`, `1042`). |
+| `PUT /api/contabilidad/detracciones/parametrizaciones/{id}` | `CONTADOR_GENERAL` | `200 OK` | Edita parametrización (exige `rowVersion`). |
+| `GET /api/contabilidad/detracciones/operaciones-sujetas?anio=&mes=&ambito=&importeMinimo=&sucursalId=` | Lectura | `200 OK` | Detecta comprobantes de compra/venta que superan el umbral mínimo y marca si ya tienen detracción. |
+| `POST /api/contabilidad/detracciones/simular` | Lectura | `200 OK` | Evalúa sujeción y calcula importe (`SimulacionDetraccionRespuestaDto`) sin persistir. |
+| `POST /api/contabilidad/detracciones/calcular` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` | Genera detracción individual (`CALCULADA`). Rechaza duplicado activo (`409`) y operaciones bajo umbral (`422`). |
+| `POST /api/contabilidad/detracciones/masiva` | `CONTADOR`, `CONTADOR_GENERAL` | `200 OK` | Generación masiva idempotente por período y ámbito (`Evaluados`, `Generados`, `ExistentesIdempotentes`, `OmitidosNoSujetos`). |
+| `POST /api/contabilidad/detracciones/{id}/deposito` | `CONTADOR`, `CONTADOR_GENERAL`, `EJECUTOR_TESORERIA` | `200 OK` | Registra constancia, operación bancaria, fecha y cuenta Banco de la Nación (`DEPOSITADA`). |
+| `POST /api/contabilidad/detracciones/{id}/aplicar` | `CONTADOR`, `CONTADOR_GENERAL`, `EJECUTOR_TESORERIA` | `200 OK` | Aplica parcial o totalmente sobre `CuentaPorPagar` / `CuentaPorCobrar` exigiendo ambos `rowVersion` (`APLICADA` cuando cubre el total). |
+| `POST /api/contabilidad/detracciones/{id}/contabilizar` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` / `200 OK` | Idempotente. Genera asiento `Propuesto` (`DETRACCION_COMPRA`: Debe `4212` / Haber `4213`; tras depósito: Debe `4213` / Haber `1042`; `DETRACCION_VENTA`: Debe `1042`/`1674` / Haber `1212`). Al contabilizar el asiento pasa a `CONTABILIZADA`. |
+| `POST /api/contabilidad/detracciones/{id}/reversar` | `CONTADOR`, `CONTADOR_GENERAL` | `200 OK` | Revierte aplicaciones CxP/CxC, anula o reversa asiento contable, marca `REVERTIDA`. |
+| `GET /api/contabilidad/detracciones/pendientes` | Lectura | `200 OK` | Detracciones pendientes de depósito/aplicación/contabilización. |
+| `GET /api/contabilidad/detracciones/historial` | Lectura | `200 OK` | Historial completo con filtros. |
+| `GET /api/contabilidad/detracciones/{id}` | Lectura | `200 OK` / `404` | Detalle completo de detracción y aplicaciones. |
+| `GET /api/contabilidad/detracciones/exportar` | Lectura | `200 OK` (`text/csv`) | Exportación CSV de detracciones. |
+
+---
+
+## 26. Fase 5E: Libros Electrónicos PLE y Soporte SIRE (`/api/contabilidad/libros-electronicos`)
+
+> **Referencias SUNAT oficiales (consultadas al 2026-11-26):**
+> - **PLE (Programa de Libros Electrónicos):** R.S. N° 286-2009/SUNAT, R.S. N° 361-2015/SUNAT y Anexo N° 2 vigente (`050100` Libro Diario 5.1, `060100` Libro Mayor 6.1, `080100` Registro de Compras 8.1, `140100` Registro de Ventas 14.1). Nomenclatura de archivo: `LE{RUC11}{AAAAMM}00{COD6}{OPO2}{IND_OP1}{IND_CONT1}{IND_MON1}1.TXT` (delimitador `|`, UTF-8 sin BOM, fechas `DD/MM/YYYY`, importes con 2 decimales).
+> - **SIRE (Sistema Integrado de Registros Electrónicos):** R.S. N° 000112-2021/SUNAT, R.S. N° 000040-2022/SUNAT (`140400` RVIE Ventas, `080400` RCE Compras). Nomenclatura propuesta/reemplazo: `LE{RUC11}{AAAAMM}00{COD6}{OPO2}{IND_OP1}{IND_CONT1}{IND_MON1}200.TXT`.
+
+### 26.1 Endpoints disponibles
+| Método y Ruta | Roles Permitidos | Respuesta | Descripción |
+|---|---|---|---|
+| `GET /api/contabilidad/libros-electronicos/configuraciones` | Lectura (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) | `200 OK` | Configuraciones de libros PLE/SIRE (`RucEmpresa`, `CodigoLibro`, oportunidad, catálogos). |
+| `GET /api/contabilidad/libros-electronicos/configuraciones/{id}` | Lectura | `200 OK` / `404` | Detalle de configuración. |
+| `POST /api/contabilidad/libros-electronicos/configuraciones` | `CONTADOR_GENERAL` | `201 Created` | Crea configuración única activa por `(RucEmpresa, Sistema, CodigoLibro)`. |
+| `PUT /api/contabilidad/libros-electronicos/configuraciones/{id}` | `CONTADOR_GENERAL` | `200 OK` | Edita configuración (exige `rowVersion`). |
+| `GET /api/contabilidad/libros-electronicos/prevalidacion?codigoLibro=&anio=&mes=` | Lectura | `200 OK` | Valida RUC, Catálogo 01/06/09/10, comprobantes sin origen o duplicados, comprobantes no contabilizados, documentos anulados (`estado = 2`), conciliación y devuelve `Errores`, `ListadoAdvertencias` y `PuedeDeclararListo`. |
+| `GET /api/contabilidad/libros-electronicos/conciliacion?anio=&mes=` | Lectura | `200 OK` | Cuadre cruzado: Ventas vs CxC vs Cuenta `12*`; Compras vs CxP vs Cuenta `42*`; IGV neto vs `LiquidacionMensualIgv`; Diario/Mayor vs `BalanceComprobacion`. |
+| `POST /api/contabilidad/libros-electronicos/generaciones` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` | Genera `.TXT` UTF-8 oficial, hash `SHA-256`, totales y observaciones persistidas (`GENERADO_PARA_REVISION` en PLE o `PROPUESTA_SIRE` en SIRE). |
+| `POST /api/contabilidad/libros-electronicos/regenerar` | `CONTADOR`, `CONTADOR_GENERAL` | `201 Created` | Regenera incrementando `NumeroVersion` (`V02`, `V03`, ...) sin borrar versiones anteriores. |
+| `PATCH /api/contabilidad/libros-electronicos/generaciones/{id}/estado` | `CONTADOR_GENERAL` | `200 OK` | Transiciones de estado (`GENERADO_PARA_REVISION`, `VALIDADO_INTERNAMENTE`, `LISTO_PARA_PRESENTACION`, `PROPUESTA_SIRE`). Exige `rowVersion`. |
+| `GET /api/contabilidad/libros-electronicos/generaciones?codigoLibro=&anio=&mes=` | Lectura | `200 OK` | Historial versionado de generaciones. |
+| `GET /api/contabilidad/libros-electronicos/generaciones/{id}` | Lectura | `200 OK` / `404` | Detalle de generación, totales y observaciones. |
+| `GET /api/contabilidad/libros-electronicos/generaciones/{id}/observaciones` | Lectura | `200 OK` | Observaciones (`ERROR_BLOQUEANTE` / `ADVERTENCIA`). |
+| `GET /api/contabilidad/libros-electronicos/generaciones/{id}/descargar` | Lectura | `200 OK` (`text/plain; charset=utf-8`) | Descarga archivo `.TXT` oficial con header `X-Content-SHA256`. |
+
+### 26.2 Alcance real y limitaciones declaradas
+1. **Validación local sin presentación automática a SUNAT:** El ERP valida estructura oficial, catálogos SUNAT, integridad documental, conciliación contable y hash `SHA-256`, generando archivos `.TXT` listos para carga manual en **PLE / SIRE** o consumo por integrador externo.
+2. **Prohibición de simular aceptación SUNAT:** No se almacenan credenciales SOL/SIRE ni se invocan APIs de envío automático a SUNAT; intentar asignar el estado `ACEPTADO_POR_SUNAT` sin evidencia oficial devuelve `422 Unprocessable Entity`.
+3. **Bloqueo de `LISTO_PARA_PRESENTACION`:** Toda generación con `CantidadErroresBloqueantes > 0` o `Conciliado == false` queda bloqueada para pasar a `LISTO_PARA_PRESENTACION` (`422 Unprocessable Entity`).

@@ -99,7 +99,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 _context.ChangeTracker.Clear();
 
                 await using var transaction =
-                    await _context.Database.BeginTransactionAsync(cancellationToken);
+                    _context.Database.IsRelational() && _context.Database.CurrentTransaction is null
+                        ? await _context.Database.BeginTransactionAsync(cancellationToken)
+                        : null;
 
                 try
                 {
@@ -199,7 +201,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     pago.ModificadoPorUsuarioId = usuarioId;
 
                     await _context.SaveChangesAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
+                    if (transaction is not null)
+                        await transaction.CommitAsync(cancellationToken);
 
                     _logger.LogInformation(
                         "AsientoContable {AsientoContableId} ({NumeroAsiento}) generado en estado Propuesto " +
@@ -224,8 +227,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 }
                 catch (DbUpdateConcurrencyException ex)
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     _logger.LogWarning(
                         ex,
@@ -238,15 +240,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 }
                 catch (AsientoContableException)
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     throw;
                 }
                 catch
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     throw;
                 }
@@ -594,7 +594,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 _context.ChangeTracker.Clear();
 
                 await using var transaction =
-                    await _context.Database.BeginTransactionAsync(cancellationToken);
+                    _context.Database.IsRelational() && _context.Database.CurrentTransaction is null
+                        ? await _context.Database.BeginTransactionAsync(cancellationToken)
+                        : null;
 
                 try
                 {
@@ -730,7 +732,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
 
                     if (asiento.Estado == EstadoAsientoContable.Contabilizado)
                     {
-                        await transaction.RollbackAsync(cancellationToken);
+                        if (transaction is not null)
+                await transaction.RollbackAsync(cancellationToken);
 
                         return new ContabilizarAsientoRespuestaDto(
                             AsientoContableId:      asiento.AsientoContableId,
@@ -758,7 +761,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     await SincronizarEstadoOrigenFase3AlContabilizarAsync(asiento, usuarioId, ahoraContabilizacion, cancellationToken);
 
                     await _context.SaveChangesAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
+                    if (transaction is not null)
+                        await transaction.CommitAsync(cancellationToken);
 
                     _logger.LogInformation(
                         "AsientoContable {AsientoContableId} ({NumeroAsiento}) contabilizado por Usuario {UsuarioId}.",
@@ -784,8 +788,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 }
                 catch (DbUpdateConcurrencyException ex)
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     _logger.LogWarning(
                         ex,
@@ -798,15 +801,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 }
                 catch (AsientoContableException)
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     throw;
                 }
                 catch
                 {
-                    try { await transaction.RollbackAsync(cancellationToken); }
-                    catch { /* ignorar */ }
+                    if (transaction is not null) { try { await transaction.RollbackAsync(cancellationToken); } catch { /* ignorar */ } }
 
                     throw;
                 }
@@ -819,7 +820,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
 
         private async Task<GenerarAsientoPagoRespuestaDto> ResolverIdempotenciaAsync(
             PagoProveedor pago,
-            Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+            Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction,
             CancellationToken cancellationToken)
         {
             var asientoId = pago.AsientoContableId!.Value;
@@ -876,7 +877,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     $"El pago a proveedor {pago.PagoProveedorId} ya tiene vinculado el asiento {asiento.NumeroAsiento}, pero su estructura o importes son inconsistentes.");
             }
 
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction is not null)
+                await transaction.RollbackAsync(cancellationToken);
 
             var detallesDto = detallesOrdenados
                 .Select(d => MapearDetalle(d, d.CuentaContable))
@@ -1416,6 +1418,42 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     dep.FechaModificacion = ahoraUtc;
                 }
             }
+            else if (asiento.TipoOperacionCodigo is DAParametrizacionContable.NotaCreditoVenta
+                or DAParametrizacionContable.NotaDebitoVenta
+                or DAParametrizacionContable.NotaCreditoCompra
+                or DAParametrizacionContable.NotaDebitoCompra)
+            {
+                var nota = await _context.NotaCreditoDebito.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (nota is not null && nota.Estado is NotasCreditoDebitoConstantes.EstadoAplicada or NotasCreditoDebitoConstantes.EstadoEmitida)
+                {
+                    nota.Estado = NotasCreditoDebitoConstantes.EstadoContabilizada;
+                    nota.ModificadoPorUsuarioId = usuarioId;
+                    nota.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.LiquidacionMensualIgv, StringComparison.Ordinal))
+            {
+                var liq = await _context.LiquidacionMensualIgv.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (liq is not null && liq.Estado is LiquidacionIgvConstantes.EstadoGenerada or LiquidacionIgvConstantes.EstadoCerrada or LiquidacionIgvConstantes.EstadoReabierta)
+                {
+                    liq.Estado = LiquidacionIgvConstantes.EstadoContabilizada;
+                    liq.ModificadoPorUsuarioId = usuarioId;
+                    liq.FechaModificacion = ahoraUtc;
+                }
+            }
+            else if (asiento.TipoOperacionCodigo is DAParametrizacionContable.DetraccionCompra or DAParametrizacionContable.DetraccionVenta)
+            {
+                var det = await _context.OperacionDetraccion.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (det is not null && det.Estado != DetraccionesConstantes.EstadoAnulada)
+                {
+                    det.Estado = DetraccionesConstantes.EstadoContabilizada;
+                    det.ModificadoPorUsuarioId = usuarioId;
+                    det.FechaModificacion = ahoraUtc;
+                }
+            }
 
             var movsBanco = await _context.MovimientoBancario
                 .Where(m => m.AsientoContableId == asiento.AsientoContableId && m.Habilitado && m.Estado == EstadoMovimientoBancario.Confirmado)
@@ -1453,6 +1491,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 DAParametrizacionContable.CapitalizacionActivoFijo,
                 DAParametrizacionContable.MejoraActivoFijo,
                 DAParametrizacionContable.DepreciacionActivoFijo,
+                DAParametrizacionContable.NotaCreditoVenta,
+                DAParametrizacionContable.NotaDebitoVenta,
+                DAParametrizacionContable.NotaCreditoCompra,
+                DAParametrizacionContable.NotaDebitoCompra,
+                DAParametrizacionContable.LiquidacionMensualIgv,
+                DAParametrizacionContable.DetraccionCompra,
+                DAParametrizacionContable.DetraccionVenta,
                 "ASIENTO_MANUAL",
                 "AJUSTE_CONTABLE",
                 "REVERSION_ASIENTO",
