@@ -208,9 +208,12 @@ public sealed class ActivosFijosContabilidadService
 
     public async Task<List<ActivoPendienteCapitalizacionDto>> ListarPendientesCapitalizacionAsync(
         int? claseActivoId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
 
         var query = _context.ActivoFijo
             .AsNoTracking()
@@ -221,7 +224,11 @@ public sealed class ActivosFijosContabilidadService
         if (claseActivoId.HasValue)
             query = query.Where(a => a.ClaseActivoId == claseActivoId.Value);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+        {
+            query = query.Where(a => a.Almacen != null && a.Almacen.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalConsulta)
         {
             var permitidas = alcance.SucursalesConsultaIds;
             query = query.Where(a => a.Almacen != null && a.Almacen.SucursalId.HasValue && permitidas.Contains(a.Almacen.SucursalId.Value));

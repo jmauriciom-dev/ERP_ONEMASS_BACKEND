@@ -58,6 +58,8 @@ public sealed class GenerarLibroElectronicoDto
     [Required, StringLength(6)]
     public string CodigoLibro { get; set; } = string.Empty;
 
+    public int? SucursalId { get; set; }
+
     [Range(2000, 2100)]
     public int Anio { get; set; }
 

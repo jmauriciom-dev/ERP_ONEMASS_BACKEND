@@ -26,14 +26,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         public async Task<List<SolicitudPedidoListaDto>> ListarAsync(
             string? estado,
             int? solicitanteId = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? sucursalId = null)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
             var consulta = _context.SolicitudPedido
                 .AsNoTracking()
                 .Where(s => s.Habilitado);
 
-            if (!alcance.AlcanceGlobalConsulta)
+            if (sucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+                consulta = consulta.Where(s => s.SucursalId == sucursalId.Value);
+            }
+            else if (!alcance.AlcanceGlobalConsulta)
             {
                 var sucursalesConsulta = alcance.SucursalesConsultaIds.ToArray();
                 consulta = consulta.Where(s => s.SucursalId.HasValue && sucursalesConsulta.Contains(s.SucursalId.Value));

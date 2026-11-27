@@ -1,4 +1,5 @@
 using ERP_ONEMASS_BACKEND.Models.DTOs.Maestros;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
@@ -10,10 +11,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
     public class DACatalogosCompartidos
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService? _sucursalScope;
 
-        public DACatalogosCompartidos(ApplicationDbContext context)
+        public DACatalogosCompartidos(
+            ApplicationDbContext context,
+            ISucursalScopeService? sucursalScope = null)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         public Task<List<ProductoCatalogoDto>> ListarProductosAsync(string? tipo = null)
@@ -53,11 +58,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros
                     u.Id, u.CodigoSunat, u.Abreviatura, u.Nombre, u.PermiteDecimales))
                 .ToListAsync();
 
-        public Task<List<AlmacenCatalogoDto>> ListarAlmacenesAsync()
+        public async Task<List<AlmacenCatalogoDto>> ListarAlmacenesAsync(int? sucursalId = null)
         {
-            return _context.Almacen
+            var consulta = _context.Almacen
                 .AsNoTracking()
-                .Where(x => x.Activo && x.Habilitado)
+                .Where(x => x.Activo && x.Habilitado);
+
+            if (sucursalId.HasValue)
+            {
+                if (_sucursalScope is not null)
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+
+                consulta = consulta.Where(x => x.SucursalId == sucursalId.Value);
+            }
+            else if (_sucursalScope is not null)
+            {
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                consulta = _sucursalScope.AplicarFiltroConsultaAlmacenes(consulta, alcance);
+            }
+
+            return await consulta
                 .OrderBy(x => x.Nombre)
                 .Select(x => new AlmacenCatalogoDto(
                     x.Id,

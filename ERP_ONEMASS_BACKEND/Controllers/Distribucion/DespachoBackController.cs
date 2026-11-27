@@ -1,5 +1,6 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers
@@ -62,6 +63,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 }
 
                 return Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {

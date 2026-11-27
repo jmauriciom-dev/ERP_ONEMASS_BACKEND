@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Pagos;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -12,7 +13,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
     [Route("api/programaciones-pago")]
     public class ProgramacionPagoBackController : ControllerBase
     {
-        private const string RolesLectura = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+        private const string RolesLectura = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR," + RolesErp.ContadorGeneral + "," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
         private readonly DAProgramacionPago _daProgramacionPago;
         private readonly DAOrdenPago _daOrdenPago;
         private readonly ILogger<ProgramacionPagoBackController> _logger;
@@ -34,13 +35,22 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
             StatusCodes.Status200OK
         )]
         public async Task<IActionResult> Listar(
+            [FromQuery] int? sucursalId,
             CancellationToken cancellationToken)
         {
-            var programaciones = await _daProgramacionPago.ListarAsync(
-                cancellationToken
-            );
+            try
+            {
+                var programaciones = await _daProgramacionPago.ListarAsync(
+                    cancellationToken,
+                    sucursalId
+                );
 
-            return Ok(programaciones);
+                return Ok(programaciones);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpGet("{id:long}")]
@@ -63,20 +73,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                 });
             }
 
-            var programacion = await _daProgramacionPago.ObtenerPorIdAsync(
-                id,
-                cancellationToken
-            );
-
-            if (programacion is null)
+            try
             {
-                return NotFound(new
-                {
-                    mensaje = "Programación de pago no encontrada."
-                });
-            }
+                var programacion = await _daProgramacionPago.ObtenerPorIdAsync(
+                    id,
+                    cancellationToken
+                );
 
-            return Ok(programacion);
+                if (programacion is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje = "Programación de pago no encontrada."
+                    });
+                }
+
+                return Ok(programacion);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpPost("{id:long}/enviar-autorizacion")]
@@ -136,20 +153,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Pagos
                 });
             }
 
-            var autorizaciones = await _daProgramacionPago.ListarAutorizacionesAsync(
-                id,
-                cancellationToken
-            );
-
-            if (autorizaciones is null)
+            try
             {
-                return NotFound(new
-                {
-                    mensaje = "Programación de pago no encontrada."
-                });
-            }
+                var autorizaciones = await _daProgramacionPago.ListarAutorizacionesAsync(
+                    id,
+                    cancellationToken
+                );
 
-            return Ok(autorizaciones);
+                if (autorizaciones is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje = "Programación de pago no encontrada."
+                    });
+                }
+
+                return Ok(autorizaciones);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpPatch("{programacionId:long}/autorizaciones/{autorizacionId:long}/decision")]

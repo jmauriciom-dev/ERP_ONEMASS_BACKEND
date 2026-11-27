@@ -20,11 +20,33 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             _sucursalScope = sucursalScope;
         }
 
-        public async Task<List<OrdenCompraListaDto>> ListarAsync(string? estado)
+        public async Task<List<OrdenCompraListaDto>> ListarAsync(string? estado, int? sucursalId = null)
         {
             var consulta = _context.OrdenCompra
                 .AsNoTracking()
                 .Where(o => o.Habilitado);
+
+            if (_sucursalScope is not null)
+            {
+                if (sucursalId.HasValue)
+                {
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                    consulta = consulta.Where(o => o.SucursalId == sucursalId.Value);
+                }
+                else
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                    if (!alcance.AlcanceGlobalConsulta)
+                    {
+                        var permitidas = alcance.SucursalesConsultaIds;
+                        consulta = consulta.Where(o => o.SucursalId.HasValue && permitidas.Contains(o.SucursalId.Value));
+                    }
+                }
+            }
+            else if (sucursalId.HasValue)
+            {
+                consulta = consulta.Where(o => o.SucursalId == sucursalId.Value);
+            }
 
             if (!string.IsNullOrWhiteSpace(estado))
             {
@@ -54,6 +76,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         public async Task<OrdenCompraDto?> ObtenerAsync(long id)
         {
+            var meta = await _context.OrdenCompra.AsNoTracking()
+                .Where(o => o.Id == id && o.Habilitado)
+                .Select(o => new { o.SucursalId })
+                .FirstOrDefaultAsync();
+
+            if (meta is null) return null;
+
+            await ValidarAlcanceOrdenAsync(meta.SucursalId, operacion: false);
+
             var orden = await _context.OrdenCompra
                 .AsNoTracking()
                 .Where(o => o.Id == id && o.Habilitado)
@@ -176,6 +207,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             if (oc is null) return null;
 
+            await ValidarAlcanceOrdenAsync(oc.SucursalId, operacion: true);
+
             if (oc.Estado != EstadoOC.Borrador)
             {
                 throw new InvalidOperationException(
@@ -225,6 +258,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             if (oc is null) return null;
 
+            await ValidarAlcanceOrdenAsync(oc.SucursalId, operacion: true);
+
             if (oc.Estado != EstadoOC.Borrador)
             {
                 throw new InvalidOperationException("Solo se puede emitir una orden en estado BORRADOR.");
@@ -249,6 +284,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
             if (oc is null) return null;
 
+            await ValidarAlcanceOrdenAsync(oc.SucursalId, operacion: true);
+
             if (oc.Estado != EstadoOC.Emitida)
             {
                 throw new InvalidOperationException("Solo se puede enviar una orden en estado EMITIDA.");
@@ -266,6 +303,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var oc = await _context.OrdenCompra.FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
             if (oc is null) return null;
+            await ValidarAlcanceOrdenAsync(oc.SucursalId, operacion: true);
             if (oc.TipoCompra != TipoSolicitudPedido.Servicio || oc.Estado != EstadoOC.Enviada)
                 throw new InvalidOperationException("La conformidad requiere una OC de servicio ENVIADA.");
             if (oc.FechaConformidadServicio is not null)
@@ -286,6 +324,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync(o => o.Id == id && o.Habilitado);
 
             if (oc is null) return null;
+
+            await ValidarAlcanceOrdenAsync(oc.SucursalId, operacion: true);
 
             if (oc.Estado == EstadoOC.Anulada)
             {
@@ -484,6 +524,27 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             }
 
             return $"{prefijo}{siguiente:0000}";
+        }
+
+        private async Task ValidarAlcanceOrdenAsync(int? sucursalId, bool operacion)
+        {
+            if (_sucursalScope is null) return;
+
+            if (sucursalId.HasValue)
+            {
+                if (operacion) await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId.Value);
+                else await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                return;
+            }
+
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+            var permitido = operacion ? alcance.AlcanceGlobalOperacion : alcance.AlcanceGlobalConsulta;
+            if (!permitido)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "No tiene permiso para acceder a esta orden de compra.");
+            }
         }
     }
 }

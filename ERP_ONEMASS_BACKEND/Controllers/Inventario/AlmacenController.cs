@@ -1,6 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -23,112 +24,83 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
         }
 
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] bool soloActivos = false, [FromQuery] int? sucursalId = null)
-            => Ok(await _daAlmacen.ListarAsync(soloActivos, sucursalId));
+        public Task<IActionResult> Listar([FromQuery] bool soloActivos = false, [FromQuery] int? sucursalId = null)
+            => EjecutarAsync(async () => Ok(await _daAlmacen.ListarAsync(soloActivos, sucursalId)));
 
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> Obtener(int id)
-        {
-            var almacen = await _daAlmacen.ObtenerAsync(id);
-            return almacen is null ? NotFound(new { mensaje = $"No existe el almacén {id}." }) : Ok(almacen);
-        }
+        public Task<IActionResult> Obtener(int id)
+            => EjecutarAsync(async () =>
+            {
+                var almacen = await _daAlmacen.ObtenerAsync(id);
+                return almacen is null ? NotFound(new { mensaje = $"No existe el almacén {id}." }) : Ok(almacen);
+            });
 
         [HttpPost]
-        public async Task<IActionResult> Crear([FromBody] AlmacenGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> Crear([FromBody] AlmacenGuardarDto dto)
+            => EjecutarAsync(async () =>
             {
                 var creado = await _daAlmacen.CrearAsync(dto);
                 return CreatedAtAction(nameof(Obtener), new { id = creado.Id }, creado);
-            }
-            catch (ArgumentException ex) { return BadRequest(new { mensaje = ex.Message }); }
-            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+            });
 
         [HttpPut("{id:int}")]
-        public async Task<IActionResult> Editar(int id, [FromBody] AlmacenGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> Editar(int id, [FromBody] AlmacenGuardarDto dto)
+            => EjecutarAsync(async () =>
             {
                 var editado = await _daAlmacen.EditarAsync(id, dto);
                 return editado is null ? NotFound(new { mensaje = $"No existe el almacén {id}." }) : Ok(editado);
-            }
-            catch (ArgumentException ex) { return BadRequest(new { mensaje = ex.Message }); }
-            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+            });
 
         [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Desactivar(int id)
-        {
-            try
-            {
-                return await _daAlmacen.DesactivarAsync(id)
+        public Task<IActionResult> Desactivar(int id)
+            => EjecutarAsync(async () =>
+                await _daAlmacen.DesactivarAsync(id)
                     ? Ok(new { mensaje = "Almacén dado de baja." })
-                    : NotFound(new { mensaje = $"No existe el almacén {id}." });
-            }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+                    : NotFound(new { mensaje = $"No existe el almacén {id}." }));
 
         // -------------------------- Zonas --------------------------
 
         [HttpGet("{id:int}/zonas")]
-        public async Task<IActionResult> ListarZonas(int id, [FromQuery] bool soloActivas = false)
-            => Ok(await _daAlmacen.ListarZonasAsync(id, soloActivas));
+        public Task<IActionResult> ListarZonas(int id, [FromQuery] bool soloActivas = false)
+            => EjecutarAsync(async () => Ok(await _daAlmacen.ListarZonasAsync(id, soloActivas)));
 
         [HttpPost("{id:int}/zonas")]
-        public async Task<IActionResult> CrearZona(int id, [FromBody] ZonaGuardarDto dto)
-        {
-            try { return Ok(await _daAlmacen.CrearZonaAsync(id, dto)); }
-            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+        public Task<IActionResult> CrearZona(int id, [FromBody] ZonaGuardarDto dto)
+            => EjecutarAsync(async () => Ok(await _daAlmacen.CrearZonaAsync(id, dto)));
 
         [HttpPut("zonas/{zonaId:int}")]
-        public async Task<IActionResult> EditarZona(int zonaId, [FromBody] ZonaGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> EditarZona(int zonaId, [FromBody] ZonaGuardarDto dto)
+            => EjecutarAsync(async () =>
             {
                 var zona = await _daAlmacen.EditarZonaAsync(zonaId, dto);
                 return zona is null ? NotFound(new { mensaje = $"No existe la zona {zonaId}." }) : Ok(zona);
-            }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+            });
 
         // ----------------------- Ubicaciones -----------------------
 
         [HttpGet("{id:int}/ubicaciones")]
-        public async Task<IActionResult> ListarUbicaciones(
+        public Task<IActionResult> ListarUbicaciones(
             int id, [FromQuery] string? condicion = null, [FromQuery] bool soloActivas = true)
-            => Ok(await _daAlmacen.ListarUbicacionesAsync(id, condicion, soloActivas));
+            => EjecutarAsync(async () => Ok(await _daAlmacen.ListarUbicacionesAsync(id, condicion, soloActivas)));
 
         [HttpPost("ubicaciones")]
-        public async Task<IActionResult> CrearUbicacion([FromBody] UbicacionGuardarDto dto)
-        {
-            try { return Ok(await _daAlmacen.CrearUbicacionAsync(dto)); }
-            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+        public Task<IActionResult> CrearUbicacion([FromBody] UbicacionGuardarDto dto)
+            => EjecutarAsync(async () => Ok(await _daAlmacen.CrearUbicacionAsync(dto)));
 
         [HttpPut("ubicaciones/{ubicacionId:int}")]
-        public async Task<IActionResult> EditarUbicacion(int ubicacionId, [FromBody] UbicacionGuardarDto dto)
-        {
-            try
+        public Task<IActionResult> EditarUbicacion(int ubicacionId, [FromBody] UbicacionGuardarDto dto)
+            => EjecutarAsync(async () =>
             {
                 var ubicacion = await _daAlmacen.EditarUbicacionAsync(ubicacionId, dto);
                 return ubicacion is null ? NotFound(new { mensaje = $"No existe la ubicación {ubicacionId}." }) : Ok(ubicacion);
-            }
-            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
-            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
-        }
+            });
 
         // ------------- Clasificación y ubicación de mercadería -------------
 
         [HttpGet("ordenes-pendientes")]
-        public async Task<IActionResult> OrdenesPendientes(
-            [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null)
-            => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra));
+        public Task<IActionResult> OrdenesPendientes(
+            [FromQuery] int? almacenId = null, [FromQuery] string? ordenCompra = null, [FromQuery] int? sucursalId = null)
+            => EjecutarAsync(async () => Ok(await _daInventario.ListarOrdenesPendientesAsync(almacenId, ordenCompra, sucursalId)));
 
         [HttpPost("ubicar-mercaderia")]
         [Authorize(Roles = RolesUbicacion)]
@@ -163,6 +135,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
                     resultado
                 });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (UnauthorizedAccessException ex)
             {
                 return StatusCode(
@@ -174,6 +147,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Inventario
             {
                 return Conflict(new { mensaje = "Otro usuario modificó el stock al mismo tiempo. Vuelve a intentar." });
             }
+        }
+
+        private async Task<IActionResult> EjecutarAsync(Func<Task<IActionResult>> accion)
+        {
+            try { return await accion(); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
+            catch (ArgumentException ex) { return BadRequest(new { mensaje = ex.Message }); }
+            catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
+            catch (InvalidOperationException ex) { return Conflict(new { mensaje = ex.Message }); }
         }
     }
 }

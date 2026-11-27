@@ -1,6 +1,7 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,13 +30,22 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             StatusCodes.Status200OK
         )]
         public async Task<IActionResult> Listar(
+            [FromQuery] int? sucursalId,
             CancellationToken cancellationToken)
         {
-            var cuentas = await _daCuentaPorPagar.ListarAsync(
-                cancellationToken
-            );
+            try
+            {
+                var cuentas = await _daCuentaPorPagar.ListarAsync(
+                    cancellationToken,
+                    sucursalId
+                );
 
-            return Ok(cuentas);
+                return Ok(cuentas);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpGet("{id:long}")]
@@ -45,6 +55,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             StatusCodes.Status200OK
         )]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Obtener(
             long id,
@@ -58,20 +69,28 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 });
             }
 
-            var cuenta = await _daCuentaPorPagar.ObtenerPorIdAsync(
-                id,
-                cancellationToken
-            );
-
-            if (cuenta is null)
+            try
             {
-                return NotFound(new
-                {
-                    mensaje = "Cuenta por pagar no encontrada."
-                });
-            }
+                var cuenta = await _daCuentaPorPagar.ObtenerPorIdAsync(
+                    id,
+                    cancellationToken,
+                    lanzarSiFueraDeAlcance: true
+                );
 
-            return Ok(cuenta);
+                if (cuenta is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje = "Cuenta por pagar no encontrada."
+                    });
+                }
+
+                return Ok(cuenta);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
     }
 }

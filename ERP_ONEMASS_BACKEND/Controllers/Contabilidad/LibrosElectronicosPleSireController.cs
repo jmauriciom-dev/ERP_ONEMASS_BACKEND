@@ -70,13 +70,13 @@ public sealed class LibrosElectronicosPleSireController : ControllerBase
 
     [HttpGet("prevalidacion")]
     [Authorize(Roles = RolesLectura)]
-    public Task<IActionResult> Prevalidar([FromQuery] string codigoLibro, [FromQuery] int anio, [FromQuery] int mes, CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.PrevalidarAsync(codigoLibro, anio, mes, cancellationToken)), "prevalidar libro electrónico");
+    public Task<IActionResult> Prevalidar([FromQuery] string codigoLibro, [FromQuery] int anio, [FromQuery] int mes, [FromQuery] int? sucursalId = null, CancellationToken cancellationToken = default) =>
+        EjecutarAsync(async () => Ok(await _service.PrevalidarAsync(codigoLibro, anio, mes, cancellationToken, sucursalId)), "prevalidar libro electrónico");
 
     [HttpGet("conciliacion")]
     [Authorize(Roles = RolesLectura)]
-    public Task<IActionResult> Conciliar([FromQuery] int anio, [FromQuery] int mes, CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ConciliarPeriodoAsync(anio, mes, cancellationToken)), "conciliar período tributario-contable");
+    public Task<IActionResult> Conciliar([FromQuery] int anio, [FromQuery] int mes, [FromQuery] int? sucursalId = null, CancellationToken cancellationToken = default) =>
+        EjecutarAsync(async () => Ok(await _service.ConciliarPeriodoAsync(anio, mes, cancellationToken, sucursalId)), "conciliar período tributario-contable");
 
     [HttpPost("generaciones")]
     [Authorize(Roles = RolesOperacion)]

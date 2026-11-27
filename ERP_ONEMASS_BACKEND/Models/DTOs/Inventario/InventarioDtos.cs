@@ -135,6 +135,9 @@ namespace ERP_ONEMASS_BACKEND.Models.DTOs.Inventario
 
     public class RegularizarDiferenciaDto
     {
+        public int? SucursalId { get; set; }
+
+        public int? AlmacenId { get; set; }
 
         [Required, MaxLength(40)] public string Motivo { get; set; } = "AUDITORIA";
 

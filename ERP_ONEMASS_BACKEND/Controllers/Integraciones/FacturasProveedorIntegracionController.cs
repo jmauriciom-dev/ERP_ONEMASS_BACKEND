@@ -6,6 +6,7 @@ using ERP_ONEMASS_BACKEND.Models.DTOs.Integraciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Services.Comprobantes;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,12 +25,16 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
         private readonly LectorFacturaXmlService
             _lectorXml;
 
+        private readonly ISucursalScopeService? _sucursalScope;
+
         public FacturasProveedorIntegracionController(
             ApplicationDbContext context,
-            LectorFacturaXmlService lectorXml)
+            LectorFacturaXmlService lectorXml,
+            ISucursalScopeService? sucursalScope = null)
         {
             _context = context;
             _lectorXml = lectorXml;
+            _sucursalScope = sucursalScope;
         }
 
         // =====================================================
@@ -438,53 +443,93 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
         [HttpGet]
         public async Task<IActionResult> Listar(
-            CancellationToken cancellationToken)
+            [FromQuery] int? sucursalId = null,
+            CancellationToken cancellationToken = default)
         {
-            var documentos =
-                await _context.DocumentoProveedorRecibido
-                    .AsNoTracking()
-                    .OrderByDescending(
-                        x => x.FechaRecepcionUtc
-                    )
-                    .Select(x => new
+            try
+            {
+                var query = _context.DocumentoProveedorRecibido.AsNoTracking();
+
+                if (_sucursalScope is not null && User?.Identity?.IsAuthenticated == true)
+                {
+                    if (sucursalId.HasValue)
                     {
-                        x.DocumentoProveedorRecibidoId,
+                        await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+                        query = query.Where(x =>
+                            x.ComprobanteProveedor != null &&
+                            ((x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                             (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value)));
+                    }
+                    else
+                    {
+                        var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                        if (!alcance.AlcanceGlobalConsulta)
+                        {
+                            var permitidas = alcance.SucursalesConsultaIds;
+                            query = query.Where(x =>
+                                x.ComprobanteProveedor != null &&
+                                ((x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
+                                 (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.OrdenCompra.SucursalId.Value))));
+                        }
+                    }
+                }
+                else if (sucursalId.HasValue)
+                {
+                    query = query.Where(x =>
+                        x.ComprobanteProveedor != null &&
+                        ((x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                         (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value)));
+                }
 
-                        x.ProveedorId,
+                var documentos =
+                    await query
+                        .OrderByDescending(
+                            x => x.FechaRecepcionUtc
+                        )
+                        .Select(x => new
+                        {
+                            x.DocumentoProveedorRecibidoId,
 
-                        proveedorRuc =
-                            x.Proveedor != null
-                                ? x.Proveedor.Ruc
-                                : null,
+                            x.ProveedorId,
 
-                        proveedorNombre =
-                            x.Proveedor != null
-                                ? x.Proveedor.RazonSocial
-                                : null,
+                            proveedorRuc =
+                                x.Proveedor != null
+                                    ? x.Proveedor.Ruc
+                                    : null,
 
-                        x.ComprobanteProveedorId,
+                            proveedorNombre =
+                                x.Proveedor != null
+                                    ? x.Proveedor.RazonSocial
+                                    : null,
 
-                        x.FechaRecepcionUtc,
+                            x.ComprobanteProveedorId,
 
-                        x.NombreArchivoOriginal,
+                            x.FechaRecepcionUtc,
 
-                        x.TamanoBytes,
+                            x.NombreArchivoOriginal,
 
-                        EstadoProcesamiento =
-                            x.EstadoProcesamiento
-                                .ToString(),
+                            x.TamanoBytes,
 
-                        CanalRecepcion =
-                            x.CanalRecepcion
-                                .ToString(),
+                            EstadoProcesamiento =
+                                x.EstadoProcesamiento
+                                    .ToString(),
 
-                        x.IdempotencyKey,
+                            CanalRecepcion =
+                                x.CanalRecepcion
+                                    .ToString(),
 
-                        x.MensajeError
-                    })
-                    .ToListAsync(cancellationToken);
+                            x.IdempotencyKey,
 
-            return Ok(documentos);
+                            x.MensajeError
+                        })
+                        .ToListAsync(cancellationToken);
+
+                return Ok(documentos);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         // =====================================================
@@ -514,6 +559,32 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                     mensaje =
                         "El documento recibido no existe."
                 });
+            }
+
+            if (_sucursalScope is not null && User?.Identity?.IsAuthenticated == true)
+            {
+                try
+                {
+                    if (documento.ComprobanteProveedorId.HasValue)
+                    {
+                        var compSucursalId = await _context.ComprobanteProveedor
+                            .AsNoTracking()
+                            .Where(c => c.ComprobanteProveedorId == documento.ComprobanteProveedorId.Value)
+                            .Select(c => c.Recepcion != null
+                                ? c.Recepcion.SucursalId
+                                : (c.OrdenCompra != null ? c.OrdenCompra.SucursalId : (int?)null))
+                            .FirstOrDefaultAsync(cancellationToken);
+
+                        if (compSucursalId.HasValue)
+                            await _sucursalScope.ValidarConsultaSucursalAsync(compSucursalId.Value, cancellationToken);
+                        else if (!(await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken)).AlcanceGlobalConsulta)
+                            throw new AlcanceSucursalException(TipoErrorAlcanceSucursal.AccesoDenegado, "No tiene alcance sobre este documento.");
+                    }
+                }
+                catch (AlcanceSucursalException ex)
+                {
+                    return ex.MapearErrorHttp();
+                }
             }
 
             FacturaXmlExtraida factura;
@@ -936,6 +1007,15 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                 );
             }
 
+            if (_sucursalScope is not null && User?.Identity?.IsAuthenticated == true)
+            {
+                var sucursalDoc = recepcion.SucursalId ?? ordenCompra.SucursalId;
+                if (sucursalDoc.HasValue)
+                    await _sucursalScope.ValidarOperacionSucursalAsync(sucursalDoc.Value, cancellationToken);
+                else if (!(await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken)).AlcanceGlobalOperacion)
+                    throw new AlcanceSucursalException(TipoErrorAlcanceSucursal.AccesoDenegado, "No tiene alcance operativo sobre este documento.");
+            }
+
             var tipoComprobanteExiste =
                 await _context.TipoComprobante
                     .AnyAsync(
@@ -1227,6 +1307,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                 });
 
                 return Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {

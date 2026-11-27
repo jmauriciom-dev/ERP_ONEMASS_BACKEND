@@ -1,5 +1,6 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers
@@ -15,11 +16,18 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             _daPedido = daPedido;
         }
 
-        // GET api/pedidos-reposicion?estado=REGISTRADO
+        // GET api/pedidos-reposicion?estado=REGISTRADO&sucursalId=1
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado)
+        public async Task<IActionResult> Listar([FromQuery] string? estado, [FromQuery] int? sucursalId = null)
         {
-            return Ok(await _daPedido.ListarAsync(estado));
+            try
+            {
+                return Ok(await _daPedido.ListarAsync(estado, sucursalId));
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpGet("{id:long}")]
@@ -34,6 +42,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             {
                 var pedido = await _daPedido.CrearAsync(dto);
                 return CreatedAtAction(nameof(Obtener), new { id = pedido.Id }, pedido);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {
@@ -90,6 +102,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 }
 
                 return Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {

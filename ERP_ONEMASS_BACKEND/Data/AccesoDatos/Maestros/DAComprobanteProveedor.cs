@@ -16,12 +16,25 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         }
 
         public async Task<List<ComprobanteProveedorListaDto>>
-    ListarAsync()
+    ListarAsync(int? sucursalId = null)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
             var query = _context.ComprobanteProveedor.AsNoTracking();
-            if (!alcance.AlcanceGlobalConsulta)
-                query = query.Where(x => x.Recepcion != null && x.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.Recepcion.SucursalId.Value));
+
+            if (sucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                query = query.Where(x =>
+                    (x.Recepcion != null && x.Recepcion.SucursalId == sucursalId.Value) ||
+                    (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId == sucursalId.Value));
+            }
+            else if (!alcance.AlcanceGlobalConsulta)
+            {
+                var permitidas = alcance.SucursalesConsultaIds;
+                query = query.Where(x =>
+                    (x.Recepcion != null && x.Recepcion.SucursalId.HasValue && permitidas.Contains(x.Recepcion.SucursalId.Value)) ||
+                    (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.OrdenCompra.SucursalId.Value)));
+            }
 
             return await query
                 .OrderByDescending(
@@ -55,14 +68,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         }
 
         public async Task<ComprobanteProveedorListaDto?>
-     ObtenerPorIdAsync(long id)
+     ObtenerPorIdAsync(long id, bool lanzarSiFueraDeAlcance = false)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
-            var query = _context.ComprobanteProveedor.AsNoTracking();
-            if (!alcance.AlcanceGlobalConsulta)
-                query = query.Where(x => x.Recepcion != null && x.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.Recepcion.SucursalId.Value));
+            var compMeta = await _context.ComprobanteProveedor.AsNoTracking()
+                .Where(x => x.ComprobanteProveedorId == id)
+                .Select(x => new
+                {
+                    SucursalId = x.Recepcion != null
+                        ? x.Recepcion.SucursalId
+                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null)
+                })
+                .FirstOrDefaultAsync();
 
-            return await query
+            if (compMeta is null) return null;
+
+            if (!alcance.AlcanceGlobalConsulta)
+            {
+                var tieneAcceso = compMeta.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(compMeta.SucursalId.Value);
+                if (!tieneAcceso)
+                {
+                    if (lanzarSiFueraDeAlcance)
+                    {
+                        throw new AlcanceSucursalException(
+                            TipoErrorAlcanceSucursal.AccesoDenegado,
+                            "No tiene permiso para consultar el comprobante de proveedor de esta sucursal.");
+                    }
+
+                    return null;
+                }
+            }
+
+            return await _context.ComprobanteProveedor.AsNoTracking()
                 .Where(x =>
                     x.ComprobanteProveedorId == id
                 )

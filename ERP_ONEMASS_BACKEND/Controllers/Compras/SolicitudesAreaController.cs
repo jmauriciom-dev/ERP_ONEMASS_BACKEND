@@ -25,8 +25,8 @@ public sealed class SolicitudesAreaController(
     private int UsuarioId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet]
-    public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken) =>
-        Ejecutar(async () => Ok(await solicitudes.ListarAsync(estado, UsuarioId, cancellationToken)));
+    public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken = default, [FromQuery] int? sucursalId = null) =>
+        Ejecutar(async () => Ok(await solicitudes.ListarAsync(estado, UsuarioId, cancellationToken, sucursalId)));
 
     [HttpGet("{id:long}")]
     public Task<IActionResult> Obtener(long id, CancellationToken cancellationToken) =>
