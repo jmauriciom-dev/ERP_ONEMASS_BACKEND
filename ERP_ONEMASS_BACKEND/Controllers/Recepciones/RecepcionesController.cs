@@ -84,19 +84,21 @@ public class RecepcionesController : ControllerBase
     }
 
     [HttpGet]
-    public Task<IActionResult> Listar([FromQuery] string? estado)
-        => Ejecutar(() => _da.ListarAsync(estado));
+    public Task<IActionResult> Listar([FromQuery] string? estado, [FromQuery] int? sucursalId = null)
+        => Ejecutar(() => _da.ListarAsync(estado, sucursalId));
 
     [HttpGet("bandeja")]
     public Task<IActionResult> ListarBandeja(
         [FromQuery] string? estado,
         [FromQuery] string? buscarTexto,
-        [FromQuery] int pagina = 1)
+        [FromQuery] int pagina = 1,
+        [FromQuery] int? sucursalId = null)
         => Ejecutar(() => _da.ListarBandejaAsync(
             estado,
             buscarTexto,
             pagina,
-            registrosPorPagina: 15));
+            registrosPorPagina: 15,
+            sucursalId));
 
     [HttpGet("{id:long}")]
     public Task<IActionResult> Obtener(long id)
@@ -107,8 +109,8 @@ public class RecepcionesController : ControllerBase
                 : Ok(recepcion));
 
     [HttpGet("almacenes")]
-    public Task<IActionResult> Almacenes()
-        => Ejecutar(() => _cierre.ListarAlmacenesAsync());
+    public Task<IActionResult> Almacenes([FromQuery] int? sucursalId = null)
+        => Ejecutar(() => _cierre.ListarAlmacenesAsync(sucursalId));
 
     [HttpGet("{id:long}/bitacora")]
     public Task<IActionResult> Bitacora(long id)
@@ -119,12 +121,12 @@ public class RecepcionesController : ControllerBase
         => Ejecutar(() => _cierre.ObtenerResumenAsync(id));
 
     [HttpGet("ordenes-pendientes")]
-    public Task<IActionResult> OrdenesPendientes()
-        => Ejecutar(() => _documental.ListarOrdenesPendientesAsync());
+    public Task<IActionResult> OrdenesPendientes([FromQuery] int? sucursalId = null)
+        => Ejecutar(() => _documental.ListarOrdenesPendientesAsync(sucursalId));
 
     [HttpGet("dashboard-kpis")]
-    public Task<IActionResult> ObtenerDashboardKpis()
-        => Ejecutar(() => _da.ObtenerDashboardKpisAsync());
+    public Task<IActionResult> ObtenerDashboardKpis([FromQuery] int? sucursalId = null)
+        => Ejecutar(() => _da.ObtenerDashboardKpisAsync(sucursalId));
 
     [HttpPost]
     [Authorize(Roles = RolesOperacion)]

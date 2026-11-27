@@ -32,12 +32,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         }
 
         public async Task<List<ProgramacionPagoListaDto>> ListarAsync(
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? sucursalId = null)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
             var query = _context.ProgramacionPago.AsNoTracking();
-            if (!alcance.AlcanceGlobalConsulta)
-                query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d => d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.Value)));
+
+            if (sucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+                query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d =>
+                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value)));
+            }
+            else if (!alcance.AlcanceGlobalConsulta)
+            {
+                var permitidas = alcance.SucursalesConsultaIds;
+                query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d =>
+                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
+                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.Value))));
+            }
 
             var rows = await query
                 .OrderByDescending(x => x.FechaProgramacion)
@@ -451,14 +465,29 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
 
         private async Task<bool> PuedeConsultarProgramacionAsync(long id, CancellationToken cancellationToken)
         {
+            var existe = await _context.ProgramacionPago.AsNoTracking()
+                .AnyAsync(p => p.ProgramacionPagoId == id, cancellationToken);
+            if (!existe) return false;
+
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
             if (alcance.AlcanceGlobalConsulta) return true;
             var sucursales = await _context.ProgramacionPagoDetalle
                 .Where(x => x.ProgramacionPagoId == id)
-                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion != null
+                    ? x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId
+                    : (x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null ? x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null))
                 .Distinct()
                 .ToListAsync(cancellationToken);
-            return sucursales.Count > 0 && sucursales.All(x => x.HasValue && alcance.SucursalesConsultaIds.Contains(x.Value));
+
+            var autorizado = sucursales.Count > 0 && sucursales.All(x => x.HasValue && alcance.SucursalesConsultaIds.Contains(x.Value));
+            if (!autorizado)
+            {
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "No tiene permiso para consultar la programación de pago de esta sucursal.");
+            }
+
+            return true;
         }
 
         private static DecisionAutorizacionPagoRespuestaDto CrearRespuestaDecision(

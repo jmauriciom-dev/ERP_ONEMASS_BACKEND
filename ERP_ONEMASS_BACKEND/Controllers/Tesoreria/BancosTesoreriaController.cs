@@ -36,8 +36,9 @@ public class BancosTesoreriaController : TesoreriaControllerBase
         [FromQuery] int? cuentaBancariaId,
         [FromQuery] DateOnly? desde,
         [FromQuery] DateOnly? hasta,
+        [FromQuery] int? sucursalId,
         CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ListarMovimientosBancariosAsync(cuentaBancariaId, desde, hasta, cancellationToken)),
+        EjecutarAsync(async () => Ok(await _service.ListarMovimientosBancariosAsync(cuentaBancariaId, desde, hasta, cancellationToken, sucursalId)),
             _logger, "No fue posible listar los movimientos bancarios.");
 
     [HttpGet("/api/movimientos-bancarios/{id:long}")]
@@ -82,8 +83,8 @@ public class BancosTesoreriaController : TesoreriaControllerBase
 
     [HttpGet("/api/transferencias-bancarias")]
     [Authorize(Roles = RolesLecturaTesoreria)]
-    public Task<IActionResult> ListarTransferencias(CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ListarTransferenciasAsync(cancellationToken)),
+    public Task<IActionResult> ListarTransferencias([FromQuery] int? sucursalId, CancellationToken cancellationToken) =>
+        EjecutarAsync(async () => Ok(await _service.ListarTransferenciasAsync(cancellationToken, sucursalId)),
             _logger, "No fue posible listar las transferencias bancarias.");
 
     [HttpGet("/api/transferencias-bancarias/{id:long}")]
@@ -139,8 +140,8 @@ public class BancosTesoreriaController : TesoreriaControllerBase
 
     [HttpGet("/api/comisiones-bancarias")]
     [Authorize(Roles = RolesLecturaTesoreria)]
-    public Task<IActionResult> ListarComisiones([FromQuery] int? cuentaBancariaId, CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ListarComisionesAsync(cuentaBancariaId, cancellationToken)),
+    public Task<IActionResult> ListarComisiones([FromQuery] int? cuentaBancariaId, [FromQuery] int? sucursalId, CancellationToken cancellationToken) =>
+        EjecutarAsync(async () => Ok(await _service.ListarComisionesAsync(cuentaBancariaId, cancellationToken, sucursalId)),
             _logger, "No fue posible listar las comisiones bancarias.");
 
     [HttpPost("/api/comisiones-bancarias")]

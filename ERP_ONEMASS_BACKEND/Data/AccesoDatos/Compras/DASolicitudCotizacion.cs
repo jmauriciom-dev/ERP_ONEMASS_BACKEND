@@ -1,6 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Compras;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 
@@ -17,20 +18,51 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
 
         private readonly ApplicationDbContext _context;
         private readonly DAOrdenCompra _daOrdenCompra;
+        private readonly ISucursalScopeService? _sucursalScope;
 
-        public DASolicitudCotizacion(ApplicationDbContext context, DAOrdenCompra daOrdenCompra)
+        public DASolicitudCotizacion(
+            ApplicationDbContext context,
+            DAOrdenCompra daOrdenCompra,
+            ISucursalScopeService? sucursalScope = null)
         {
             _context = context;
             _daOrdenCompra = daOrdenCompra;
+            _sucursalScope = sucursalScope;
         }
 
         // ---------- Consultas ----------
 
-        public async Task<List<SolicitudCotizacionListaDto>> ListarAsync(string? estado)
+        public async Task<List<SolicitudCotizacionListaDto>> ListarAsync(string? estado, int? sucursalId = null)
         {
             var consulta = _context.SolicitudCotizacion
                 .AsNoTracking()
                 .Where(s => s.Habilitado);
+
+            if (_sucursalScope is not null)
+            {
+                if (sucursalId.HasValue)
+                {
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                    consulta = consulta.Where(s =>
+                        s.Solicitudes.Any(b => b.SolicitudPedido.SucursalId == sucursalId.Value));
+                }
+                else
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                    if (!alcance.AlcanceGlobalConsulta)
+                    {
+                        var permitidas = alcance.SucursalesConsultaIds;
+                        consulta = consulta.Where(s =>
+                            s.Solicitudes.Any(b => b.SolicitudPedido.SucursalId.HasValue && permitidas.Contains(b.SolicitudPedido.SucursalId.Value)) &&
+                            s.Solicitudes.All(b => b.SolicitudPedido.SucursalId.HasValue && permitidas.Contains(b.SolicitudPedido.SucursalId.Value)));
+                    }
+                }
+            }
+            else if (sucursalId.HasValue)
+            {
+                consulta = consulta.Where(s =>
+                    s.Solicitudes.Any(b => b.SolicitudPedido.SucursalId == sucursalId.Value));
+            }
 
             if (!string.IsNullOrWhiteSpace(estado))
             {
@@ -64,6 +96,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync(x => x.Id == id && x.Habilitado);
 
             if (s is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(s, operacion: false);
 
             var activas = s.Cotizaciones
                 .Where(c => c.Estado != EstadoCotizacion.Descartada)
@@ -112,12 +146,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
             var s = await _context.SolicitudCotizacion
                 .AsNoTracking()
                 .Include(x => x.Items)
+                .Include(x => x.Solicitudes).ThenInclude(b => b.SolicitudPedido)
                 .Include(x => x.Cotizaciones).ThenInclude(c => c.Proveedor)
                 .Include(x => x.Cotizaciones).ThenInclude(c => c.Detalles)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(x => x.Id == id && x.Habilitado);
 
             if (s is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(s, operacion: false);
 
             var cotizaciones = s.Cotizaciones
                 .Where(c => c.Estado != EstadoCotizacion.Descartada)
@@ -220,6 +257,27 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                     "Asigna una sucursal a las solicitudes de materiales o activos antes de cotizar.");
             }
 
+            if (_sucursalScope is not null)
+            {
+                foreach (var solPedido in solicitudes)
+                {
+                    if (solPedido.SucursalId.HasValue)
+                    {
+                        await _sucursalScope.ValidarOperacionSucursalAsync(solPedido.SucursalId.Value);
+                    }
+                    else
+                    {
+                        var alc = await _sucursalScope.ObtenerAlcanceActualAsync();
+                        if (!alc.AlcanceGlobalOperacion)
+                        {
+                            throw new AlcanceSucursalException(
+                                TipoErrorAlcanceSucursal.AccesoDenegado,
+                                "No tiene alcance para consolidar solicitudes sin sucursal asignada.");
+                        }
+                    }
+                }
+            }
+
             var proveedoresOk = await _context.Proveedor
                 .AsNoTracking()
                 .CountAsync(p => proveedorIds.Contains(p.ProveedorId) && p.Habilitado);
@@ -298,12 +356,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         {
             var solicitud = await _context.SolicitudCotizacion
                 .Include(s => s.Items)
+                .Include(s => s.Solicitudes).ThenInclude(b => b.SolicitudPedido)
                 .Include(s => s.Proveedores)
                 .Include(s => s.Cotizaciones)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: true);
 
             if (solicitud.Estado != EstadoSolicitudCotizacion.Abierta
                 && solicitud.Estado != EstadoSolicitudCotizacion.Cotizada)
@@ -442,10 +503,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         public async Task<SolicitudCotizacionDto?> SeleccionarAsync(long id, SeleccionarCotizacionDto dto, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Solicitudes).ThenInclude(b => b.SolicitudPedido)
                 .Include(s => s.Cotizaciones)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: true);
 
             if (solicitud.Estado != EstadoSolicitudCotizacion.Cotizada)
             {
@@ -490,9 +555,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
         public async Task<SolicitudCotizacionDto?> AprobarComiteAsync(long id, int? actorId = null)
         {
             var solicitud = await _context.SolicitudCotizacion
+                .Include(s => s.Solicitudes).ThenInclude(b => b.SolicitudPedido)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: true);
 
             if (solicitud.Estado != EstadoSolicitudCotizacion.Seleccionada)
             {
@@ -522,6 +591,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: true);
 
             if (solicitud.Estado != EstadoSolicitudCotizacion.Seleccionada)
             {
@@ -568,6 +639,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
 
             if (solicitud is null) return null;
+
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: true);
 
             if (solicitud.Estado != EstadoSolicitudCotizacion.Adjudicada
                 && solicitud.Estado != EstadoSolicitudCotizacion.ConOrdenCompra)
@@ -739,6 +812,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .Include(s => s.Items).Include(s => s.Solicitudes).ThenInclude(x => x.SolicitudPedido)
                 .FirstOrDefaultAsync(s => s.Id == id && s.Habilitado);
             if (solicitud is null) return null;
+            await ValidarAlcanceSolicitudAsync(solicitud, operacion: false);
             var previas = await _context.OrdenCompra.AsNoTracking().Include(o => o.Detalles)
                 .Where(o => (o.SolicitudCotizacionId == id || o.Id == solicitud.OrdenCompraId)
                             && o.Estado != EstadoOC.Anulada).ToListAsync();
@@ -778,6 +852,34 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras
                 .FirstOrDefaultAsync();
 
             return ComprasUtil.SiguienteNumero(prefijo, ultimo);
+        }
+
+        private async Task ValidarAlcanceSolicitudAsync(SolicitudCotizacion solicitud, bool operacion)
+        {
+            if (_sucursalScope is null) return;
+
+            var sucursales = solicitud.Solicitudes
+                .Select(x => x.SolicitudPedido.SucursalId)
+                .Distinct()
+                .ToList();
+
+            if (sucursales.Count == 0 || sucursales.Any(s => !s.HasValue))
+            {
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                var permitido = operacion ? alcance.AlcanceGlobalOperacion : alcance.AlcanceGlobalConsulta;
+                if (!permitido)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "No tiene permiso para acceder a esta solicitud de cotización.");
+                }
+            }
+
+            foreach (var suc in sucursales.Where(s => s.HasValue).Select(s => s!.Value))
+            {
+                if (operacion) await _sucursalScope.ValidarOperacionSucursalAsync(suc);
+                else await _sucursalScope.ValidarConsultaSucursalAsync(suc);
+            }
         }
     }
 }

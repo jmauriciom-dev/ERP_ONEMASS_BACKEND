@@ -2,6 +2,7 @@
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
@@ -24,25 +25,23 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         private int ActorId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private bool EsGeneral => User.IsInRole(RolesErp.AccesoGeneralPruebas);
 
-        // GET api/ordenes-compra?estado=EMITIDA
+        // GET api/ordenes-compra?estado=EMITIDA&sucursalId=1
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado)
+        public async Task<IActionResult> Listar([FromQuery] string? estado, [FromQuery] int? sucursalId = null)
         {
-            return Ok(await _daOrdenCompra.ListarAsync(estado));
+            try
+            {
+                return Ok(await _daOrdenCompra.ListarAsync(estado, sucursalId));
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpGet("{id:long}")]
-        public async Task<IActionResult> Obtener(long id)
-        {
-            var orden = await _daOrdenCompra.ObtenerAsync(id);
-
-            if (orden is null)
-            {
-                return NotFound(new { mensaje = "Orden de compra no encontrada." });
-            }
-
-            return Ok(orden);
-        }
+        public Task<IActionResult> Obtener(long id)
+            => Ejecutar(() => _daOrdenCompra.ObtenerAsync(id));
 
         [HttpPut("{id:long}")]
         public Task<IActionResult> Actualizar(long id, [FromBody] OrdenCompraGuardarDto dto)
@@ -95,6 +94,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 }
 
                 return Ok(orden);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {

@@ -873,15 +873,35 @@ public sealed class CajaFondoFijoService
         }, cancellationToken);
     }
 
-    public async Task<List<RendicionFondoFijoDto>> ListarRendicionesAsync(int? fondoFijoId, CancellationToken cancellationToken)
+    public async Task<List<RendicionFondoFijoDto>> ListarRendicionesAsync(int? fondoFijoId, CancellationToken cancellationToken, int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+
         var query = _context.RendicionFondoFijo.AsNoTracking().Where(r => r.Habilitado);
 
         if (fondoFijoId.HasValue)
-            query = query.Where(r => r.FondoFijoId == fondoFijoId.Value);
+        {
+            var fondo = await _context.FondoFijo.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.FondoFijoId == fondoFijoId.Value && f.Habilitado, cancellationToken);
+            if (fondo is not null)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(fondo.SucursalId, cancellationToken);
+                if (sucursalId.HasValue && fondo.SucursalId != sucursalId.Value)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "El fondo fijo solicitado pertenece a otra sucursal.");
+                }
+            }
 
-        if (!alcance.AlcanceGlobalConsulta)
+            query = query.Where(r => r.FondoFijoId == fondoFijoId.Value);
+        }
+
+        if (sucursalId.HasValue)
+            query = query.Where(r => r.SucursalId == sucursalId.Value);
+        else if (!alcance.AlcanceGlobalConsulta)
             query = query.Where(r => alcance.SucursalesConsultaIds.Contains(r.SucursalId));
 
         var items = await query

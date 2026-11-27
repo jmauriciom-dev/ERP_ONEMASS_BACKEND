@@ -1,6 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Distribucion;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
@@ -14,19 +15,49 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
     public class DAPedidoReposicion
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService? _sucursalScope;
 
-        public DAPedidoReposicion(ApplicationDbContext context)
+        public DAPedidoReposicion(ApplicationDbContext context, ISucursalScopeService? sucursalScope = null)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         // ---------- Consultas ----------
 
-        public async Task<List<PedidoReposicionListaDto>> ListarAsync(string? estado)
+        public async Task<List<PedidoReposicionListaDto>> ListarAsync(string? estado, int? sucursalId = null)
         {
             var consulta = _context.PedidoReposicion
                 .AsNoTracking()
                 .Where(p => p.Habilitado);
+
+            if (_sucursalScope is not null)
+            {
+                if (sucursalId.HasValue)
+                {
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                    consulta = consulta.Where(p =>
+                        p.AlmacenOrigen.SucursalId == sucursalId.Value ||
+                        p.AlmacenDestino.SucursalId == sucursalId.Value);
+                }
+                else
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                    if (!alcance.AlcanceGlobalConsulta)
+                    {
+                        var permitidas = alcance.SucursalesConsultaIds;
+                        consulta = consulta.Where(p =>
+                            (p.AlmacenOrigen.SucursalId.HasValue && permitidas.Contains(p.AlmacenOrigen.SucursalId.Value)) ||
+                            (p.AlmacenDestino.SucursalId.HasValue && permitidas.Contains(p.AlmacenDestino.SucursalId.Value)));
+                    }
+                }
+            }
+            else if (sucursalId.HasValue)
+            {
+                consulta = consulta.Where(p =>
+                    p.AlmacenOrigen.SucursalId == sucursalId.Value ||
+                    p.AlmacenDestino.SucursalId == sucursalId.Value);
+            }
 
             if (!string.IsNullOrWhiteSpace(estado))
             {
@@ -50,6 +81,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
         public async Task<PedidoReposicionDto?> ObtenerAsync(long id)
         {
+            var meta = await _context.PedidoReposicion.AsNoTracking()
+                .Where(p => p.Id == id && p.Habilitado)
+                .Select(p => new { p.AlmacenOrigenId, p.AlmacenDestinoId })
+                .FirstOrDefaultAsync();
+            if (meta is null) return null;
+
+            await ValidarAlcancePedidoConsultaAsync(meta.AlmacenOrigenId, meta.AlmacenDestinoId);
+
             return await _context.PedidoReposicion
                 .AsNoTracking()
                 .Where(p => p.Id == id && p.Habilitado)
@@ -101,6 +140,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
             {
                 throw new InvalidOperationException("El almacén de origen o el de destino no existe o está inactivo.");
             }
+
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(dto.AlmacenDestinoId);
 
             var productoIds = dto.Detalles.Select(d => d.ProductoId).ToList();
             if (dto.Detalles.Count == 0 || dto.Detalles.Any(d => d.Cantidad < 1 || d.Cantidad != decimal.Truncate(d.Cantidad)))
@@ -174,6 +216,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
             if (pedido is null) return null;
 
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(pedido.AlmacenOrigenId);
+
             if (pedido.Estado != EstadoPedidoReposicion.Registrado
                 && pedido.Estado != EstadoPedidoReposicion.CompraRequerida
                 && pedido.Estado != EstadoPedidoReposicion.StockConfirmado)
@@ -229,6 +274,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 .FirstOrDefaultAsync(p => p.Id == id && p.Habilitado);
 
             if (pedido is null) return null;
+
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(pedido.AlmacenOrigenId);
 
             if (pedido.Estado != EstadoPedidoReposicion.StockConfirmado)
             {
@@ -334,6 +382,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
             if (hoja is null) return null;
 
+            var pedidoMeta = await _context.PedidoReposicion.AsNoTracking()
+                .Where(p => p.Id == pedidoId)
+                .Select(p => new { p.AlmacenOrigenId, p.AlmacenDestinoId })
+                .FirstOrDefaultAsync();
+            if (pedidoMeta is not null)
+                await ValidarAlcancePedidoConsultaAsync(pedidoMeta.AlmacenOrigenId, pedidoMeta.AlmacenDestinoId);
+
             var solicitado = hoja.Detalles.Sum(d => d.CantidadSolicitada);
             var recolectado = hoja.Detalles.Sum(d => d.CantidadRecolectada);
             var avance = solicitado == 0m ? 0m : Math.Round(recolectado / solicitado * 100m, 1);
@@ -370,6 +425,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 .FirstOrDefaultAsync(h => h.PedidoReposicionId == pedidoId && h.Habilitado);
 
             if (hoja is null) return null;
+
+            if (_sucursalScope is not null)
+            {
+                var origId = await _context.PedidoReposicion.AsNoTracking()
+                    .Where(p => p.Id == pedidoId).Select(p => p.AlmacenOrigenId).FirstOrDefaultAsync();
+                if (origId > 0) await _sucursalScope.ValidarOperacionAlmacenAsync(origId);
+            }
 
             if (hoja.Estado == EstadoHojaPicking.Completada)
             {
@@ -409,6 +471,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
             if (pedido is null) return null;
 
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(pedido.AlmacenOrigenId);
+
             var hoja = await _context.HojaPicking
                 .Include(h => h.Detalles)
                 .FirstOrDefaultAsync(h => h.PedidoReposicionId == pedidoId && h.Habilitado);
@@ -441,6 +506,13 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
 
         public async Task<EmpaquePedidoDto?> ObtenerEmpaqueAsync(long pedidoId)
         {
+            var pedidoMeta = await _context.PedidoReposicion.AsNoTracking()
+                .Where(p => p.Id == pedidoId && p.Habilitado)
+                .Select(p => new { p.AlmacenOrigenId, p.AlmacenDestinoId })
+                .FirstOrDefaultAsync();
+            if (pedidoMeta is not null)
+                await ValidarAlcancePedidoConsultaAsync(pedidoMeta.AlmacenOrigenId, pedidoMeta.AlmacenDestinoId);
+
             return await _context.EmpaquePedido
                 .AsNoTracking()
                 .Where(e => e.PedidoReposicionId == pedidoId && e.Habilitado)
@@ -462,6 +534,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
 
             if (pedido is null) return null;
+
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(pedido.AlmacenOrigenId);
 
             if (pedido.Estado != EstadoPedidoReposicion.EnEmpaque)
             {
@@ -512,6 +587,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 .FirstOrDefaultAsync(p => p.Id == pedidoId && p.Habilitado);
 
             if (pedido is null) return null;
+
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(pedido.AlmacenOrigenId);
 
             var empaque = await _context.EmpaquePedido
                 .FirstOrDefaultAsync(e => e.PedidoReposicionId == pedidoId);
@@ -565,6 +643,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion
                 .FirstOrDefaultAsync();
 
             return DistribucionUtil.SiguienteNumero(prefijo, ultimo);
+        }
+
+        private async Task ValidarAlcancePedidoConsultaAsync(int almacenOrigenId, int almacenDestinoId)
+        {
+            if (_sucursalScope is null) return;
+            try
+            {
+                await _sucursalScope.ValidarConsultaAlmacenAsync(almacenOrigenId);
+            }
+            catch (AlcanceSucursalException)
+            {
+                await _sucursalScope.ValidarConsultaAlmacenAsync(almacenDestinoId);
+            }
         }
     }
 }

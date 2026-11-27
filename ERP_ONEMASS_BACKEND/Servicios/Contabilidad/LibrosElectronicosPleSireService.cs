@@ -150,29 +150,35 @@ public sealed class LibrosElectronicosPleSireService
     public async Task<ConciliacionLibroElectronicoDto> ConciliarPeriodoAsync(
         int anio,
         int mes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? sucursalId = null)
     {
         ValidarPeriodo(anio, mes);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(sucursalId, cancellationToken);
         var ini = new DateOnly(anio, mes, 1);
         var fin = ini.AddMonths(1).AddDays(-1);
         var diferencias = new List<string>();
 
         // 1. Ventas contabilizadas vs CxC vs Contabilidad (cuentas de venta/notas 12*)
-        var ventasComp = await _context.ComprobanteVenta.AsNoTracking()
+        var ventasQuery = _context.ComprobanteVenta.AsNoTracking()
             .Include(v => v.Venta)
             .Include(v => v.AsientoReconocimiento)
             .Where(v => v.Habilitado && v.FechaEmision >= ini && v.FechaEmision <= fin
                 && v.Estado != EstadoComprobanteVenta.Anulado && v.Venta.Estado != EstadoVenta.Anulada
-                && v.AsientoReconocimiento != null && v.AsientoReconocimiento.Estado == EstadoAsientoContable.Contabilizado)
-            .ToListAsync(cancellationToken);
+                && v.AsientoReconocimiento != null && v.AsientoReconocimiento.Estado == EstadoAsientoContable.Contabilizado);
+        if (sucursalId.HasValue)
+            ventasQuery = ventasQuery.Where(v => v.SucursalId == sucursalId.Value);
+        var ventasComp = await ventasQuery.ToListAsync(cancellationToken);
 
-        var notasVta = await _context.NotaCreditoDebito.AsNoTracking()
+        var notasVtaQuery = _context.NotaCreditoDebito.AsNoTracking()
             .Include(n => n.AsientoContable)
             .Where(n => n.Habilitado && n.Ambito == NotasCreditoDebitoConstantes.AmbitoVenta
                 && n.FechaEmision >= ini && n.FechaEmision <= fin
                 && n.Estado == NotasCreditoDebitoConstantes.EstadoContabilizada
-                && n.AsientoContable != null && n.AsientoContable.Estado == EstadoAsientoContable.Contabilizado)
-            .ToListAsync(cancellationToken);
+                && n.AsientoContable != null && n.AsientoContable.Estado == EstadoAsientoContable.Contabilizado);
+        if (sucursalId.HasValue)
+            notasVtaQuery = notasVtaQuery.Where(n => n.SucursalId == sucursalId.Value);
+        var notasVta = await notasVtaQuery.ToListAsync(cancellationToken);
 
         var totalVentasReg = decimal.Round(
             ventasComp.Sum(v => v.ImporteTotal * (v.MonedaCodigo == "PEN" ? 1m : v.TipoCambio))
@@ -206,26 +212,42 @@ public sealed class LibrosElectronicosPleSireService
             diferencias.Add($"Diferencia en Ventas ({difVentas:F2}): Registro={totalVentasReg:F2}, CxC={totalVentasCxc:F2}, Contabilidad={totalVentasCont:F2}.");
 
         // 2. Compras contabilizadas vs CxP vs Contabilidad
-        var comprasAll = await _context.ComprobanteProveedor.AsNoTracking()
-            .Where(c => c.Habilitado && c.FechaEmision >= ini && c.FechaEmision <= fin)
-            .ToListAsync(cancellationToken);
-        var cpIds = comprasAll.Select(c => c.ComprobanteProveedorId).ToList();
-        var cxps = cpIds.Count == 0 ? [] : await _context.CuentaPorPagar.AsNoTracking()
+        var comprasQuery = _context.ComprobanteProveedor.AsNoTracking()
+            .Include(c => c.Recepcion)
+            .Include(c => c.OrdenCompra)
+            .Where(c => c.Habilitado && c.FechaEmision >= ini && c.FechaEmision <= fin);
+        var comprasRaw = await comprasQuery.ToListAsync(cancellationToken);
+        var cpIdsRaw = comprasRaw.Select(c => c.ComprobanteProveedorId).ToList();
+        var cxpsRaw = cpIdsRaw.Count == 0 ? [] : await _context.CuentaPorPagar.AsNoTracking()
             .Include(c => c.AsientoReconocimiento)
-            .Where(c => c.Habilitado && cpIds.Contains(c.ComprobanteProveedorId) && c.Estado != EstadoCuentaPorPagar.Anulada)
+            .Where(c => c.Habilitado && cpIdsRaw.Contains(c.ComprobanteProveedorId) && c.Estado != EstadoCuentaPorPagar.Anulada)
             .ToListAsync(cancellationToken);
+        var cxpPorCpRaw = cxpsRaw.ToDictionary(c => c.ComprobanteProveedorId);
+
+        var comprasAll = sucursalId.HasValue
+            ? comprasRaw.Where(c =>
+            {
+                cxpPorCpRaw.TryGetValue(c.ComprobanteProveedorId, out var cxpItem);
+                var suc = c.Recepcion?.SucursalId ?? c.OrdenCompra?.SucursalId ?? cxpItem?.AsientoReconocimiento?.SucursalId;
+                return suc == sucursalId.Value;
+            }).ToList()
+            : comprasRaw;
+        var cpIds = comprasAll.Select(c => c.ComprobanteProveedorId).ToHashSet();
+        var cxps = cxpsRaw.Where(c => cpIds.Contains(c.ComprobanteProveedorId)).ToList();
         var cxpPorCp = cxps.ToDictionary(c => c.ComprobanteProveedorId);
 
         var comprasCont = comprasAll.Where(c => cxpPorCp.TryGetValue(c.ComprobanteProveedorId, out var cxp)
             && cxp.AsientoReconocimiento is not null && cxp.AsientoReconocimiento.Estado == EstadoAsientoContable.Contabilizado).ToList();
 
-        var notasComp = await _context.NotaCreditoDebito.AsNoTracking()
+        var notasCompQuery = _context.NotaCreditoDebito.AsNoTracking()
             .Include(n => n.AsientoContable)
             .Where(n => n.Habilitado && n.Ambito == NotasCreditoDebitoConstantes.AmbitoCompra
                 && n.FechaEmision >= ini && n.FechaEmision <= fin
                 && n.Estado == NotasCreditoDebitoConstantes.EstadoContabilizada
-                && n.AsientoContable != null && n.AsientoContable.Estado == EstadoAsientoContable.Contabilizado)
-            .ToListAsync(cancellationToken);
+                && n.AsientoContable != null && n.AsientoContable.Estado == EstadoAsientoContable.Contabilizado);
+        if (sucursalId.HasValue)
+            notasCompQuery = notasCompQuery.Where(n => n.SucursalId == sucursalId.Value);
+        var notasComp = await notasCompQuery.ToListAsync(cancellationToken);
 
         var totalComprasReg = decimal.Round(
             comprasCont.Sum(c => c.ImporteTotal * (c.MonedaCodigo == "PEN" ? 1m : (cxpPorCp[c.ComprobanteProveedorId].TipoCambio > 0 ? cxpPorCp[c.ComprobanteProveedorId].TipoCambio : 1m)))
@@ -263,18 +285,22 @@ public sealed class LibrosElectronicosPleSireService
         var igvNetoReg = decimal.Round(igvDebReg - igvCreReg, 2);
 
         var liqIgv = await _context.LiquidacionMensualIgv.AsNoTracking()
-            .FirstOrDefaultAsync(l => l.Habilitado && l.Anio == anio && l.Mes == mes && l.Estado != LiquidacionIgvConstantes.EstadoRevertida, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Habilitado && l.Anio == anio && l.Mes == mes && l.SucursalId == sucursalId && l.Estado != LiquidacionIgvConstantes.EstadoRevertida, cancellationToken);
         var igvNetoLiq = liqIgv is null ? igvNetoReg : decimal.Round(liqIgv.TotalIgvDebitoFiscalNeto - liqIgv.TotalIgvCreditoFiscalNeto, 2);
         var difIgv = decimal.Round(Math.Abs(igvNetoReg - igvNetoLiq), 2);
         if (liqIgv is not null && difIgv > ToleranciaConciliacion)
             diferencias.Add($"Diferencia IGV vs Liquidación mensual ({difIgv:F2}): Registros={igvNetoReg:F2}, Liquidación={igvNetoLiq:F2}.");
 
         // 4. Diario 5.1 y Mayor 6.1 vs Balance de Comprobación
-        var movsPeriodo = await _context.AsientoContableDetalle.AsNoTracking()
+        var movsQuery = _context.AsientoContableDetalle.AsNoTracking()
             .Where(d => d.AsientoContable.Habilitado
                 && d.AsientoContable.Estado == EstadoAsientoContable.Contabilizado
                 && d.AsientoContable.FechaContable >= ini
-                && d.AsientoContable.FechaContable <= fin)
+                && d.AsientoContable.FechaContable <= fin);
+        if (sucursalId.HasValue)
+            movsQuery = movsQuery.Where(d => (d.SucursalId ?? d.AsientoContable.SucursalId) == sucursalId.Value);
+
+        var movsPeriodo = await movsQuery
             .Select(d => new { d.Debe, d.Haber, d.AsientoContable.MonedaCodigo, d.AsientoContable.TipoCambio })
             .ToListAsync(cancellationToken);
 
@@ -287,6 +313,7 @@ public sealed class LibrosElectronicosPleSireService
         {
             FechaDesde = ini,
             FechaHasta = fin,
+            SucursalId = sucursalId,
             SoloConMovimiento = true
         }, cancellationToken);
 
@@ -314,13 +341,15 @@ public sealed class LibrosElectronicosPleSireService
         string codigoLibro,
         int anio,
         int mes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? sucursalId = null)
     {
         ValidarPeriodo(anio, mes);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(sucursalId, cancellationToken);
         var cod = NormalizarCodigoLibro(codigoLibro);
         var cfg = await ObtenerConfigActivaPorLibroAsync(cod, cancellationToken);
         var construido = await ConstruirContenidoLibroAsync(cfg, anio, mes, cancellationToken);
-        var conc = await ConciliarPeriodoAsync(anio, mes, cancellationToken);
+        var conc = await ConciliarPeriodoAsync(anio, mes, cancellationToken, sucursalId);
 
         var errores = construido.Observaciones.Where(o => o.Severidad == LibrosElectronicosConstantes.SeveridadErrorBloqueante).ToList();
         var advs = construido.Observaciones.Where(o => o.Severidad == LibrosElectronicosConstantes.SeveridadAdvertencia).ToList();
@@ -339,6 +368,7 @@ public sealed class LibrosElectronicosPleSireService
     {
         if (usuarioId <= 0) throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "Usuario inválido.");
         ValidarPeriodo(dto.Anio, dto.Mes);
+        await _sucursalScope.ValidarOperacionSucursalOConsolidadoAsync(dto.SucursalId, cancellationToken);
         var cod = NormalizarCodigoLibro(dto.CodigoLibro);
 
         var strategy = _context.Database.CreateExecutionStrategy();
@@ -349,7 +379,7 @@ public sealed class LibrosElectronicosPleSireService
 
             var cfg = await ObtenerConfigActivaPorLibroAsync(cod, cancellationToken);
             var construido = await ConstruirContenidoLibroAsync(cfg, dto.Anio, dto.Mes, cancellationToken);
-            var conc = await ConciliarPeriodoAsync(dto.Anio, dto.Mes, cancellationToken);
+            var conc = await ConciliarPeriodoAsync(dto.Anio, dto.Mes, cancellationToken, dto.SucursalId);
 
             var maxVer = await _context.GeneracionLibroElectronico.AsNoTracking()
                 .Where(g => g.Habilitado && g.CodigoLibro == cod && g.Anio == dto.Anio && g.Mes == dto.Mes)
@@ -492,6 +522,7 @@ public sealed class LibrosElectronicosPleSireService
         int? mes = null,
         CancellationToken cancellationToken = default)
     {
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(null, cancellationToken);
         var q = _context.GeneracionLibroElectronico.AsNoTracking()
             .Include(g => g.Observaciones)
             .Where(g => g.Habilitado);
@@ -506,6 +537,7 @@ public sealed class LibrosElectronicosPleSireService
     public async Task<GeneracionLibroElectronicoDto?> ObtenerGeneracionPorIdAsync(long id, CancellationToken cancellationToken = default)
     {
         if (id <= 0) throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "Identificador inválido.");
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(null, cancellationToken);
         var g = await _context.GeneracionLibroElectronico.AsNoTracking()
             .Include(x => x.Observaciones)
             .FirstOrDefaultAsync(x => x.GeneracionLibroElectronicoId == id && x.Habilitado, cancellationToken);
@@ -514,6 +546,7 @@ public sealed class LibrosElectronicosPleSireService
 
     public async Task<List<ObservacionLibroElectronicoDto>> ObtenerErroresYObservacionesAsync(long id, CancellationToken cancellationToken = default)
     {
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(null, cancellationToken);
         var existe = await _context.GeneracionLibroElectronico.AsNoTracking().AnyAsync(g => g.GeneracionLibroElectronicoId == id && g.Habilitado, cancellationToken);
         if (!existe) throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la generación {id}.");
 
@@ -527,6 +560,7 @@ public sealed class LibrosElectronicosPleSireService
 
     public async Task<(byte[] Contenido, string NombreArchivo, string HashSha256)> DescargarArchivoAsync(long id, CancellationToken cancellationToken = default)
     {
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(null, cancellationToken);
         var g = await _context.GeneracionLibroElectronico.AsNoTracking()
             .FirstOrDefaultAsync(x => x.GeneracionLibroElectronicoId == id && x.Habilitado, cancellationToken)
             ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la generación {id}.");

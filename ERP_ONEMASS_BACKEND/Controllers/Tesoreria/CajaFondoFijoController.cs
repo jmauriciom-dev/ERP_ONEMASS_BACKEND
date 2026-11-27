@@ -166,8 +166,8 @@ public class CajaFondoFijoController : TesoreriaControllerBase
 
     [HttpGet("/api/rendiciones-fondo")]
     [Authorize(Roles = RolesLecturaTesoreria)]
-    public Task<IActionResult> ListarRendiciones([FromQuery] int? fondoFijoId, CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ListarRendicionesAsync(fondoFijoId, cancellationToken)),
+    public Task<IActionResult> ListarRendiciones([FromQuery] int? fondoFijoId, [FromQuery] int? sucursalId, CancellationToken cancellationToken) =>
+        EjecutarAsync(async () => Ok(await _service.ListarRendicionesAsync(fondoFijoId, cancellationToken, sucursalId)),
             _logger, "No fue posible listar las rendiciones de fondo fijo.");
 
     [HttpGet("/api/rendiciones-fondo/{id:long}")]

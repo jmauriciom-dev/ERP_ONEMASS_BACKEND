@@ -1364,3 +1364,61 @@ Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**,
 1. **Validación local sin presentación automática a SUNAT:** El ERP valida estructura oficial, catálogos SUNAT, integridad documental, conciliación contable y hash `SHA-256`, generando archivos `.TXT` listos para carga manual en **PLE / SIRE** o consumo por integrador externo.
 2. **Prohibición de simular aceptación SUNAT:** No se almacenan credenciales SOL/SIRE ni se invocan APIs de envío automático a SUNAT; intentar asignar el estado `ACEPTADO_POR_SUNAT` sin evidencia oficial devuelve `422 Unprocessable Entity`.
 3. **Bloqueo de `LISTO_PARA_PRESENTACION`:** Toda generación con `CantidadErroresBloqueantes > 0` o `Conciliado == false` queda bloqueada para pasar a `LISTO_PARA_PRESENTACION` (`422 Unprocessable Entity`).
+
+---
+
+## 27. Fase 5F: Contrato de Alcance Territorial por Sucursal (`ISucursalScopeService`)
+
+> **Reglas transversales obligatorias:**
+> 1. **Fuente única de identidad y alcance:** Todo endpoint resuelve la autorización del usuario autenticado desde el **JWT + tabla `UsuarioSucursal`** vía `ISucursalScopeService`. Cualquier cabecera enviada por el Frontend (`X-Sucursal-Id`, etc.) es **ignorada**.
+> 2. **Respuestas uniformes ante recursos o sucursales fuera de alcance:** Una `sucursalId` no asignada, un `almacenId` que pertenezca a otra sucursal o un detalle cuyo recurso pertenezca a otra sucursal responde **`403 Forbidden`** (código lógico `ACCESO_DENEGADO` vía `AlcanceSucursalException.MapearErrorHttp()`), nunca `404 Not Found` ni `500 Internal Server Error`.
+> 3. **Múltiples sucursales vs usuario restringido:** Un usuario asignado a N sucursales puede consultar/operar sobre cualquiera de sus N sucursales y al omitir `sucursalId` en listados obtiene únicamente registros de esas N sucursales (si tiene 0 sucursales autorizadas, los listados y validaciones responden `403 Forbidden`).
+
+### 27.1 Comportamiento de `sucursalId = null` por familia de endpoints
+
+| Familia | Comportamiento cuando `sucursalId == null` | `sucursalId` no autorizada | `almacenId` de otra sucursal |
+|---|---|---|---|
+| **Listados / Consultas operativas** (Almacenes, Inventario, Compras, Recepciones, CxP, Programaciones, Tesorería, Activos Fijos, Distribución) | **Usuario con alcance global:** retorna todas las sucursales. **Usuario restringido:** filtra estrictamente a `SucursalesConsultaIds` (o `SucursalesOperacionIds` en bandejas operativas); si no tiene ninguna, responde **`403 Forbidden`**. | `403 Forbidden` | `403 Forbidden` (aun cuando usuario sea global si `sucursalId != almacen.SucursalId`) |
+| **Consultas / Cálculos consolidados exclusivos** (`/api/contabilidad/igv/*`, `/api/contabilidad/libros-electronicos/*`) | **Solo `AlcanceGlobalConsulta` / `AlcanceGlobalOperacion`:** ejecuta modo consolidado multitienda (`200` / `201`). **Usuario restringido:** responde **`403 Forbidden`** (`SucursalScopeExtensions.ValidarConsultaSucursalOConsolidadoAsync` / `ValidarOperacionSucursalOConsolidadoAsync`). | `403 Forbidden` | N/A |
+| **Endpoints de detalle por ID (`GET .../{id}`) o acciones (`POST/PUT/PATCH/DELETE .../{id}`)** | Resuelve la sucursal del documento (o `Almacen.SucursalId`); si el usuario no tiene acceso a esa sucursal o el documento carece de sucursal y el usuario no es global, responde **`403 Forbidden`**. | `403 Forbidden` | `403 Forbidden` |
+
+### 27.2 Inventario, Almacenes y Catálogos
+
+| Endpoint | Parámetros territoriales / Regla |
+|---|---|
+| `GET /api/almacenes?sucursalId=` | Filtra por `sucursalId` (validada) o solo sucursales autorizadas cuando `sucursalId == null`. Nunca devuelve todos los almacenes a usuarios restringidos. |
+| `GET/PUT/DELETE /api/almacenes/{id}`, `.../zonas`, `.../ubicaciones` | Valida `Almacen.SucursalId` vía `ValidarConsultaAlmacenAsync` / `ValidarOperacionAlmacenAsync` (`403` si está fuera de alcance). |
+| `GET /api/catalogos/almacenes?sucursalId=` | Filtra por `sucursalId` y alcance del usuario autenticado (`403` ante `sucursalId` no autorizada). |
+| `GET /api/inventario/kardex`, `kardex/{id}`, `existencias`, `stock-ubicaciones`, `por-vencer`, `dashboard-kpis`, `ordenes-pendientes` | Aceptan `[FromQuery] int? sucursalId = null` y validan coherencia estricta `almacenId -> Almacen.SucursalId == sucursalId` (`403` ante desacuerdo o alcance insuficiente). |
+| `POST /api/inventario/regularizar-diferencias` | `RegularizarDiferenciaDto` valida opcionalmente `SucursalId` y `AlmacenId`, además de verificar alcance operativo sobre el `AlmacenId` real de cada `StockUbicacion` (`403` si pertenece a otra sucursal). |
+
+### 27.3 Contabilidad, Tesorería, CxP, Activos Fijos e IGV/PLE-SIRE
+
+| Endpoint | Regla de alcance territorial |
+|---|---|
+| `GET /api/comprobantes-proveedor?sucursalId=`, `GET /{id}`, `/{id}/validacion`, `/{id}/cuenta-por-pagar`, `POST /{id}/validar` | Resuelve sucursal desde `Recepcion.SucursalId ?? OrdenCompra.SucursalId`. Listado filtra por alcance; detalle/validación fuera de alcance responde `403 Forbidden`. |
+| `GET /api/cuentas-por-pagar?sucursalId=`, `GET /{id}` | Acepta `[FromQuery] int? sucursalId = null`. Resuelve sucursal vía comprobante/recepción/OC y responde `403 Forbidden` en detalle fuera de alcance. |
+| `GET /api/programaciones-pago?sucursalId=`, `GET /{id}`, `/{id}/autorizaciones` | Habilita lectura para `CONTADOR_GENERAL` además de roles financieros. Listado filtra por alcance; detalle/autorizaciones fuera de alcance responde `403 Forbidden`. |
+| `GET /api/rendiciones-fondo?sucursalId=`, `GET /api/movimientos-bancarios?sucursalId=`, `GET /api/transferencias-bancarias?sucursalId=`, `GET /api/comisiones-bancarias?sucursalId=` | Aceptan `sucursalId` opcional, filtran por sucursal/alcance y validan detalle con `403 Forbidden` (en transferencias, requiere alcance sobre `SucursalOrigenId` o `SucursalDestinoId` y si se filtra `sucursalId` exige coincidencia en origen o destino). |
+| `GET /api/contabilidad/activos-fijos/pendientes-capitalizacion?sucursalId=` | Acepta `sucursalId` y filtra por `Almacen.SucursalId` dentro del alcance del usuario (`403` si solicita sucursal ajena). |
+| `GET /api/contabilidad/igv/prevalidacion`, `POST /simular`, `POST /liquidaciones`, `GET /liquidaciones/{id}`, `GET /liquidaciones/{id}/documentos`, `POST /cerrar`, `POST /reabrir`, `POST /generar-asiento`, `POST /revertir` | `sucursalId == null` solo permitido con alcance global (`AlcanceGlobalConsulta` / `AlcanceGlobalOperacion`). Usuario restringido recibe **`403 Forbidden`** en consultas/operaciones consolidadas (`null`) o de otra sucursal. |
+| `GET /api/contabilidad/libros-electronicos/prevalidacion?sucursalId=`, `GET /conciliacion?sucursalId=`, `POST /generaciones`, `POST /regenerar` (`GenerarLibroElectronicoDto.SucursalId`) | `SucursalId == null` exige alcance global (`403` para usuarios restringidos). Si se especifica `SucursalId`, valida alcance de consulta/operación según la acción y acota comprobantes/asientos/IGV del período a esa sucursal. |
+
+### 27.4 Compras, Recepciones, Integraciones, Activos Fijos y Distribución
+
+| Endpoint | Regla de alcance territorial |
+|---|---|
+| `GET/GET {id}/PUT/POST /api/ordenes-compra` | `Listar` acepta `sucursalId` y filtra por alcance; `Obtener`, `Actualizar`, `Emitir`, `Enviar`, `ConformidadServicio` y `Anular` devuelven `403` si `OrdenCompra.SucursalId` está fuera de alcance. |
+| `GET/POST /api/solicitudes-cotizacion` | `Listar` acepta `sucursalId`; todas las operaciones (incluyendo `Consolidar`, `RegistrarCotizacion`, `Seleccionar`, `AprobarComite`, `RechazarComite`, `GenerarOrdenCompra`) validan sucursal de cada `SolicitudPedido` asociada (`403` si alguna está fuera de alcance). |
+| `GET /api/solicitudes-pedido?sucursalId=`, `GET /api/solicitudes-area?sucursalId=` | Aceptan `[FromQuery] int? sucursalId = null`, filtran por alcance y responden `403` ante detalle/sucursal no autorizada. |
+| `GET/POST /api/recepciones`, `/bandeja`, `/dashboard-kpis`, `/almacenes`, `/ordenes-pendientes`, `/{id}` | Aceptan `sucursalId` y validan `Recepcion.SucursalId` (incluyendo `403` cuando un documento carece de sucursal y el usuario no tiene alcance global). |
+| `GET /api/integraciones/proveedores/facturas?sucursalId=`, `GET /{id}`, `POST /{id}/confirmar` | Listado filtra por alcance vía comprobante/recepción/OC; `ObtenerPorId` y `Confirmar` resuelven la sucursal de la recepción/OC del XML o del comprobante asociado y responden `403` cuando el usuario autenticado carece de alcance. |
+| `GET/POST/PUT/DELETE /api/activosfijos` (`Listar`, `Pendientes`, `ObtenerPorId`, `AltaDesdeOrden`, `CrearAlta`, `Transferir`, `Capitalizar`, `RevertirCapitalizacion`, `DarDeBaja`, `Eliminar`) | Resuelven `Almacen.SucursalId` (validando también almacén origen y destino en `Transferir`, y la sucursal de la orden/recepción en `AltaDesdeOrden`), filtran listados por alcance y responden `403` ante cualquier almacén o sucursal ajena. |
+| `GET/POST /api/pedidos-reposicion` y `/api/pedidos-reposicion/{id}/guia`, `emitir-guia`, `recepcion`, etc. (`DespachoBackController`) | Consideran autorizado un pedido/despacho solo cuando el usuario tiene alcance en origen o destino (y para operaciones de picking/despacho/guía en origen, o recepción en destino); documentos totalmente ajenos responden **`403 Forbidden`**. |
+
+### 27.5 Módulos corporativos sin filtro por sucursal (exclusión justificada)
+
+Los siguientes módulos operan de forma **corporativa o inter-sucursal transversal** y **no aplican** filtro `sucursalId` en sus endpoints (sus entidades maestras no pertenecen a una sola tienda ni poseen `SucursalId`/`AlmacenId` exclusivo):
+1. **Transporte y Flota** (`/api/vehiculos`, `/api/conductores`, `/api/rutas`, `/api/operaciones-transporte`, `/api/entregas-flete`): flota, choferes y rutas troncales compartidas entre CEDI y múltiples tiendas destino.
+2. **Cadena de Frío Corporativa** (`/api/camaras`, `/api/temperaturas`): monitoreo centralizado de cámaras y lecturas telemétricas corporativas (el control territorial de almacenes se aplica al inventario/almacén asociado vía `/api/almacenes` e `/api/inventario`).
+3. **Planeamiento Corporativo** (`/api/planeamiento/*`, salvo endpoints ya enlazados por almacen/ciclo): pronósticos, parámetros globales y consolidación central de necesidades de abastecimiento multitienda.

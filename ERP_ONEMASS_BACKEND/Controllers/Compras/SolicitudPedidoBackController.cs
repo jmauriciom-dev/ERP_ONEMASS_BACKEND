@@ -26,9 +26,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         private bool EsGeneral => User.IsInRole(RolesErp.AccesoGeneralPruebas);
 
         [HttpGet]
-        public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken)
+        public Task<IActionResult> Listar([FromQuery] string? estado, CancellationToken cancellationToken = default, [FromQuery] int? sucursalId = null)
             => Ejecutar(async () => Ok(await _daSolicitudPedido.ListarAsync(
-                estado, cancellationToken: cancellationToken)));
+                estado, cancellationToken: cancellationToken, sucursalId: sucursalId)));
 
         [HttpGet("{id:long}")]
         public Task<IActionResult> Obtener(long id, CancellationToken cancellationToken)

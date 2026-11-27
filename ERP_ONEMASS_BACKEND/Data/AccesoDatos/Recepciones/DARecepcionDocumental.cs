@@ -30,7 +30,7 @@ public class DARecepcionDocumental
         _sucursalScope = sucursalScope;
     }
 
-    public async Task<List<OrdenPendienteDto>> ListarOrdenesPendientesAsync()
+    public async Task<List<OrdenPendienteDto>> ListarOrdenesPendientesAsync(int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
 
@@ -46,7 +46,12 @@ public class DARecepcionDocumental
                     && r.Habilitado
                     && r.Estado == EstadoRecepcion.EnProceso));
 
-        if (!alcance.AlcanceGlobalOperacion)
+        if (sucursalId.HasValue)
+        {
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+            consulta = consulta.Where(o => o.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalOperacion)
         {
             var sucursalesPermitidas = alcance.SucursalesOperacionIds;
 

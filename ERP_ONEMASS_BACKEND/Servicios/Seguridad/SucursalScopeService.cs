@@ -478,8 +478,8 @@ namespace ERP_ONEMASS_BACKEND.Servicios.Seguridad
             if (sucursalIdEsperada.HasValue && almacen.SucursalId != sucursalIdEsperada.Value)
             {
                 throw new AlcanceSucursalException(
-                    TipoErrorAlcanceSucursal.NoProcesable,
-                    "El almacén no pertenece a la sucursal indicada.");
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "El almacén solicitado pertenece a otra sucursal y está fuera del alcance.");
             }
 
             return almacen;
