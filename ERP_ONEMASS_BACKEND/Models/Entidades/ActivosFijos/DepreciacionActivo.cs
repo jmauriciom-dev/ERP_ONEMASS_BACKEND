@@ -1,5 +1,9 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos
 {
@@ -24,6 +28,29 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos
         public decimal ValorLibrosNuevo { get; set; }
 
         public bool Contabilizado { get; set; } = false;
-        public int? AsientoContableId { get; set; }
+        public long? AsientoContableId { get; set; }
+        public AsientoContable? AsientoContable { get; set; }
+
+        [Required, MaxLength(20)]
+        public string Estado { get; set; } = ActivosFijosContabilidadConstantes.EstadoDepreciacionGenerada;
+
+        [Precision(18, 2)]
+        public decimal BaseDepreciableAplicada { get; set; }
+
+        public int? DiasDepreciados { get; set; }
+
+        [Required, MaxLength(30)]
+        public string MetodoDepreciacion { get; set; } = ActivosFijosContabilidadConstantes.MetodoLineaRecta;
+
+        public int? CentroCostoId { get; set; }
+        public CentroCosto? CentroCosto { get; set; }
+
+        public long? AsientoReversionId { get; set; }
+        public AsientoContable? AsientoReversion { get; set; }
+
+        public DateTime? FechaReversionUtc { get; set; }
+
+        [MaxLength(300)]
+        public string? MotivoReversion { get; set; }
     }
 }
