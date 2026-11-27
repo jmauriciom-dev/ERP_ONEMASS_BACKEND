@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,5 +71,30 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos
         [MaxLength(300)]
         public string? MotivoBaja { get; set; }
         public bool Activo { get; set; } = true;
+
+        // Trazabilidad y política contable (Fase 5A)
+        public long? AsientoCapitalizacionId { get; set; }
+        public AsientoContable? AsientoCapitalizacion { get; set; }
+
+        public int? CuentaOrigenCapitalizacionId { get; set; }
+        public CuentaContable? CuentaOrigenCapitalizacion { get; set; }
+
+        public DateOnly? FechaInicioDepreciacion { get; set; }
+        public int? VidaUtilMesesPersonalizada { get; set; }
+
+        [MaxLength(30)]
+        public string? MetodoDepreciacion { get; set; }
+
+        [MaxLength(30)]
+        public string? PoliticaInicioDepreciacion { get; set; }
+
+        public bool DepreciacionSuspendida { get; set; }
+        public DateOnly? FechaSuspensionDepreciacion { get; set; }
+
+        [MaxLength(300)]
+        public string? MotivoSuspensionDepreciacion { get; set; }
+
+        [Precision(18, 2)]
+        public decimal TotalMejorasCapitalizadas { get; set; }
     }
 }

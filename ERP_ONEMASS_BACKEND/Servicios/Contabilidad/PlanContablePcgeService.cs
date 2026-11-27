@@ -108,6 +108,8 @@ public sealed class PlanContablePcgeService
         new("6591", "Faltantes de caja", "DEUDORA", "GASTO", 4, "659", true),
         new("67", "Gastos financieros", "DEUDORA", "GASTO", 2, null, false),
         new("676", "Diferencia de cambio - Pérdida", "DEUDORA", "GASTO", 3, "67", true),
+        new("68", "Valuación y deterioro de activos y provisiones", "DEUDORA", "GASTO", 2, null, false),
+        new("681", "Depreciación", "DEUDORA", "GASTO", 3, "68", true, RequiereCentroCosto: true),
         new("69", "Costo de ventas", "DEUDORA", "COSTO", 2, null, false),
         new("691", "Mercaderías - Costo de ventas", "DEUDORA", "COSTO", 3, "69", false),
         new("6911", "Mercaderías - Exportación/Local", "DEUDORA", "COSTO", 4, "691", true, RequiereSucursal: true),

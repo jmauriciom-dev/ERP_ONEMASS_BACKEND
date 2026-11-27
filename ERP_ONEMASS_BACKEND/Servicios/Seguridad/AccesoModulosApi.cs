@@ -179,6 +179,16 @@ public static class AccesoModulosApi
             return metodo is "GET" or "HEAD"
                 && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
         }
+        if (ruta.StartsWithSegments("/api/contabilidad/activos-fijos", StringComparison.OrdinalIgnoreCase))
+        {
+            if (metodo is "GET" or "HEAD")
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            if (ruta.StartsWithSegments("/api/contabilidad/activos-fijos/parametrizaciones", StringComparison.OrdinalIgnoreCase))
+                return metodo is "POST" or "PUT" && usuario.IsInRole("CONTADOR_GENERAL");
+            if (metodo == "POST" && TerminaEn(ruta, "/depreciacion/simular"))
+                return TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL", .. Supervision]);
+            return metodo == "POST" && TieneRol(usuario, ["CONTADOR", "CONTADOR_GENERAL"]);
+        }
         if (ruta.StartsWithSegments("/api/asientos-contables", StringComparison.OrdinalIgnoreCase))
         {
             if (metodo is "GET" or "HEAD")
