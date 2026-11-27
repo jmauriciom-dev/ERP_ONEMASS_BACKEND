@@ -56,13 +56,20 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             typeof(List<ComprobanteProveedorListaDto>),
             StatusCodes.Status200OK
         )]
-        public async Task<IActionResult> Listar()
+        public async Task<IActionResult> Listar([FromQuery] int? sucursalId = null)
         {
-            var comprobantes =
-                await _daComprobanteProveedor
-                    .ListarAsync();
+            try
+            {
+                var comprobantes =
+                    await _daComprobanteProveedor
+                        .ListarAsync(sucursalId);
 
-            return Ok(comprobantes);
+                return Ok(comprobantes);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         // =====================================================
@@ -93,20 +100,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 });
             }
 
-            var comprobante =
-                await _daComprobanteProveedor
-                    .ObtenerPorIdAsync(id);
-
-            if (comprobante is null)
+            try
             {
-                return NotFound(new
-                {
-                    mensaje =
-                        "Comprobante no encontrado."
-                });
-            }
+                var comprobante =
+                    await _daComprobanteProveedor
+                        .ObtenerPorIdAsync(id, lanzarSiFueraDeAlcance: true);
 
-            return Ok(comprobante);
+                if (comprobante is null)
+                {
+                    return NotFound(new
+                    {
+                        mensaje =
+                            "Comprobante no encontrado."
+                    });
+                }
+
+                return Ok(comprobante);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         // =====================================================
@@ -155,10 +169,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         cancellationToken
                     );
 
-            if (comprobante is null || !await TieneAlcanceSucursalAsync(id, operar: true, cancellationToken))
+            if (comprobante is null)
             {
                 return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
             }
+
+            try { await ValidarAlcanceSucursalOrThrowAsync(id, operar: true, cancellationToken); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
 
             if (!comprobante.OrdenCompraId.HasValue ||
                 !comprobante.RecepcionId.HasValue)
@@ -878,10 +895,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         cancellationToken
                     );
 
-            if (comprobante is null || !await TieneAlcanceSucursalAsync(id, operar: false, cancellationToken))
+            if (comprobante is null)
             {
                 return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
             }
+
+            try { await ValidarAlcanceSucursalOrThrowAsync(id, operar: false, cancellationToken); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
 
             var validacion =
                 await _context.ValidacionDocumentaria
@@ -1063,8 +1083,25 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 });
             }
 
-            if (!await TieneAlcanceSucursalAsync(id, operar: false, cancellationToken))
-                return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
+            var comprobanteExistePre =
+                await _context.ComprobanteProveedor
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.ComprobanteProveedorId == id,
+                        cancellationToken
+                    );
+
+            if (!comprobanteExistePre)
+            {
+                return NotFound(new
+                {
+                    mensaje =
+                        "El comprobante del proveedor no existe."
+                });
+            }
+
+            try { await ValidarAlcanceSucursalOrThrowAsync(id, operar: false, cancellationToken); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
 
             var comprobanteExiste =
                 await _context.ComprobanteProveedor
@@ -1178,8 +1215,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         "no es válido."
                 });
             }
-            if (!await TieneAlcanceSucursalAsync(id, operar: true, cancellationToken))
+            if (!await _context.ComprobanteProveedor.AsNoTracking().AnyAsync(x => x.ComprobanteProveedorId == id, cancellationToken))
                 return NotFound(new { mensaje = "El comprobante del proveedor no existe." });
+
+            try { await ValidarAlcanceSucursalOrThrowAsync(id, operar: true, cancellationToken); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
 
             var estrategia =
                 _context.Database.CreateExecutionStrategy();
@@ -1759,25 +1799,39 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             return Ok(resultadoOperacion);
         }
 
-        private async Task<bool> TieneAlcanceSucursalAsync(long comprobanteId, bool operar, CancellationToken cancellationToken)
+        private async Task ValidarAlcanceSucursalOrThrowAsync(long comprobanteId, bool operar, CancellationToken cancellationToken)
         {
-            var sucursalId = await _context.ComprobanteProveedor
+            var meta = await _context.ComprobanteProveedor
+                .AsNoTracking()
                 .Where(x => x.ComprobanteProveedorId == comprobanteId)
-                .Select(x => x.Recepcion == null ? (int?)null : x.Recepcion.SucursalId)
+                .Select(x => new
+                {
+                    SucursalId = x.Recepcion != null
+                        ? x.Recepcion.SucursalId
+                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null)
+                })
                 .FirstOrDefaultAsync(cancellationToken);
-            if (!sucursalId.HasValue) return false;
-            try
+
+            if (meta is null) return;
+
+            if (!meta.SucursalId.HasValue)
             {
-                if (operar)
-                    await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId.Value, cancellationToken);
-                else
-                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
-                return true;
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+                var permitidoGlobal = operar ? alcance.AlcanceGlobalOperacion : alcance.AlcanceGlobalConsulta;
+                if (!permitidoGlobal)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "No tiene permiso sobre este comprobante sin sucursal asignada.");
+                }
+
+                return;
             }
-            catch (AlcanceSucursalException)
-            {
-                return false;
-            }
+
+            if (operar)
+                await _sucursalScope.ValidarOperacionSucursalAsync(meta.SucursalId.Value, cancellationToken);
+            else
+                await _sucursalScope.ValidarConsultaSucursalAsync(meta.SucursalId.Value, cancellationToken);
         }
     }
 }

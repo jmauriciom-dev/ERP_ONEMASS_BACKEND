@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 {
@@ -11,10 +12,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
     public class DAAlmacen
     {
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService _sucursalScope;
 
-        public DAAlmacen(ApplicationDbContext context)
+        public DAAlmacen(ApplicationDbContext context, ISucursalScopeService sucursalScope)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         private static string Normalizar(string? texto) => texto?.Trim() ?? string.Empty;
@@ -25,15 +28,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         {
             var q = _context.Almacen.AsNoTracking().Where(a => a.Habilitado);
             if (soloActivos) q = q.Where(a => a.Activo);
-            if (sucursalId.HasValue) q = q.Where(a => a.SucursalId == sucursalId.Value);
+
+            if (sucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                q = q.Where(a => a.SucursalId == sucursalId.Value);
+            }
+            else
+            {
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                if (!alcance.AlcanceGlobalConsulta && alcance.SucursalesConsultaIds.Count == 0 && !alcance.PuedeVerAlmacenesSinSucursal)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "No tiene sucursales asignadas para consultar almacenes.");
+                }
+
+                q = _sucursalScope.AplicarFiltroConsultaAlmacenes(q, alcance);
+            }
 
             return await ProyectarAlmacenes(q.OrderBy(a => a.Nombre)).ToListAsync();
         }
 
         public async Task<AlmacenDto?> ObtenerAsync(int id)
-            => await ProyectarAlmacenes(
+        {
+            var existe = await _context.Almacen.AsNoTracking().AnyAsync(a => a.Id == id && a.Habilitado);
+            if (!existe) return null;
+
+            await _sucursalScope.ValidarConsultaAlmacenAsync(id);
+            return await ProyectarAlmacenes(
                     _context.Almacen.AsNoTracking().Where(a => a.Id == id && a.Habilitado))
                 .FirstOrDefaultAsync();
+        }
 
         private static IQueryable<AlmacenDto> ProyectarAlmacenes(IQueryable<Almacen> q)
             => q.Select(a => new AlmacenDto(
@@ -53,6 +79,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 throw new InvalidOperationException($"Ya existe un almacén con el código {codigo}.");
 
             await ValidarSucursalAsync(dto.SucursalId);
+            if (dto.SucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarOperacionSucursalAsync(dto.SucursalId.Value);
+            }
+            else
+            {
+                var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                if (!alcance.PuedeOperarAlmacenesSinSucursal)
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "No tiene permiso para crear almacenes sin sucursal asignada.");
+            }
 
             var almacen = new Almacen
             {
@@ -75,6 +113,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         {
             var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (almacen is null) return null;
+
+            await _sucursalScope.ValidarOperacionAlmacenAsync(id);
+            if (dto.SucursalId.HasValue)
+                await _sucursalScope.ValidarOperacionSucursalAsync(dto.SucursalId.Value);
 
             var codigo = Normalizar(dto.Codigo).ToUpperInvariant();
             if (await _context.Almacen.AnyAsync(a => a.Codigo == codigo && a.Id != id))
@@ -123,6 +165,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (almacen is null) return false;
 
+            await _sucursalScope.ValidarOperacionAlmacenAsync(id);
+
             if (await TieneStockAsync(almacenId: id))
                 throw new InvalidOperationException("No se puede dar de baja un almacén que aún tiene stock.");
 
@@ -136,6 +180,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
         public async Task<List<ZonaDto>> ListarZonasAsync(int almacenId, bool soloActivas = false)
         {
+            if (await _context.Almacen.AsNoTracking().AnyAsync(a => a.Id == almacenId && a.Habilitado))
+                await _sucursalScope.ValidarConsultaAlmacenAsync(almacenId);
+
             var q = _context.ZonaAlmacen.AsNoTracking()
                 .Where(z => z.AlmacenId == almacenId && z.Habilitado);
             if (soloActivas) q = q.Where(z => z.Activo);
@@ -152,6 +199,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         {
             if (!await _context.Almacen.AnyAsync(a => a.Id == almacenId && a.Habilitado))
                 throw new KeyNotFoundException($"No existe el almacén {almacenId}.");
+
+            await _sucursalScope.ValidarOperacionAlmacenAsync(almacenId);
 
             ValidarZona(dto);
             var codigo = Normalizar(dto.Codigo).ToUpperInvariant();
@@ -178,6 +227,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         {
             var zona = await _context.ZonaAlmacen.FirstOrDefaultAsync(z => z.Id == zonaId && z.Habilitado);
             if (zona is null) return null;
+
+            await _sucursalScope.ValidarOperacionAlmacenAsync(zona.AlmacenId);
 
             ValidarZona(dto);
             var codigo = Normalizar(dto.Codigo).ToUpperInvariant();
@@ -220,6 +271,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         public async Task<List<UbicacionDto>> ListarUbicacionesAsync(
             int almacenId, string? condicion = null, bool soloActivas = true)
         {
+            if (await _context.Almacen.AsNoTracking().AnyAsync(a => a.Id == almacenId && a.Habilitado))
+                await _sucursalScope.ValidarConsultaAlmacenAsync(almacenId);
+
             var q = _context.UbicacionAnaquel.AsNoTracking()
                 .Where(u => u.ZonaAlmacen!.AlmacenId == almacenId && u.Habilitado);
 
@@ -247,6 +301,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             var zona = await _context.ZonaAlmacen.AsNoTracking()
                 .FirstOrDefaultAsync(z => z.Id == dto.ZonaAlmacenId && z.Habilitado)
                 ?? throw new KeyNotFoundException($"No existe la zona {dto.ZonaAlmacenId}.");
+
+            await _sucursalScope.ValidarOperacionAlmacenAsync(zona.AlmacenId);
 
             var codigo = Normalizar(dto.CodigoUbicacion).ToUpperInvariant();
             var existe = await _context.UbicacionAnaquel.AnyAsync(u =>
@@ -280,6 +336,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             if (ubicacion is null) return null;
 
             var almacenId = ubicacion.ZonaAlmacen!.AlmacenId;
+            await _sucursalScope.ValidarOperacionAlmacenAsync(almacenId);
             var codigo = Normalizar(dto.CodigoUbicacion).ToUpperInvariant();
 
             if (await _context.UbicacionAnaquel.AnyAsync(u =>

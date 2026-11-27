@@ -4,6 +4,7 @@ using ERP_ONEMASS_BACKEND.Models.DTOs.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.Enums;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
 namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
 {
@@ -23,10 +24,12 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         private const string DadoDeBaja = "DADO_DE_BAJA";
 
         private readonly ApplicationDbContext _context;
+        private readonly ISucursalScopeService? _sucursalScope;
 
-        public DAActivoFijo(ApplicationDbContext context)
+        public DAActivoFijo(ApplicationDbContext context, ISucursalScopeService? sucursalScope = null)
         {
             _context = context;
+            _sucursalScope = sucursalScope;
         }
 
         private static DateTime HoyPeru() => DateTime.UtcNow.AddHours(-5).Date;
@@ -38,9 +41,31 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         // Consulta
         // =====================================================================
 
-        public async Task<List<ActivoFijoVistaDto>> ListarAsync(string? estado = null)
+        public async Task<List<ActivoFijoVistaDto>> ListarAsync(string? estado = null, int? sucursalId = null, int? almacenId = null)
         {
             var q = _context.ActivoFijo.AsNoTracking().Where(a => a.Habilitado);
+
+            if (_sucursalScope is not null)
+            {
+                if (sucursalId.HasValue)
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                if (almacenId.HasValue)
+                    await _sucursalScope.ValidarConsultaAlmacenAsync(almacenId.Value, sucursalId);
+
+                if (!sucursalId.HasValue && !almacenId.HasValue)
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                    if (!alcance.AlcanceGlobalConsulta)
+                    {
+                        var permitidas = alcance.SucursalesConsultaIds;
+                        q = q.Where(a => a.Almacen != null && a.Almacen.SucursalId.HasValue && permitidas.Contains(a.Almacen.SucursalId.Value));
+                    }
+                }
+            }
+
+            if (sucursalId.HasValue) q = q.Where(a => a.Almacen != null && a.Almacen.SucursalId == sucursalId.Value);
+            if (almacenId.HasValue) q = q.Where(a => a.AlmacenId == almacenId.Value);
+
             if (!string.IsNullOrWhiteSpace(estado))
             {
                 var e = estado.Trim().ToUpper();
@@ -50,8 +75,20 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         }
 
         public async Task<ActivoFijoVistaDto?> ObtenerPorIdAsync(int id)
-            => (await ProyectarAsync(_context.ActivoFijo.AsNoTracking().Where(a => a.Id == id && a.Habilitado)))
+        {
+            var meta = await _context.ActivoFijo.AsNoTracking()
+                .Where(a => a.Id == id && a.Habilitado)
+                .Select(a => new { a.AlmacenId })
+                .FirstOrDefaultAsync();
+
+            if (meta is null) return null;
+
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarConsultaAlmacenAsync(meta.AlmacenId);
+
+            return (await ProyectarAsync(_context.ActivoFijo.AsNoTracking().Where(a => a.Id == id && a.Habilitado)))
                 .FirstOrDefault();
+        }
 
         private async Task<List<ActivoFijoVistaDto>> ProyectarAsync(IQueryable<ActivoFijo> q)
         {
@@ -159,12 +196,36 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         /// <summary>
         /// Órdenes de ingreso de OC tipo ACTIVO con unidades todavía sin ficha patrimonial.
         /// </summary>
-        public async Task<List<ActivoPendienteDto>> ListarPendientesAsync()
+        public async Task<List<ActivoPendienteDto>> ListarPendientesAsync(int? sucursalId = null)
         {
-            var ordenes = await _context.OrdenIngreso.AsNoTracking()
+            var q = _context.OrdenIngreso.AsNoTracking()
                 .Where(o => o.Habilitado
                             && o.Estado == EstadoOrdenIngreso.Emitida
-                            && o.Recepcion.OrdenCompra.TipoCompra == "ACTIVO")
+                            && o.Recepcion.OrdenCompra.TipoCompra == "ACTIVO");
+
+            if (_sucursalScope is not null)
+            {
+                if (sucursalId.HasValue)
+                {
+                    await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+                    q = q.Where(o => o.Recepcion.SucursalId == sucursalId.Value);
+                }
+                else
+                {
+                    var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+                    if (!alcance.AlcanceGlobalConsulta)
+                    {
+                        var permitidas = alcance.SucursalesConsultaIds;
+                        q = q.Where(o => o.Recepcion.SucursalId.HasValue && permitidas.Contains(o.Recepcion.SucursalId.Value));
+                    }
+                }
+            }
+            else if (sucursalId.HasValue)
+            {
+                q = q.Where(o => o.Recepcion.SucursalId == sucursalId.Value);
+            }
+
+            var ordenes = await q
                 .OrderBy(o => o.Fecha)
                 .Select(o => new
                 {
@@ -231,6 +292,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
                     .Include(o => o.Recepcion).ThenInclude(r => r.OrdenCompra)
                     .FirstOrDefaultAsync(o => o.Id == dto.OrdenIngresoId && o.Habilitado);
                 if (oi is null) return null;
+
+                if (_sucursalScope is not null)
+                    await _sucursalScope.ValidarOperacionAlmacenAsync(oi.AlmacenId);
 
                 var oc = oi.Recepcion.OrdenCompra;
                 if (oc.TipoCompra != "ACTIVO")
@@ -409,6 +473,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
                 throw new InvalidOperationException($"La clase de activo {dto.ClaseActivoId} no existe. Créala primero.");
             if (!await _context.Almacen.AnyAsync(a => a.Id == dto.AlmacenId && a.Habilitado))
                 throw new InvalidOperationException($"El almacén {dto.AlmacenId} no existe.");
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(dto.AlmacenId);
             if (dto.ValorResidual >= dto.ValorAdquisicion)
                 throw new InvalidOperationException("El valor residual debe ser menor al valor de adquisición.");
 
@@ -459,6 +525,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         {
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return null;
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(ficha.AlmacenId);
             if (ficha.Estado == DadoDeBaja)
                 throw new InvalidOperationException("No se puede transferir un activo dado de baja.");
 
@@ -499,6 +567,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         {
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return null;
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(ficha.AlmacenId);
             if (ficha.Estado != Pendiente)
                 throw new InvalidOperationException("Solo se capitaliza un activo en estado PENDIENTE_CAPITALIZAR.");
             if (costosAdicionales < 0)
@@ -526,6 +596,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         {
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return null;
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(ficha.AlmacenId);
             if (ficha.Estado != Activo)
                 throw new InvalidOperationException("Solo se puede revertir la capitalización de un activo en estado ACTIVO.");
             if (ficha.DepreciacionAcumulada > 0)
@@ -612,6 +684,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         {
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return null;
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(ficha.AlmacenId);
             if (ficha.Estado == DadoDeBaja)
                 throw new InvalidOperationException("El activo ya fue dado de baja.");
             if (string.IsNullOrWhiteSpace(motivo))
@@ -645,6 +719,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos
         {
             var ficha = await _context.ActivoFijo.FirstOrDefaultAsync(a => a.Id == id && a.Habilitado);
             if (ficha is null) return false;
+            if (_sucursalScope is not null)
+                await _sucursalScope.ValidarOperacionAlmacenAsync(ficha.AlmacenId);
 
             if (ficha.Estado != Pendiente)
                 throw new InvalidOperationException("Solo se pueden eliminar fichas en estado PENDIENTE_CAPITALIZAR.");

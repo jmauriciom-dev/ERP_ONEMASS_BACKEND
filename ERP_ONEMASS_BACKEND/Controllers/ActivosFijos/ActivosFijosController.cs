@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.ActivosFijos;
 using ERP_ONEMASS_BACKEND.Models.DTOs.ActivosFijos;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
 {
@@ -19,14 +20,27 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
         // ------------------------- Consulta -------------------------
 
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado = null)
-            => Ok(await _daActivoFijo.ListarAsync(estado));
+        public async Task<IActionResult> Listar(
+            [FromQuery] string? estado = null,
+            [FromQuery] int? sucursalId = null,
+            [FromQuery] int? almacenId = null)
+        {
+            try
+            {
+                return Ok(await _daActivoFijo.ListarAsync(estado, sucursalId, almacenId));
+            }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
+        }
 
         [HttpGet("{id:int}")]
         public async Task<IActionResult> ObtenerPorId(int id)
         {
-            var af = await _daActivoFijo.ObtenerPorIdAsync(id);
-            return af is null ? NotFound(new { mensaje = "Activo fijo no encontrado." }) : Ok(af);
+            try
+            {
+                var af = await _daActivoFijo.ObtenerPorIdAsync(id);
+                return af is null ? NotFound(new { mensaje = "Activo fijo no encontrado." }) : Ok(af);
+            }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
         }
 
         [HttpGet("clases")]
@@ -43,7 +57,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
 
         /// <summary>OC de activo fijo ya recibidas, con las unidades que aún no tienen ficha patrimonial.</summary>
         [HttpGet("pendientes")]
-        public async Task<IActionResult> Pendientes() => Ok(await _daActivoFijo.ListarPendientesAsync());
+        public async Task<IActionResult> Pendientes([FromQuery] int? sucursalId = null)
+        {
+            try { return Ok(await _daActivoFijo.ListarPendientesAsync(sucursalId)); }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
+        }
 
         /// <summary>Crea las fichas de todos los activos de una orden de ingreso (puede traer varios productos).</summary>
         [HttpPost("alta-desde-orden")]
@@ -61,6 +79,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                     activos = fichas
                 });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
             catch (DbUpdateException)
             {
@@ -81,6 +100,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                     activo = creado
                 });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -98,6 +118,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                         activo = act
                     });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -117,6 +138,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                         activo = act
                     });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -134,6 +156,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                         activo = act
                     });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -151,6 +174,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                     resultado = r
                 });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -168,6 +192,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                         activo = act
                     });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
 
@@ -181,6 +206,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.ActivosFijos
                     ? Ok(new { mensaje = "Registro eliminado correctamente." })
                     : NotFound(new { mensaje = "Activo fijo no encontrado." });
             }
+            catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
         }
     }

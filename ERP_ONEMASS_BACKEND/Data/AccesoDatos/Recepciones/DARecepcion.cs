@@ -22,13 +22,13 @@ public class DARecepcion
         _sucursalScope = sucursalScope;
     }
 
-    public async Task<List<RecepcionDto>> ListarAsync(string? estado)
+    public async Task<List<RecepcionDto>> ListarAsync(string? estado, int? sucursalId = null)
     {
         var consulta = _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
 
-        consulta = await AplicarFiltroConsultaAsync(consulta);
+        consulta = await AplicarFiltroConsultaAsync(consulta, sucursalId);
 
         if (!string.IsNullOrWhiteSpace(estado))
         {
@@ -96,16 +96,27 @@ public class DARecepcion
         }).ToList();
     }
 
-    public async Task<DashboardKpisDto> ObtenerDashboardKpisAsync()
+    public async Task<DashboardKpisDto> ObtenerDashboardKpisAsync(int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+        else if (!alcance.AlcanceGlobalConsulta && alcance.SucursalesConsultaIds.Count == 0)
+            throw new AlcanceSucursalException(
+                TipoErrorAlcanceSucursal.AccesoDenegado,
+                "No tiene sucursales autorizadas para consultar el tablero de inventario.");
+
         var sucursalesPermitidas = alcance.SucursalesConsultaIds;
 
         var recepcionesConsulta = _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+        {
+            recepcionesConsulta = recepcionesConsulta.Where(r => r.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalConsulta)
         {
             recepcionesConsulta = recepcionesConsulta.Where(r =>
                 r.SucursalId.HasValue
@@ -125,7 +136,13 @@ public class DARecepcion
             .AsNoTracking()
             .Where(k => k.Habilitado);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+        {
+            kardexConsulta = kardexConsulta.Where(k =>
+                k.Almacen != null
+                && k.Almacen.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalConsulta)
         {
             kardexConsulta = kardexConsulta.Where(k =>
                 k.Almacen != null
@@ -162,7 +179,13 @@ public class DARecepcion
             .AsNoTracking()
             .Where(m => m.Habilitado && m.FechaMovimiento >= inicioUtc);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+        {
+            movimientosConsulta = movimientosConsulta.Where(m =>
+                m.Almacen != null
+                && m.Almacen.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalConsulta)
         {
             movimientosConsulta = movimientosConsulta.Where(m =>
                 m.Almacen != null
@@ -220,7 +243,8 @@ public class DARecepcion
         string? estado,
         string? buscarTexto,
         int pagina = 1,
-        int registrosPorPagina = 15)
+        int registrosPorPagina = 15,
+        int? sucursalId = null)
     {
         if (pagina < 1)
             pagina = 1;
@@ -232,7 +256,7 @@ public class DARecepcion
             .AsNoTracking()
             .Where(r => r.Habilitado);
 
-        consulta = await AplicarFiltroConsultaAsync(consulta);
+        consulta = await AplicarFiltroConsultaAsync(consulta, sucursalId);
 
         if (!string.IsNullOrWhiteSpace(estado))
         {
@@ -285,23 +309,33 @@ public class DARecepcion
 
     public async Task<RecepcionDto?> ObtenerAsync(long id)
     {
-        var sucursalId = await _db.Recepcion
+        var info = await _db.Recepcion
             .AsNoTracking()
             .Where(r => r.Id == id && r.Habilitado)
-            .Select(r => r.SucursalId)
+            .Select(r => new { r.SucursalId })
             .FirstOrDefaultAsync();
 
-        if (!sucursalId.HasValue)
+        if (info is null)
             return null;
 
-        await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+        if (!info.SucursalId.HasValue)
+        {
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+            if (!alcance.AlcanceGlobalConsulta)
+                throw new AlcanceSucursalException(
+                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                    "No tiene alcance sobre esta recepción.");
+        }
+        else
+        {
+            await _sucursalScope.ValidarConsultaSucursalAsync(info.SucursalId.Value);
+        }
 
         var f = await _db.Recepcion
             .AsNoTracking()
             .Where(r =>
                 r.Id == id
-                && r.Habilitado
-                && r.SucursalId == sucursalId.Value)
+                && r.Habilitado)
             .Select(r => new
             {
                 r.Id,
@@ -487,8 +521,15 @@ public class DARecepcion
     }
 
     private async Task<IQueryable<Recepcion>> AplicarFiltroConsultaAsync(
-        IQueryable<Recepcion> consulta)
+        IQueryable<Recepcion> consulta,
+        int? sucursalId = null)
     {
+        if (sucursalId.HasValue)
+        {
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+            return consulta.Where(r => r.SucursalId == sucursalId.Value);
+        }
+
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
 
         if (alcance.AlcanceGlobalConsulta)

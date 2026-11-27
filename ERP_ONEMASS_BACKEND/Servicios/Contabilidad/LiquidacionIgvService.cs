@@ -158,8 +158,7 @@ public sealed class LiquidacionIgvService
         CancellationToken cancellationToken = default)
     {
         ValidarPeriodoParams(anio, mes);
-        if (sucursalId.HasValue)
-            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(sucursalId, cancellationToken);
 
         var calc = await CalcularPeriodoAsync(anio, mes, sucursalId, saldoFavorInicialManual: null, exigirParam: false, cancellationToken);
         var bloqueos = new List<string>();
@@ -197,8 +196,7 @@ public sealed class LiquidacionIgvService
         CancellationToken cancellationToken = default)
     {
         ValidarPeriodoParams(dto.Anio, dto.Mes);
-        if (dto.SucursalId.HasValue)
-            await _sucursalScope.ValidarConsultaSucursalAsync(dto.SucursalId.Value, cancellationToken);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(dto.SucursalId, cancellationToken);
 
         var calc = await CalcularPeriodoAsync(dto.Anio, dto.Mes, dto.SucursalId, dto.SaldoFavorInicialManual, exigirParam: true, cancellationToken);
 
@@ -264,8 +262,7 @@ public sealed class LiquidacionIgvService
             .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == id && l.Habilitado, cancellationToken);
 
         if (item is null) return null;
-        if (item.SucursalId.HasValue)
-            await _sucursalScope.ValidarConsultaSucursalAsync(item.SucursalId.Value, cancellationToken);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(item.SucursalId, cancellationToken);
 
         return MapearLiqDto(item);
     }
@@ -279,8 +276,7 @@ public sealed class LiquidacionIgvService
             .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == liquidacionId && l.Habilitado, cancellationToken)
             ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la liquidación IGV {liquidacionId}.");
 
-        if (liq.SucursalId.HasValue)
-            await _sucursalScope.ValidarConsultaSucursalAsync(liq.SucursalId.Value, cancellationToken);
+        await _sucursalScope.ValidarConsultaSucursalOConsolidadoAsync(liq.SucursalId, cancellationToken);
 
         var docs = await _context.LiquidacionMensualIgvDocumento
             .AsNoTracking()
@@ -303,8 +299,7 @@ public sealed class LiquidacionIgvService
             throw new AsientoContableException(TipoErrorAsientoContable.DatosInvalidos, "Usuario autenticado inválido.");
         ValidarPeriodoParams(dto.Anio, dto.Mes);
 
-        if (dto.SucursalId.HasValue)
-            await ValidarOperacionSucursalAsync(dto.SucursalId.Value, cancellationToken);
+        await ValidarOperacionSucursalOConsolidadoAsync(dto.SucursalId, cancellationToken);
 
         var strategy = _context.Database.CreateExecutionStrategy();
         var id = await strategy.ExecuteAsync(async () =>
@@ -418,7 +413,7 @@ public sealed class LiquidacionIgvService
             .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == liquidacionId && l.Habilitado, cancellationToken)
             ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la liquidación IGV {liquidacionId}.");
 
-        if (liq.SucursalId.HasValue) await ValidarOperacionSucursalAsync(liq.SucursalId.Value, cancellationToken);
+        await ValidarOperacionSucursalOConsolidadoAsync(liq.SucursalId, cancellationToken);
         ValidarRowVersion(liq.RowVersion, rv, "La liquidación IGV fue modificada concurrentemente.");
 
         if (liq.Estado is not (LiquidacionIgvConstantes.EstadoGenerada or LiquidacionIgvConstantes.EstadoReabierta))
@@ -454,7 +449,7 @@ public sealed class LiquidacionIgvService
             .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == liquidacionId && l.Habilitado, cancellationToken)
             ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la liquidación IGV {liquidacionId}.");
 
-        if (liq.SucursalId.HasValue) await ValidarOperacionSucursalAsync(liq.SucursalId.Value, cancellationToken);
+        await ValidarOperacionSucursalOConsolidadoAsync(liq.SucursalId, cancellationToken);
         ValidarRowVersion(liq.RowVersion, rv, "La liquidación IGV fue modificada concurrentemente.");
 
         if (liq.Estado != LiquidacionIgvConstantes.EstadoCerrada)
@@ -497,7 +492,7 @@ public sealed class LiquidacionIgvService
                 .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == liquidacionId && l.Habilitado, cancellationToken)
                 ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la liquidación IGV {liquidacionId}.");
 
-            if (liq.SucursalId.HasValue) await ValidarOperacionSucursalAsync(liq.SucursalId.Value, cancellationToken);
+            await ValidarOperacionSucursalOConsolidadoAsync(liq.SucursalId, cancellationToken);
             ValidarRowVersion(liq.RowVersion, rv, "La liquidación IGV fue modificada concurrentemente.");
 
             if (liq.AsientoContableId.HasValue)
@@ -615,7 +610,7 @@ public sealed class LiquidacionIgvService
             .FirstOrDefaultAsync(l => l.LiquidacionMensualIgvId == liquidacionId && l.Habilitado, cancellationToken)
             ?? throw new AsientoContableException(TipoErrorAsientoContable.NoEncontrado, $"No existe la liquidación IGV {liquidacionId}.");
 
-        if (liqPre.SucursalId.HasValue) await ValidarOperacionSucursalAsync(liqPre.SucursalId.Value, cancellationToken);
+        await ValidarOperacionSucursalOConsolidadoAsync(liqPre.SucursalId, cancellationToken);
         ValidarRowVersion(liqPre.RowVersion, rv, "La liquidación IGV fue modificada concurrentemente.");
 
         if (liqPre.Estado == LiquidacionIgvConstantes.EstadoRevertida)
@@ -1084,6 +1079,12 @@ public sealed class LiquidacionIgvService
     private async Task ValidarOperacionSucursalAsync(int sucursalId, CancellationToken cancellationToken)
     {
         try { await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId, cancellationToken); }
+        catch (AlcanceSucursalException ex) { throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, ex.Message); }
+    }
+
+    private async Task ValidarOperacionSucursalOConsolidadoAsync(int? sucursalId, CancellationToken cancellationToken)
+    {
+        try { await _sucursalScope.ValidarOperacionSucursalOConsolidadoAsync(sucursalId, cancellationToken); }
         catch (AlcanceSucursalException ex) { throw new AsientoContableException(TipoErrorAsientoContable.NoAutorizado, ex.Message); }
     }
 

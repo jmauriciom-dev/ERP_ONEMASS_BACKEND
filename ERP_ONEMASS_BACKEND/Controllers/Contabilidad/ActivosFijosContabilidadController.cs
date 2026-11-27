@@ -94,8 +94,9 @@ public sealed class ActivosFijosContabilidadController : ControllerBase
     [Authorize(Roles = RolesLectura)]
     public Task<IActionResult> ListarPendientesCapitalizacion(
         [FromQuery] int? claseActivoId,
+        [FromQuery] int? sucursalId,
         CancellationToken cancellationToken) =>
-        EjecutarAsync(async () => Ok(await _service.ListarPendientesCapitalizacionAsync(claseActivoId, cancellationToken)),
+        EjecutarAsync(async () => Ok(await _service.ListarPendientesCapitalizacionAsync(claseActivoId, cancellationToken, sucursalId)),
             "listar activos pendientes de capitalización");
 
     [HttpPost("{activoFijoId:int}/capitalizar")]
