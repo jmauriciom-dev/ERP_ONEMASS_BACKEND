@@ -1,5 +1,7 @@
 ﻿using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Maestros;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers
@@ -8,6 +10,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers
     [Route("api/proveedores")]
     public class ProveedorBackController  : ControllerBase
     {
+        private const string RolesLectura =
+            "SOLICITANTE_AREA,JEFATURA_AREA,ANALISTA_COMPRAS,COMITE_COMPRAS,GESTOR_MAESTROS,ANALISTA_CXP,OPERADOR_RECEPCION,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+
+        private const string RolesEscritura =
+            "GESTOR_MAESTROS," + RolesErp.AccesoGeneralPruebas;
+
         private readonly DAProveedor _daProveedor;
 
         public ProveedorBackController(
@@ -17,6 +26,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         [HttpGet]
+        [Authorize(Roles = RolesLectura)]
         public async Task<IActionResult> Listar()
         {
             var proveedores =
@@ -26,6 +36,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         [HttpGet("{id:int}")]
+        [Authorize(Roles = RolesLectura)]
         public async Task<IActionResult> Obtener(int id)
         {
             var proveedor =
@@ -44,6 +55,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = RolesEscritura)]
         public async Task<IActionResult> Registrar(
             [FromBody] ProveedorGuardarDto dto)
         {
@@ -81,6 +93,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         }
 
         [HttpPut("{id:int}")]
+        [Authorize(Roles = RolesEscritura)]
         public async Task<IActionResult> Actualizar(int id, [FromBody] ProveedorGuardarDto dto)
         {
             try
