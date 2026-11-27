@@ -1,6 +1,6 @@
 # Contrato API — Contabilidad y Finanzas (OneMASS ERP)
 
-> **Estado:** FASES 1, 2, 3 y 4 (4A Conciliación Bancaria, 4B Asientos Manuales y Reversiones, 4C Prevalidación/Cierre/Reapertura y Cierre Anual, 4D Estados Financieros Oficiales, 4E Cierre Técnico Integral) implementadas y validadas en el Backend.
+> **Estado:** FASES 1, 2, 3, 4 (4A Conciliación Bancaria, 4B Asientos Manuales y Reversiones, 4C Prevalidación/Cierre/Reapertura y Cierre Anual, 4D Estados Financieros Oficiales, 4E Cierre Técnico Integral) y 5A (Integración Contable de Activos Fijos y Depreciación Automática) implementadas y validadas en el Backend.
 > **Autenticación:** `Authorization: Bearer <token>` (actor derivado exclusivamente de `ClaimTypes.NameIdentifier`).  
 > **Prohibición:** Nunca enviar `usuarioId`, `creadoPorUsuarioId`, `modificadoPorUsuarioId`, `cerradoPorUsuarioId`, `reabiertoPorUsuarioId`, `cuentaContableId` en cobranzas, costos unitarios manuales ni `sucursalId` para evadir alcance territorial.
 > **Concurrencia (`RowVersion`):** Todas las operaciones de edición, cierre, reapertura y contabilización exigen `rowVersion` en formato **Base64** (8 bytes en SQL Server). Un token obsoleto o alterado devuelve `409 Conflict`.
@@ -1079,3 +1079,118 @@ Las exportaciones `/exportar` entregan CSV con **UTF-8 BOM**, separador **`;`**,
 \* Sujeto a segregación de funciones (SoD): el actor que ejecutó el documento origen recibe `403 Forbidden`.
 - **`ACCESO_GENERAL_PRUEBAS`:** Habilitado **únicamente** en entornos `Development` y `Testing`. En cualquier otro entorno (`Production`, `Staging`), `Program.cs` elimina el claim antes de la autorización y `AccesoModulosApi.Permitido` retorna `false`.
 - **Códigos HTTP globales Fase 4:** `200 OK` (consulta / operación / reintento idempotente `EXISTENTE`), `201 Created` (`CREADO`), `400 Bad Request` (validación DTO, formato CSV, Base64 o filtros incompatibles), `401 Unauthorized` (sin sesión), `403 Forbidden` (rol, `ADMIN_ERP`, alcance de sucursal o SoD), `404 Not Found` (recurso inexistente o fuera de alcance), `409 Conflict` (concurrencia `RowVersion`, estado cerrado/incompatible, duplicado activo o bloqueo de prevalidación), `422 Unprocessable Entity` (regla contable o de negocio: descuadre, período cerrado, falta centro de costo o tipo de cambio, cuenta sin movimiento o importe incompatible).
+
+---
+
+## 22. Activos Fijos — Integración Contable y Depreciación Automática (Fase 5A)
+
+> **Base route:** `/api/contabilidad/activos-fijos`
+> **Alcance implementado en Fase 5A:** Parametrización contable por `ClaseActivo`, capitalización inicial, mejoras capitalizables, transferencia de centro de costo, suspensión/reanudación de depreciación, simulación previa, depreciación individual y masiva mensual (`LINEA_RECTA`), reversión controlada, cronograma proyectado/ejecutado e historial contable completo con trazabilidad a `AsientoContable`.
+> **Pendiente para fases posteriores:** Baja contable y revaluación de activos fijos; módulos tributarios (notas de crédito, IGV, detracciones, PLE/SIRE).
+
+### 22.1 Reglas Generales y PCGE Dinámico
+- **Cuentas de depreciación (`68` / `681`):** `PlanContablePcgeService.CargarCatalogoVersionadoAsync` siembra sin destruir datos existentes la cuenta `68` (`Valuación y deterioro de activos y provisiones`, `GASTO`, nivel 2) y `681` (`Depreciación`, `GASTO`, nivel 3, `PermiteMovimiento=true`, `RequiereCentroCosto=true`).
+- **Sin cuentas fijas ni porcentajes hardcodeados:** Toda capitalización, mejora y depreciación resuelve cuentas, centro de costo, vida útil, método, política de inicio y valor residual desde `ParametrizacionContableActivoFijo` vigente para la `ClaseActivoId` del activo (y overrides opcionales permitidos en la capitalización).
+- **Cierre y SoD:** Todos los asientos contables se crean en estado `Propuesto` (`CAPITALIZACION_ACTIVO_FIJO`, `MEJORA_ACTIVO_FIJO`, `DEPRECIACION_ACTIVO_FIJO`) y requieren contabilización posterior vía `POST /api/asientos-contables/{id}/contabilizar` respetando segregación de funciones (SoD) y períodos contables abiertos (`ABIERTO` / `REABIERTO`).
+
+### 22.2 Parametrización Contable por Clase de Activo
+- **`GET /api/contabilidad/activos-fijos/parametrizaciones?claseActivoId=&soloActivas=false`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK`: `ParametrizacionActivoFijoDto[]`.
+- **`GET /api/contabilidad/activos-fijos/parametrizaciones/{id}`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK` / `404 Not Found`.
+- **`POST /api/contabilidad/activos-fijos/parametrizaciones`** (`CONTADOR_GENERAL`) -> `201 Created` (`ParametrizacionActivoFijoDto`).
+- **`PUT /api/contabilidad/activos-fijos/parametrizaciones/{id}`** (`CONTADOR_GENERAL`) -> `200 OK` (exige `rowVersion` Base64; `409 Conflict` ante concurrencia o solapamiento de vigencias activas para la misma `ClaseActivoId`).
+
+**Request `POST / PUT` (`GuardarParametrizacionActivoFijoDto` / `ActualizarParametrizacionActivoFijoDto`):**
+```json
+{
+  "claseActivoId": 2,
+  "cuentaActivoId": 20,
+  "cuentaDepreciacionAcumuladaId": 24,
+  "cuentaGastoDepreciacionId": 81,
+  "cuentaOrigenCapitalizacionPorDefectoId": 37,
+  "centroCostoId": 1,
+  "vidaUtilMeses": 48,
+  "metodoDepreciacion": "LINEA_RECTA",
+  "politicaInicioDepreciacion": "MES_CAPITALIZACION",
+  "valorResidualPorDefecto": 0.00,
+  "porcentajeValorResidual": 10.00,
+  "fechaInicioVigencia": "2026-01-01",
+  "fechaFinVigencia": null,
+  "activo": true,
+  "rowVersion": "AAAAAAAAB9E="
+}
+```
+> Nota: En `POST` se omite `rowVersion`. Valores válidos: `metodoDepreciacion = "LINEA_RECTA"`, `politicaInicioDepreciacion = "MES_CAPITALIZACION" | "MES_SIGUIENTE" | "PRORRATA_DIARIA"`.
+> Validaciones contables: todas las cuentas deben estar habilitadas, activas y con `PermiteMovimiento == true`; `cuentaActivoId` naturaleza `ACTIVO`, `cuentaDepreciacionAcumuladaId` `ACTIVO` (regularizadora/acreedora `39*` o cuenta explícita de clase `ACTIVO`), `cuentaGastoDepreciacionId` `GASTO` o `COSTO`; si `cuentaGastoDepreciacionId` tiene `RequiereCentroCosto == true`, `centroCostoId` (en la parametrización o en el activo) resulta obligatorio al depreciar.
+
+### 22.3 Pendientes de Capitalización y Capitalización Contable
+- **`GET /api/contabilidad/activos-fijos/pendientes-capitalizacion?claseActivoId=`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK`: `ActivoPendienteCapitalizacionDto[]` (filtrado por sucursal autorizada del usuario).
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/capitalizar`** (`CONTADOR`, `CONTADOR_GENERAL`):
+  - **Idempotencia:** Si el activo ya fue capitalizado con `AsientoCapitalizacionId != null` y estado `ACTIVO`/`DEPRECIADO_TOTAL`, devuelve `200 OK` con `tipoResultado: "EXISTENTE"` sin duplicar el asiento. En creación nueva devuelve `201 Created` con `tipoResultado: "CREADO"`.
+  - **Concurrencia:** Exige `rowVersion` Base64 (`409 Conflict` si está obsoleto).
+  - **Asiento generado (`Propuesto`, `CAPITALIZACION_ACTIVO_FIJO`):**
+    - `Debe`: `CuentaActivo` por `ValorAdquisicion + CostosAdicionalesCapitalizables`.
+    - `Haber`: `CuentaOrigen` (del DTO o `CuentaOrigenCapitalizacionPorDefectoId` de la parametrización) por el mismo importe.
+
+**Request (`CapitalizarActivoContableDto`):**
+```json
+{
+  "rowVersion": "AAAAAAAAB9E=",
+  "fechaCapitalizacion": "2026-11-01",
+  "fechaInicioDepreciacion": "2026-11-01",
+  "cuentaOrigenId": 37,
+  "centroCostoId": 1,
+  "costosAdicionalesCapitalizables": 0.00,
+  "valorResidual": 250.00,
+  "vidaUtilMeses": 48,
+  "metodoDepreciacion": "LINEA_RECTA",
+  "politicaInicioDepreciacion": "MES_CAPITALIZACION",
+  "documentoOrigen": "FAC-F001-000123",
+  "observacion": "Capitalización inicial del activo"
+}
+```
+
+### 22.4 Gestión Posterior: Mejoras, Transferencia de Centro de Costo y Suspensión
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/mejoras`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `201 Created` (`MejoraActivoRespuestaDto`).
+  - Incrementa `ValorAdquisicion` y `TotalMejorasCapitalizadas`, opcionalmente extiende `VidaUtilMeses`, registra `MovimientoActivoFijo` (`MEJORA_CAPITALIZABLE`) y crea asiento `Propuesto` (`MEJORA_ACTIVO_FIJO`: `Debe` CuentaActivo / `Haber` CuentaOrigen).
+  - La nueva base depreciable aplica prospectivamente desde los siguientes períodos sin alterar depreciaciones pasadas.
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/transferir-centro-costo`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `200 OK` (`TransferenciaCentroCostoActivoRespuestaDto`).
+  - Actualiza `CentroCostoId` y registra `MovimientoActivoFijo` (`TRASLADO_CENTRO_COSTO`). Las depreciaciones futuras imputarán el gasto al nuevo centro de costo.
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/suspender-depreciacion`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `200 OK` (`EstadoSuspensionDepreciacionRespuestaDto`).
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/reanudar-depreciacion`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `200 OK` (`EstadoSuspensionDepreciacionRespuestaDto`).
+
+### 22.5 Depreciación Mensual: Simulación, Individual, Masiva y Reversión
+- **Fórmulas (`LINEA_RECTA`):**
+  - `BaseDepreciable = ValorAdquisicion - ValorResidual`.
+  - `SaldoPendiente = BaseDepreciable - DepreciacionAcumulada`.
+  - `CuotaBase = BaseDepreciable / VidaUtilMeses`.
+  - **Políticas de inicio (`politicaInicioDepreciacion`):**
+    - `MES_CAPITALIZACION`: inicia el mismo mes de `FechaInicioDepreciacion` (mes completo).
+    - `MES_SIGUIENTE`: inicia el mes calendario posterior a `FechaInicioDepreciacion`.
+    - `PRORRATA_DIARIA`: en el primer mes activo calcula `CuotaBase * (DiasRestantesIncluyendoInicio / DiasDelMes)`.
+  - **Ajuste de redondeo final:** Cuando el saldo pendiente restante es menor o igual a `CuotaBase` (incluyendo tolerancia de residuo `<= 0.05` al cierre de vida útil), la última cuota toma exactamente `SaldoPendiente` para que `DepreciacionAcumulada == BaseDepreciable` sin superar jamás la base depreciable y marcando el activo en estado `DEPRECIADO_TOTAL`.
+- **`POST /api/contabilidad/activos-fijos/depreciacion/simular`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK` (`SimulacionDepreciacionRespuestaDto`). No persiste registros ni asientos; lista elegibles (`Items`) y `Omitidos` con `CodigoMotivo` (`DADO_DE_BAJA`, `PENDIENTE_CAPITALIZAR`, `TOTALMENTE_DEPRECIADO`, `DEPRECIACION_SUSPENDIDA`, `YA_DEPRECIADO_PERIODO`, `SIN_PARAMETRIZACION_VIGENTE`, `ANTES_DE_INICIO_DEPRECIACION`).
+- **`POST /api/contabilidad/activos-fijos/{activoFijoId}/depreciar`** (`CONTADOR`, `CONTADOR_GENERAL`):
+  - **Idempotencia:** Si ya existe depreciación activa (estado `!= "REVERTIDA"`) para `(activoFijoId, anio, mes)`, retorna `200 OK` (`tipoResultado: "EXISTENTE"`). En cálculo nuevo retorna `201 Created` (`tipoResultado: "CREADO"`).
+  - **Asiento generado (`Propuesto`, `DEPRECIACION_ACTIVO_FIJO`):**
+    - `Debe`: `CuentaGastoDepreciacion` (con `CentroCostoId`).
+    - `Haber`: `CuentaDepreciacionAcumulada`.
+  - **Sincronización automática:** Al ejecutar `POST /api/asientos-contables/{id}/contabilizar` sobre el asiento de depreciación, el backend marca `DepreciacionActivo.Contabilizado = true` y `Estado = "CONTABILIZADA"`.
+- **`POST /api/contabilidad/activos-fijos/depreciacion/masiva`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `200 OK` (`DepreciacionMasivaRespuestaDto`). Procesa todos los activos habilitados dentro de las sucursales autorizadas del usuario para `(anio, mes)` (y filtro opcional `claseActivoId`), devolviendo `Resultados` y `DetallesOmitidos`.
+- **`POST /api/contabilidad/activos-fijos/depreciaciones/{depreciacionActivoId}/reversar`** (`CONTADOR`, `CONTADOR_GENERAL`) -> `200 OK` (`ReversionDepreciacionRespuestaDto`).
+  - Exige `rowVersion` de la depreciación y `motivo` (`>= 5` caracteres).
+  - Si el asiento aún está `Propuesto`, lo marca `Anulado`; si ya está `Contabilizado`, genera automáticamente el asiento inverso de reversión contable (en el período abierto indicado o período de la fecha de reversión).
+  - Marca `DepreciacionActivo.Estado = "REVERTIDA"`, restaura `DepreciacionAcumulada`, `ValorLibrosActual` y, si corresponde, devuelve el activo de `DEPRECIADO_TOTAL` a `ACTIVO`.
+
+### 22.6 Cronograma e Historial Contable
+- **`GET /api/contabilidad/activos-fijos/{activoFijoId}/cronograma-depreciacion`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK` (`CronogramaDepreciacionDto`: cuotas históricas ejecutadas + proyección restante hasta completar `BaseDepreciable`).
+- **`GET /api/contabilidad/activos-fijos/{activoFijoId}/historial-contable`** (`CONTADOR`, `CONTADOR_GENERAL`, `AUDITOR`, `GERENCIA`) -> `200 OK` (`HistorialActivoContableDto`: estado patrimonial actual, parametrización vigente, `Movimientos`, `Depreciaciones` y `AsientosRelacionados` completos con líneas).
+
+### 22.7 Matriz de Seguridad Fase 5A
+| Endpoint `/api/contabilidad/activos-fijos*` | `CONTADOR` | `CONTADOR_GENERAL` | `AUDITOR` | `GERENCIA` | `EJECUTOR_TESORERIA` | `ADMIN_ERP` |
+|---|---|---|---|---|---|---|
+| `GET /parametrizaciones*`, `/pendientes-capitalizacion`, `/{id}/cronograma-depreciacion`, `/{id}/historial-contable` | 200 | 200 | 200 | 200 | 403 | 403 |
+| `POST /depreciacion/simular` | 200 | 200 | 200 | 200 | 403 | 403 |
+| `POST /parametrizaciones`, `PUT /parametrizaciones/{id}` | 403 | 200/201 | 403 | 403 | 403 | 403 |
+| `POST /{id}/capitalizar`, `POST /{id}/mejoras`, `POST /{id}/transferir-centro-costo`, `POST /{id}/suspender-depreciacion`, `POST /{id}/reanudar-depreciacion`, `POST /{id}/depreciar`, `POST /depreciacion/masiva`, `POST /depreciaciones/{depId}/reversar` | 200/201 | 200/201 | 403 | 403 | 403 | 403 |
+
+- **Códigos HTTP adicionales Fase 5A:** `409 Conflict` (`RowVersion` obsoleto, parametrización solapada, suspensión duplicada o activo ya depreciado en estado incompatible), `422 Unprocessable Entity` (sin parametrización vigente, cuentas inválidas o sin movimiento, falta de centro de costo requerido, base depreciable cero o ya cubierta, activo dado de baja/suspendido, período contable cerrado).

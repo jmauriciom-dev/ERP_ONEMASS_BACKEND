@@ -1,5 +1,8 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Base;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
+using Microsoft.EntityFrameworkCore;
 
 namespace ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos
 {
@@ -29,5 +32,17 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos
 
         [MaxLength(50)]
         public string DocumentoSustento { get; set; } = string.Empty;
+
+        public long? AsientoContableId { get; set; }
+        public AsientoContable? AsientoContable { get; set; }
+
+        public int? CentroCostoOrigenId { get; set; }
+        public CentroCosto? CentroCostoOrigen { get; set; }
+
+        public int? CentroCostoDestinoId { get; set; }
+        public CentroCosto? CentroCostoDestino { get; set; }
+
+        [Precision(18, 2)]
+        public decimal? Importe { get; set; }
     }
 }

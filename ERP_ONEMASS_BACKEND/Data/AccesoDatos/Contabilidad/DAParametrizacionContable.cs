@@ -25,6 +25,9 @@ public sealed class DAParametrizacionContable
     public const string DepositoCajaBanco = "DEPOSITO_CAJA_BANCO";
     public const string RetiroBancoCaja = "RETIRO_BANCO_CAJA";
     public const string ComisionBancaria = "COMISION_BANCARIA";
+    public const string CapitalizacionActivoFijo = "CAPITALIZACION_ACTIVO_FIJO";
+    public const string MejoraActivoFijo = "MEJORA_ACTIVO_FIJO";
+    public const string DepreciacionActivoFijo = "DEPRECIACION_ACTIVO_FIJO";
 
     private static readonly string[] OperacionesSoportadas =
     [
