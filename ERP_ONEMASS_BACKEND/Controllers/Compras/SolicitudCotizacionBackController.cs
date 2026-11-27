@@ -2,6 +2,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Compras;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Compras;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -24,11 +25,18 @@ namespace ERP_ONEMASS_BACKEND.Controllers
         private int ActorId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private bool EsGeneral => User.IsInRole(RolesErp.AccesoGeneralPruebas);
 
-        // GET api/solicitudes-cotizacion?estado=COTIZADA
+        // GET api/solicitudes-cotizacion?estado=COTIZADA&sucursalId=1
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] string? estado)
+        public async Task<IActionResult> Listar([FromQuery] string? estado, [FromQuery] int? sucursalId = null)
         {
-            return Ok(await _daSolicitudCotizacion.ListarAsync(estado));
+            try
+            {
+                return Ok(await _daSolicitudCotizacion.ListarAsync(estado, sucursalId));
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
         }
 
         [HttpGet("{id:long}")]
@@ -52,6 +60,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
             {
                 var solicitud = await _daSolicitudCotizacion.ConsolidarAsync(dto, ActorId);
                 return CreatedAtAction(nameof(Obtener), new { id = solicitud.Id }, solicitud);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {
@@ -110,6 +122,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers
                 }
 
                 return Ok(resultado);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
             }
             catch (InvalidOperationException ex)
             {

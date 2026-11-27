@@ -31,20 +31,64 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             => texto.Length <= maximo ? texto : texto[..maximo];
 
 
-        public async Task<List<OrdenIngresoPendienteDto>> ListarOrdenesPendientesAsync(
-            int? almacenId = null, string? ordenCompra = null)
+        private async Task<AlcanceTerritorialUsuario> ResolverFiltroAlcanceAlmacenAsync(
+            int? sucursalId,
+            int? almacenId,
+            bool operacion = false)
         {
+            if (sucursalId.HasValue)
+            {
+                if (operacion) await _sucursalScope.ValidarOperacionSucursalAsync(sucursalId.Value);
+                else await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+            }
+
+            if (almacenId.HasValue)
+            {
+                if (operacion) await _sucursalScope.ValidarOperacionAlmacenAsync(almacenId.Value, sucursalId);
+                else await _sucursalScope.ValidarConsultaAlmacenAsync(almacenId.Value, sucursalId);
+            }
+
+            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
+            if (!sucursalId.HasValue && !almacenId.HasValue)
+            {
+                if (operacion && !alcance.AlcanceGlobalOperacion && alcance.SucursalesOperacionIds.Count == 0)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "El usuario no tiene sucursales autorizadas para operar.");
+                }
+
+                if (!operacion && !alcance.AlcanceGlobalConsulta && alcance.SucursalesConsultaIds.Count == 0 && !alcance.PuedeVerAlmacenesSinSucursal)
+                {
+                    throw new AlcanceSucursalException(
+                        TipoErrorAlcanceSucursal.AccesoDenegado,
+                        "El usuario no tiene sucursales autorizadas para consultar.");
+                }
+            }
+
+            return alcance;
+        }
+
+        public async Task<List<OrdenIngresoPendienteDto>> ListarOrdenesPendientesAsync(
+            int? almacenId = null, string? ordenCompra = null, int? sucursalId = null)
+        {
+            var alcance = await ResolverFiltroAlcanceAlmacenAsync(sucursalId, almacenId, operacion: false);
+
             var q = _context.OrdenIngreso.AsNoTracking()
                 .Where(o => o.Habilitado
                             && o.Estado == EstadoOrdenIngreso.Emitida
                             && o.Recepcion.OrdenCompra.TipoCompra != "ACTIVO"
                             && o.Recepcion.OrdenCompra.TipoCompra != "SERVICIO");
 
-            var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
-
-            if (!alcance.AlcanceGlobalOperacion)
+            if (sucursalId.HasValue)
             {
-                var sucursalesPermitidas = alcance.SucursalesOperacionIds;
+                q = q.Where(o => o.Recepcion.SucursalId == sucursalId.Value);
+            }
+            else if (!alcance.AlcanceGlobalOperacion && !alcance.AlcanceGlobalConsulta)
+            {
+                var sucursalesPermitidas = alcance.SucursalesOperacionIds.Count > 0
+                    ? alcance.SucursalesOperacionIds
+                    : alcance.SucursalesConsultaIds;
 
                 q = q.Where(o =>
                     o.Recepcion.SucursalId.HasValue
@@ -409,9 +453,16 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
         public async Task<List<KardexMovimientoDto>> ListarKardexAsync(
             int? productoId = null, int? almacenId = null,
-            DateTime? desde = null, DateTime? hasta = null, int max = 200)
+            DateTime? desde = null, DateTime? hasta = null, int max = 200,
+            int? sucursalId = null)
         {
+            var alcance = await ResolverFiltroAlcanceAlmacenAsync(sucursalId, almacenId, operacion: false);
             var q = _context.Kardex.AsNoTracking().Where(k => k.Habilitado);
+
+            if (sucursalId.HasValue)
+                q = q.Where(k => k.Almacen != null && k.Almacen.SucursalId == sucursalId.Value);
+            else if (!alcance.AlcanceGlobalConsulta)
+                q = q.Where(k => k.Almacen != null && k.Almacen.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(k.Almacen.SucursalId.Value));
 
             if (productoId.HasValue) q = q.Where(k => k.ProductoId == productoId.Value);
             if (almacenId.HasValue) q = q.Where(k => k.AlmacenId == almacenId.Value);
@@ -429,8 +480,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         }
 
         public async Task<KardexMovimientoDto?> ObtenerKardexAsync(int id)
-            => await ProyectarKardex(_context.Kardex.AsNoTracking().Where(k => k.Id == id))
+        {
+            var mov = await ProyectarKardex(_context.Kardex.AsNoTracking().Where(k => k.Id == id && k.Habilitado))
                 .FirstOrDefaultAsync();
+
+            if (mov is null) return null;
+
+            await _sucursalScope.ValidarConsultaAlmacenAsync(mov.AlmacenId);
+            return mov;
+        }
 
         private async Task<List<KardexMovimientoDto>> ListarKardexPorIdsAsync(List<int> ids)
             => await ProyectarKardex(
@@ -459,9 +517,14 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
         /// <summary>Existencias por producto y almacén, con alertas contra mínimos y máximos.</summary>
         public async Task<List<ExistenciaDto>> ListarExistenciasAsync(
-            int? almacenId = null, int? productoId = null, bool soloAlertas = false)
+            int? almacenId = null, int? productoId = null, bool soloAlertas = false, int? sucursalId = null)
         {
+            var alcance = await ResolverFiltroAlcanceAlmacenAsync(sucursalId, almacenId, operacion: false);
             var q = _context.StockUbicacion.AsNoTracking().Where(s => s.Habilitado);
+            if (sucursalId.HasValue)
+                q = q.Where(s => s.Almacen != null && s.Almacen.SucursalId == sucursalId.Value);
+            else if (!alcance.AlcanceGlobalConsulta)
+                q = q.Where(s => s.Almacen != null && s.Almacen.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(s.Almacen.SucursalId.Value));
             if (almacenId.HasValue) q = q.Where(s => s.AlmacenId == almacenId.Value);
             if (productoId.HasValue) q = q.Where(s => s.ProductoId == productoId.Value);
 
@@ -531,9 +594,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
         /// vencen dentro de ese plazo, ordenados por vencimiento (FEFO).
         /// </summary>
         public async Task<List<StockUbicacionDto>> ListarStockPorUbicacionAsync(
-            int? almacenId = null, int? productoId = null, bool soloConStock = true, int? porVencerDias = null)
+            int? almacenId = null, int? productoId = null, bool soloConStock = true, int? porVencerDias = null,
+            int? sucursalId = null)
         {
+            var alcance = await ResolverFiltroAlcanceAlmacenAsync(sucursalId, almacenId, operacion: false);
             var q = _context.StockUbicacion.AsNoTracking().Where(s => s.Habilitado);
+            if (sucursalId.HasValue)
+                q = q.Where(s => s.Almacen != null && s.Almacen.SucursalId == sucursalId.Value);
+            else if (!alcance.AlcanceGlobalConsulta)
+                q = q.Where(s => s.Almacen != null && s.Almacen.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(s.Almacen.SucursalId.Value));
             if (almacenId.HasValue) q = q.Where(s => s.AlmacenId == almacenId.Value);
             if (productoId.HasValue) q = q.Where(s => s.ProductoId == productoId.Value);
             if (soloConStock || porVencerDias.HasValue) q = q.Where(s => s.CantidadFisica > 0);
@@ -596,6 +665,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
             if (dto.Items.Count == 0)
                 throw new InvalidOperationException("No se enviaron ítems para regularizar.");
 
+            var alcance = await ResolverFiltroAlcanceAlmacenAsync(dto.SucursalId, dto.AlmacenId, operacion: true);
+
             var estrategia = _context.Database.CreateExecutionStrategy();
 
             var (kardexIds, sinDiferencia) = await estrategia.ExecuteAsync(async () =>
@@ -603,15 +674,36 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                 _context.ChangeTracker.Clear();
                 await using var transaccion = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-                var almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado && a.Activo)
-                              ?? await _context.Almacen.FirstOrDefaultAsync()
-                              ?? throw new InvalidOperationException("No hay almacenes registrados.");
+                Almacen? almacen = null;
+                if (dto.AlmacenId.HasValue)
+                {
+                    almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Id == dto.AlmacenId.Value && a.Habilitado);
+                }
+                else if (dto.SucursalId.HasValue)
+                {
+                    almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado && a.Activo && a.SucursalId == dto.SucursalId.Value);
+                }
+                else if (!alcance.AlcanceGlobalOperacion)
+                {
+                    var permitidas = alcance.SucursalesOperacionIds;
+                    almacen = await _context.Almacen.FirstOrDefaultAsync(
+                        a => a.Habilitado && a.Activo && a.SucursalId.HasValue && permitidas.Contains(a.SucursalId.Value));
+                }
+                else
+                {
+                    almacen = await _context.Almacen.FirstOrDefaultAsync(a => a.Habilitado && a.Activo)
+                              ?? await _context.Almacen.FirstOrDefaultAsync();
+                }
+
+                if (almacen is null)
+                    throw new InvalidOperationException("No hay almacenes disponibles en la sucursal autorizada.");
+
+                await _sucursalScope.ValidarOperacionAlmacenAsync(almacen.Id, dto.SucursalId);
 
                 var ubicacionDefault = await _context.UbicacionAnaquel
                     .Include(u => u.ZonaAlmacen)
                     .FirstOrDefaultAsync(u => u.ZonaAlmacen!.AlmacenId == almacen.Id && u.Habilitado)
-                    ?? await _context.UbicacionAnaquel.FirstOrDefaultAsync()
-                    ?? throw new InvalidOperationException("No hay ubicaciones registradas.");
+                    ?? throw new InvalidOperationException($"No hay ubicaciones registradas para el almacén {almacen.Nombre}.");
 
                 var fecha = DateTime.UtcNow;
                 var documento = $"AJUSTE-{motivo}-{fecha.AddHours(-5):yyyyMMdd}";
@@ -628,6 +720,15 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                             .Include(s => s.Lote)
                             .Include(s => s.Producto)
                             .FirstOrDefaultAsync(s => s.Id == item.StockUbicacionId);
+
+                        if (stock is not null)
+                        {
+                            await _sucursalScope.ValidarOperacionAlmacenAsync(stock.AlmacenId, dto.SucursalId);
+                            if (dto.AlmacenId.HasValue && stock.AlmacenId != dto.AlmacenId.Value)
+                                throw new AlcanceSucursalException(
+                                    TipoErrorAlcanceSucursal.AccesoDenegado,
+                                    "La ubicación de stock pertenece a otro almacén fuera del alcance indicado.");
+                        }
                     }
 
                     if (stock is null && !string.IsNullOrWhiteSpace(item.Sku))
@@ -638,20 +739,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                         var prod = await _context.Producto.FirstOrDefaultAsync(p => p.SKU.ToUpper() == skuNorm)
                                    ?? throw new InvalidOperationException($"No existe el producto con SKU {item.Sku}.");
 
-                        // 1. Buscar coincidencia por producto y lote
+                        var stockScopeQuery = _context.StockUbicacion
+                            .Include(s => s.Lote)
+                            .Where(s => s.ProductoId == prod.Id);
+
+                        if (dto.AlmacenId.HasValue)
+                            stockScopeQuery = stockScopeQuery.Where(s => s.AlmacenId == dto.AlmacenId.Value);
+                        else if (dto.SucursalId.HasValue)
+                            stockScopeQuery = stockScopeQuery.Where(s => s.Almacen != null && s.Almacen.SucursalId == dto.SucursalId.Value);
+                        else if (!alcance.AlcanceGlobalOperacion)
+                            stockScopeQuery = stockScopeQuery.Where(s => s.Almacen != null && s.Almacen.SucursalId.HasValue && alcance.SucursalesOperacionIds.Contains(s.Almacen.SucursalId.Value));
+
+                        // 1. Buscar coincidencia por producto y lote dentro del alcance
                         if (!string.IsNullOrEmpty(loteNorm) && loteNorm != "S/L" && loteNorm != "AJUSTE")
                         {
-                            stock = await _context.StockUbicacion
-                                .Include(s => s.Lote)
-                                .FirstOrDefaultAsync(s => s.ProductoId == prod.Id
-                                                       && s.Lote != null
-                                                       && s.Lote.CodigoLote.ToUpper() == loteNorm);
+                            stock = await stockScopeQuery
+                                .FirstOrDefaultAsync(s => s.Lote != null && s.Lote.CodigoLote.ToUpper() == loteNorm);
                         }
 
-                        // 2. Si no coincide el código exacto de lote, tomar la ubicación con mayor stock físico del producto
-                        stock ??= await _context.StockUbicacion
-                            .Include(s => s.Lote)
-                            .Where(s => s.ProductoId == prod.Id)
+                        // 2. Si no coincide el código exacto de lote, tomar la ubicación con mayor stock físico dentro del alcance
+                        stock ??= await stockScopeQuery
                             .OrderByDescending(s => s.CantidadFisica)
                             .FirstOrDefaultAsync();
 
@@ -674,7 +781,7 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
                             }
 
                             var ultimoSaldo = await _context.Kardex.AsNoTracking()
-                                .Where(k => k.ProductoId == prod.Id)
+                                .Where(k => k.ProductoId == prod.Id && k.AlmacenId == almacen.Id)
                                 .OrderByDescending(k => k.FechaTransaccion).ThenByDescending(k => k.Id)
                                 .Select(k => (int?)k.SaldoFisico)
                                 .FirstOrDefaultAsync() ?? 0;
@@ -695,6 +802,8 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Inventario
 
                     if (stock is null)
                         throw new InvalidOperationException("No se pudo identificar el producto para regularizar.");
+
+                    await _sucursalScope.ValidarOperacionAlmacenAsync(stock.AlmacenId, dto.SucursalId);
 
                     var delta = item.CantidadContada - stock.CantidadFisica;
                     if (delta == 0) { sinDif++; continue; }

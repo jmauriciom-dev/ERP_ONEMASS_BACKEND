@@ -17,12 +17,26 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
         }
 
         public async Task<List<CuentaPorPagarListaDto>> ListarAsync(
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            int? sucursalId = null)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
             var query = _context.CuentaPorPagar.AsNoTracking();
-            if (!alcance.AlcanceGlobalConsulta)
-                query = query.Where(x => x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value));
+
+            if (sucursalId.HasValue)
+            {
+                await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+                query = query.Where(x =>
+                    (x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                    (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value));
+            }
+            else if (!alcance.AlcanceGlobalConsulta)
+            {
+                var permitidas = alcance.SucursalesConsultaIds;
+                query = query.Where(x =>
+                    (x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
+                    (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.OrdenCompra.SucursalId.Value)));
+            }
 
             return await query
                 .OrderBy(x => x.Estado != EstadoCuentaPorPagar.Pendiente)
@@ -51,12 +65,38 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
 
         public async Task<CuentaPorPagarDetalleDto?> ObtenerPorIdAsync(
             long id,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool lanzarSiFueraDeAlcance = false)
         {
             var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
-            var query = _context.CuentaPorPagar.AsNoTracking();
+            var meta = await _context.CuentaPorPagar.AsNoTracking()
+                .Where(x => x.CuentaPorPagarId == id)
+                .Select(x => new
+                {
+                    SucursalId = x.ComprobanteProveedor.Recepcion != null
+                        ? x.ComprobanteProveedor.Recepcion.SucursalId
+                        : (x.ComprobanteProveedor.OrdenCompra != null ? x.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null)
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (meta is null) return null;
+
             if (!alcance.AlcanceGlobalConsulta)
-                query = query.Where(x => x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value));
+            {
+                var tieneAcceso = meta.SucursalId.HasValue && alcance.SucursalesConsultaIds.Contains(meta.SucursalId.Value);
+                if (!tieneAcceso)
+                {
+                    if (lanzarSiFueraDeAlcance)
+                    {
+                        throw new AlcanceSucursalException(
+                            TipoErrorAlcanceSucursal.AccesoDenegado,
+                            "No tiene permiso para consultar la cuenta por pagar de esta sucursal.");
+                    }
+                    return null;
+                }
+            }
+
+            var query = _context.CuentaPorPagar.AsNoTracking();
 
             var cuenta = await query
                 .Where(x => x.CuentaPorPagarId == id)

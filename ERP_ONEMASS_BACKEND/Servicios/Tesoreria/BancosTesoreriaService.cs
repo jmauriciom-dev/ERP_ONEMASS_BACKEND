@@ -32,14 +32,19 @@ public sealed class BancosTesoreriaService
         int? cuentaBancariaId,
         DateOnly? desde,
         DateOnly? hasta,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
 
         var query = _context.MovimientoBancario.AsNoTracking()
             .Where(m => m.Habilitado && m.Estado != EstadoMovimientoBancario.Anulado);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+            query = query.Where(m => m.SucursalId == sucursalId.Value);
+        else if (!alcance.AlcanceGlobalConsulta)
             query = query.Where(m => alcance.SucursalesConsultaIds.Contains(m.SucursalId));
         if (cuentaBancariaId.HasValue)
             query = query.Where(m => m.CuentaBancariaId == cuentaBancariaId.Value);
@@ -313,12 +318,21 @@ public sealed class BancosTesoreriaService
         }, cancellationToken);
     }
 
-    public async Task<List<TransferenciaBancariaDto>> ListarTransferenciasAsync(CancellationToken cancellationToken)
+    public async Task<List<TransferenciaBancariaDto>> ListarTransferenciasAsync(CancellationToken cancellationToken, int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+
         var query = _context.TransferenciaBancaria.AsNoTracking().Where(t => t.Habilitado);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+        {
+            query = query.Where(t =>
+                t.SucursalOrigenId == sucursalId.Value ||
+                t.SucursalDestinoId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalConsulta)
         {
             query = query.Where(t =>
                 alcance.SucursalesConsultaIds.Contains(t.SucursalOrigenId) ||
@@ -623,12 +637,17 @@ public sealed class BancosTesoreriaService
         }, cancellationToken);
     }
 
-    public async Task<List<ComisionBancariaDto>> ListarComisionesAsync(int? cuentaBancariaId, CancellationToken cancellationToken)
+    public async Task<List<ComisionBancariaDto>> ListarComisionesAsync(int? cuentaBancariaId, CancellationToken cancellationToken, int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync(cancellationToken);
+        if (sucursalId.HasValue)
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
+
         var query = _context.ComisionBancaria.AsNoTracking().Where(c => c.Habilitado);
 
-        if (!alcance.AlcanceGlobalConsulta)
+        if (sucursalId.HasValue)
+            query = query.Where(c => c.SucursalId == sucursalId.Value);
+        else if (!alcance.AlcanceGlobalConsulta)
             query = query.Where(c => alcance.SucursalesConsultaIds.Contains(c.SucursalId));
         if (cuentaBancariaId.HasValue)
             query = query.Where(c => c.CuentaBancariaId == cuentaBancariaId.Value);

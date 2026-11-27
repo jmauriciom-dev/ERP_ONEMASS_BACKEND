@@ -28,7 +28,7 @@ public class DACierreRecepcion
 
     // ---------- Consultas de apoyo ----------
 
-    public async Task<List<AlmacenOpcionDto>> ListarAlmacenesAsync()
+    public async Task<List<AlmacenOpcionDto>> ListarAlmacenesAsync(int? sucursalId = null)
     {
         var alcance = await _sucursalScope.ObtenerAlcanceActualAsync();
 
@@ -36,7 +36,12 @@ public class DACierreRecepcion
             .AsNoTracking()
             .Where(a => a.Habilitado && a.Activo);
 
-        if (!alcance.AlcanceGlobalOperacion)
+        if (sucursalId.HasValue)
+        {
+            await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
+            consulta = consulta.Where(a => a.SucursalId == sucursalId.Value);
+        }
+        else if (!alcance.AlcanceGlobalOperacion)
         {
             var sucursalesPermitidas = alcance.SucursalesOperacionIds;
             var puedeOperarAlmacenesSinSucursal =

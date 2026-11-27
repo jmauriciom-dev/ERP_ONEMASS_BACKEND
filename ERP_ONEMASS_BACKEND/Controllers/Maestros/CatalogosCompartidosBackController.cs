@@ -1,4 +1,5 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
+using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
@@ -34,8 +35,17 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Maestros
             => Ok(await _catalogos.ListarUnidadesMedidaAsync());
 
         [HttpGet("almacenes")]
-        public async Task<IActionResult> ListarAlmacenes()
-            => Ok(await _catalogos.ListarAlmacenesAsync());
+        public async Task<IActionResult> ListarAlmacenes([FromQuery] int? sucursalId = null)
+        {
+            try
+            {
+                return Ok(await _catalogos.ListarAlmacenesAsync(sucursalId));
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+        }
 
         [HttpGet("sucursales")]
         public async Task<IActionResult> ListarSucursales()
