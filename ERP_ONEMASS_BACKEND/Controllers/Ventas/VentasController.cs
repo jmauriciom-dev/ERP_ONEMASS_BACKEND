@@ -17,6 +17,10 @@ public sealed class VentasController : ControllerBase
         "ANALISTA_CXC,VENDEDOR_CAJERO,EJECUTOR_TESORERIA,CONTADOR," +
         RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
 
+    private const string RolesLecturaComprobantes =
+        "ANALISTA_CXC,VENDEDOR_CAJERO,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
+        RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+
     private const string RolesOperacionVenta =
         "VENDEDOR_CAJERO,ANALISTA_CXC," + RolesErp.AccesoGeneralPruebas;
 
@@ -85,7 +89,7 @@ public sealed class VentasController : ControllerBase
     }
 
     [HttpGet("api/comprobantes-venta")]
-    [Authorize(Roles = RolesLectura)]
+    [Authorize(Roles = RolesLecturaComprobantes)]
     [ProducesResponseType(typeof(List<ComprobanteVentaDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListarComprobantes([FromQuery] int? sucursalId, CancellationToken cancellationToken)
     {
@@ -94,7 +98,7 @@ public sealed class VentasController : ControllerBase
     }
 
     [HttpGet("api/comprobantes-venta/{id:long}")]
-    [Authorize(Roles = RolesLectura)]
+    [Authorize(Roles = RolesLecturaComprobantes)]
     [ProducesResponseType(typeof(ComprobanteVentaDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ObtenerComprobante(long id, CancellationToken cancellationToken)
     {

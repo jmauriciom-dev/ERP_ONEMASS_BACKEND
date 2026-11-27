@@ -1,5 +1,6 @@
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Models.DTOs.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +10,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
     [Route("api/cuentas-por-pagar")]
     public class CuentaPorPagarBackController : ControllerBase
     {
+        private const string RolesLectura =
+            "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+
         private readonly DACuentaPorPagar _daCuentaPorPagar;
 
         public CuentaPorPagarBackController(
@@ -18,7 +23,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(List<CuentaPorPagarListaDto>),
             StatusCodes.Status200OK
@@ -34,7 +39,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet("{id:long}")]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(CuentaPorPagarDetalleDto),
             StatusCodes.Status200OK

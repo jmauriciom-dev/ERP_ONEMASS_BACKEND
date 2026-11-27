@@ -13,7 +13,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorCobrar;
 public sealed class CuentaPorCobrarController : ControllerBase
 {
     private const string RolesLectura =
-        "ANALISTA_CXC,EJECUTOR_TESORERIA,CONTADOR," +
+        "ANALISTA_CXC,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
         RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
 
     private readonly ICuentaPorCobrarService _cxc;

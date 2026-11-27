@@ -1,7 +1,12 @@
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
+using ERP_ONEMASS_BACKEND.Controllers;
 using ERP_ONEMASS_BACKEND.Controllers.Contabilidad;
+using ERP_ONEMASS_BACKEND.Controllers.CuentasPorCobrar;
+using ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Controllers.Maestros;
+using ERP_ONEMASS_BACKEND.Controllers.Ventas;
 using ERP_ONEMASS_BACKEND.Data;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad;
 using ERP_ONEMASS_BACKEND.Migrations;
@@ -283,6 +288,92 @@ public sealed class Fase5BNotasCreditoDebitoTests
         var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.SqlServer");
         typeof(Fase5BNotasCreditoDebito).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(mig, [builder]);
         Assert.DoesNotContain(builder.Operations, op => op is DropTableOperation or DropColumnOperation or SqlOperation);
+    }
+
+    [Fact]
+    public async Task SelectoresHeredadosNotasCreditoDebito_LecturaSin403_PorRolYAmbito()
+    {
+        var rutasVentasCxc = new[]
+        {
+            "/api/clientes",
+            "/api/comprobantes-venta",
+            "/api/comprobantes-venta/1",
+            "/api/cuentas-por-cobrar",
+            "/api/cuentas-por-cobrar/1"
+        };
+
+        var rutasComprasCxp = new[]
+        {
+            "/api/proveedores",
+            "/api/proveedores/1",
+            "/api/comprobantes-proveedor",
+            "/api/comprobantes-proveedor/1",
+            "/api/cuentas-por-pagar",
+            "/api/cuentas-por-pagar/1"
+        };
+
+        var accionesVentasCxc = new (Type Controller, string Action)[]
+        {
+            (typeof(ClientesController), nameof(ClientesController.Listar)),
+            (typeof(VentasController), nameof(VentasController.ListarComprobantes)),
+            (typeof(VentasController), nameof(VentasController.ObtenerComprobante)),
+            (typeof(CuentaPorCobrarController), nameof(CuentaPorCobrarController.Listar)),
+            (typeof(CuentaPorCobrarController), nameof(CuentaPorCobrarController.ObtenerPorId))
+        };
+
+        var accionesComprasCxp = new (Type Controller, string Action)[]
+        {
+            (typeof(ProveedorBackController), nameof(ProveedorBackController.Listar)),
+            (typeof(ProveedorBackController), nameof(ProveedorBackController.Obtener)),
+            (typeof(ComprobanteProveedorBackController), nameof(ComprobanteProveedorBackController.Listar)),
+            (typeof(ComprobanteProveedorBackController), nameof(ComprobanteProveedorBackController.Obtener)),
+            (typeof(CuentaPorPagarBackController), nameof(CuentaPorPagarBackController.Listar)),
+            (typeof(CuentaPorPagarBackController), nameof(CuentaPorPagarBackController.Obtener))
+        };
+
+        // CONTADOR, CONTADOR_GENERAL, AUDITOR y GERENCIA cargan selectores de ambos ámbitos sin 403
+        foreach (var rol in new[] { "CONTADOR", RolesErp.ContadorGeneral, RolesErp.Auditor, RolesErp.Gerencia })
+        {
+            var user = UsuarioConRol(rol);
+            foreach (var r in rutasVentasCxc.Concat(rutasComprasCxp))
+                Assert.True(AccesoModulosApi.Permitido(new PathString(r), "GET", user, entornoPruebas: false), $"Debe permitir GET {r} para {rol}");
+            foreach (var (c, a) in accionesVentasCxc.Concat(accionesComprasCxp))
+                Assert.Equal(StatusCodes.Status200OK, await AuthorizeActionAsync(c, a, user));
+        }
+
+        // ANALISTA_CXC solo selectores de Ventas/CxC; recibe 403 en Compras/CxP
+        var cxcUser = UsuarioConRol(RolesErp.AnalistaCxc);
+        foreach (var r in rutasVentasCxc)
+            Assert.True(AccesoModulosApi.Permitido(new PathString(r), "GET", cxcUser, entornoPruebas: false));
+        foreach (var (c, a) in accionesVentasCxc)
+            Assert.Equal(StatusCodes.Status200OK, await AuthorizeActionAsync(c, a, cxcUser));
+        foreach (var r in rutasComprasCxp)
+            Assert.False(AccesoModulosApi.Permitido(new PathString(r), "GET", cxcUser, entornoPruebas: false));
+        foreach (var (c, a) in accionesComprasCxp)
+            Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(c, a, cxcUser));
+
+        // ANALISTA_CXP solo selectores de Compras/CxP; recibe 403 en Ventas/CxC
+        var cxpUser = UsuarioConRol("ANALISTA_CXP");
+        foreach (var r in rutasComprasCxp)
+            Assert.True(AccesoModulosApi.Permitido(new PathString(r), "GET", cxpUser, entornoPruebas: false));
+        foreach (var (c, a) in accionesComprasCxp)
+            Assert.Equal(StatusCodes.Status200OK, await AuthorizeActionAsync(c, a, cxpUser));
+        foreach (var r in rutasVentasCxc)
+            Assert.False(AccesoModulosApi.Permitido(new PathString(r), "GET", cxpUser, entornoPruebas: false));
+        foreach (var (c, a) in accionesVentasCxc)
+            Assert.Equal(StatusCodes.Status403Forbidden, await AuthorizeActionAsync(c, a, cxpUser));
+
+        // AUDITOR, GERENCIA, CONTADOR y CONTADOR_GENERAL siguen sin escritura en estos recursos heredados
+        var contadorGeneral = UsuarioConRol(RolesErp.ContadorGeneral);
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/clientes"), "POST", contadorGeneral, entornoPruebas: false));
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/proveedores"), "POST", contadorGeneral, entornoPruebas: false));
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/comprobantes-venta/1/generar-cuenta-por-cobrar"), "POST", contadorGeneral, entornoPruebas: false));
+        Assert.False(AccesoModulosApi.Permitido(new PathString("/api/comprobantes-proveedor/1/validar"), "POST", contadorGeneral, entornoPruebas: false));
+
+        // ADMIN_ERP bloqueado en los selectores heredados (sin acceso funcional contable)
+        var admin = UsuarioConRol(RolesErp.Administrador);
+        foreach (var r in rutasVentasCxc.Concat(rutasComprasCxp))
+            Assert.False(AccesoModulosApi.Permitido(new PathString(r), "GET", admin, entornoPruebas: true));
     }
 
     private static ClaimsPrincipal UsuarioConRol(string rol, int id = 991) => new(new ClaimsIdentity(
