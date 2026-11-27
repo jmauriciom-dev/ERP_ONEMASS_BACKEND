@@ -1404,6 +1404,18 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                     com.FechaModificacion = ahoraUtc;
                 }
             }
+            else if (string.Equals(asiento.TipoOperacionCodigo, DAParametrizacionContable.DepreciacionActivoFijo, StringComparison.Ordinal))
+            {
+                var dep = await _context.DepreciacionActivo.FirstOrDefaultAsync(
+                    x => x.AsientoContableId == asiento.AsientoContableId && x.Habilitado, cancellationToken);
+                if (dep is not null && dep.Estado == ActivosFijosContabilidadConstantes.EstadoDepreciacionGenerada)
+                {
+                    dep.Contabilizado = true;
+                    dep.Estado = ActivosFijosContabilidadConstantes.EstadoDepreciacionContabilizada;
+                    dep.ModificadoPorUsuarioId = usuarioId;
+                    dep.FechaModificacion = ahoraUtc;
+                }
+            }
 
             var movsBanco = await _context.MovimientoBancario
                 .Where(m => m.AsientoContableId == asiento.AsientoContableId && m.Habilitado && m.Estado == EstadoMovimientoBancario.Confirmado)
@@ -1438,6 +1450,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Contabilidad
                 DAParametrizacionContable.DepositoCajaBanco,
                 DAParametrizacionContable.RetiroBancoCaja,
                 DAParametrizacionContable.ComisionBancaria,
+                DAParametrizacionContable.CapitalizacionActivoFijo,
+                DAParametrizacionContable.MejoraActivoFijo,
+                DAParametrizacionContable.DepreciacionActivoFijo,
                 "ASIENTO_MANUAL",
                 "AJUSTE_CONTABLE",
                 "REVERSION_ASIENTO",

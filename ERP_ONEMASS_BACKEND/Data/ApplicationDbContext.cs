@@ -205,6 +205,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<ActivoFijo> ActivoFijo { get; set; } = null!;
         public DbSet<DepreciacionActivo> DepreciacionActivo { get; set; } = null!;
         public DbSet<MovimientoActivoFijo> MovimientoActivoFijo { get; set; } = null!;
+        public DbSet<ParametrizacionContableActivoFijo> ParametrizacionContableActivoFijo { get; set; } = null!;
 
         // =====================================================
         // LOGÍSTICA Y TRANSPORTE
@@ -2797,6 +2798,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             Fase3TesoreriaCajaConfiguration.Aplicar(modelBuilder);
             Fase4AConciliacionBancariaConfiguration.Aplicar(modelBuilder);
             Fase4CPeriodoContableHistorialConfiguration.Aplicar(modelBuilder);
+            Fase5AActivosFijosContabilidadConfiguration.Aplicar(modelBuilder);
         }
     }
 }

@@ -216,6 +216,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<long?>("AsientoCapitalizacionId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("CentroCostoId")
                         .HasColumnType("int");
 
@@ -230,6 +233,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CuentaOrigenCapitalizacionId")
+                        .HasColumnType("int");
+
                     b.Property<string>("CustodioResponsable")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -238,6 +244,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<decimal>("DepreciacionAcumulada")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("DepreciacionSuspendida")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Descripcion")
                         .IsRequired()
@@ -266,8 +275,14 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateOnly?>("FechaInicioDepreciacion")
+                        .HasColumnType("date");
+
                     b.Property<DateTime?>("FechaModificacion")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("FechaSuspensionDepreciacion")
+                        .HasColumnType("date");
 
                     b.Property<bool>("Habilitado")
                         .HasColumnType("bit");
@@ -276,6 +291,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("MetodoDepreciacion")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Modelo")
                         .IsRequired()
@@ -286,6 +305,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("MotivoBaja")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("MotivoSuspensionDepreciacion")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
@@ -302,6 +325,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<long?>("OrdenCompraId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("PoliticaInicioDepreciacion")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<long?>("RecepcionId")
                         .HasColumnType("bigint");
 
@@ -310,6 +337,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<decimal>("TotalMejorasCapitalizadas")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("ValorAdquisicion")
                         .HasPrecision(18, 2)
@@ -323,9 +354,17 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("VidaUtilMesesPersonalizada")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AlmacenId");
+
+                    b.HasIndex("AsientoCapitalizacionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ActivoFijo_AsientoCapitalizacion")
+                        .HasFilter("[AsientoCapitalizacionId] IS NOT NULL");
 
                     b.HasIndex("CentroCostoId");
 
@@ -334,7 +373,12 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("CodigoPatrimonial")
                         .IsUnique();
 
-                    b.ToTable("ActivoFijo");
+                    b.HasIndex("CuentaOrigenCapitalizacionId");
+
+                    b.ToTable("ActivoFijo", t =>
+                        {
+                            t.HasCheckConstraint("CK_ActivoFijo_Mejoras", "[TotalMejorasCapitalizadas] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ClaseActivo", b =>
@@ -423,7 +467,17 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<int>("Anio")
                         .HasColumnType("int");
 
-                    b.Property<int?>("AsientoContableId")
+                    b.Property<long?>("AsientoContableId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("AsientoReversionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("BaseDepreciableAplicada")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CentroCostoId")
                         .HasColumnType("int");
 
                     b.Property<bool>("Contabilizado")
@@ -440,6 +494,16 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("DiasDepreciados")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("GENERADA");
+
                     b.Property<DateTime>("FechaCalculo")
                         .HasColumnType("datetime2");
 
@@ -449,14 +513,28 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<DateTime?>("FechaModificacion")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("FechaReversionUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("Habilitado")
                         .HasColumnType("bit");
 
                     b.Property<int>("Mes")
                         .HasColumnType("int");
 
+                    b.Property<string>("MetodoDepreciacion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("LINEA_RECTA");
+
                     b.Property<int?>("ModificadoPorUsuarioId")
                         .HasColumnType("int");
+
+                    b.Property<string>("MotivoReversion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("Periodo")
                         .IsRequired()
@@ -479,9 +557,23 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActivoFijoId");
+                    b.HasIndex("AsientoContableId");
 
-                    b.ToTable("DepreciacionActivo");
+                    b.HasIndex("AsientoReversionId");
+
+                    b.HasIndex("CentroCostoId");
+
+                    b.HasIndex("ActivoFijoId", "Anio", "Mes")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DepreciacionActivo_Activo_Periodo_Activa")
+                        .HasFilter("[Habilitado] = 1 AND [Estado] <> 'REVERTIDA'");
+
+                    b.ToTable("DepreciacionActivo", t =>
+                        {
+                            t.HasCheckConstraint("CK_DepreciacionActivo_Cuota", "[CuotaDepreciacionMes] > 0");
+
+                            t.HasCheckConstraint("CK_DepreciacionActivo_Mes", "[Mes] >= 1 AND [Mes] <= 12");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.MovimientoActivoFijo", b =>
@@ -499,6 +591,15 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasColumnType("int");
 
                     b.Property<int?>("AlmacenOrigenId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("AsientoContableId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CentroCostoDestinoId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CentroCostoOrigenId")
                         .HasColumnType("int");
 
                     b.Property<int?>("CreadoPorUsuarioId")
@@ -531,6 +632,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<bool>("Habilitado")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("Importe")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int?>("ModificadoPorUsuarioId")
                         .HasColumnType("int");
 
@@ -552,9 +657,120 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActivoFijoId");
+                    b.HasIndex("AsientoContableId");
+
+                    b.HasIndex("CentroCostoDestinoId");
+
+                    b.HasIndex("CentroCostoOrigenId");
+
+                    b.HasIndex("ActivoFijoId", "FechaMovimiento")
+                        .HasDatabaseName("IX_MovimientoActivoFijo_Activo_Fecha");
 
                     b.ToTable("MovimientoActivoFijo");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ParametrizacionContableActivoFijo", b =>
+                {
+                    b.Property<int>("ParametrizacionContableActivoFijoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ParametrizacionContableActivoFijoId"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("CentroCostoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ClaseActivoId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CuentaActivoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CuentaDepreciacionAcumuladaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CuentaGastoDepreciacionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CuentaOrigenCapitalizacionPorDefectoId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("FechaFinVigencia")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("FechaInicioVigencia")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("FechaModificacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Habilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MetodoDepreciacion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("ModificadoPorUsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PoliticaInicioDepreciacion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal?>("PorcentajeValorResidual")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("ValorResidualPorDefecto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("VidaUtilMeses")
+                        .HasColumnType("int");
+
+                    b.HasKey("ParametrizacionContableActivoFijoId");
+
+                    b.HasIndex("CentroCostoId");
+
+                    b.HasIndex("CuentaActivoId");
+
+                    b.HasIndex("CuentaDepreciacionAcumuladaId");
+
+                    b.HasIndex("CuentaGastoDepreciacionId");
+
+                    b.HasIndex("CuentaOrigenCapitalizacionPorDefectoId");
+
+                    b.HasIndex("ClaseActivoId", "Activo", "Habilitado", "FechaInicioVigencia")
+                        .HasDatabaseName("IX_ParametrizacionActivoFijo_Clase_Vigencia");
+
+                    b.ToTable("ParametrizacionContableActivoFijo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ParamActivoFijo_PorcentajeResidual", "[PorcentajeValorResidual] IS NULL OR ([PorcentajeValorResidual] >= 0 AND [PorcentajeValorResidual] < 100)");
+
+                            t.HasCheckConstraint("CK_ParamActivoFijo_ValorResidual", "[ValorResidualPorDefecto] >= 0");
+
+                            t.HasCheckConstraint("CK_ParamActivoFijo_VidaUtil", "[VidaUtilMeses] > 0");
+
+                            t.HasCheckConstraint("CK_ParamActivoFijo_Vigencia", "[FechaFinVigencia] IS NULL OR [FechaFinVigencia] >= [FechaInicioVigencia]");
+                        });
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.BitacoraRecepcion", b =>
@@ -11405,6 +11621,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.AsientoContable", "AsientoCapitalizacion")
+                        .WithMany()
+                        .HasForeignKey("AsientoCapitalizacionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCosto")
                         .WithMany()
                         .HasForeignKey("CentroCostoId")
@@ -11416,11 +11637,20 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", "CuentaOrigenCapitalizacion")
+                        .WithMany()
+                        .HasForeignKey("CuentaOrigenCapitalizacionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Almacen");
+
+                    b.Navigation("AsientoCapitalizacion");
 
                     b.Navigation("CentroCosto");
 
                     b.Navigation("ClaseActivo");
+
+                    b.Navigation("CuentaOrigenCapitalizacion");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.DepreciacionActivo", b =>
@@ -11431,7 +11661,28 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.AsientoContable", "AsientoContable")
+                        .WithMany()
+                        .HasForeignKey("AsientoContableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.AsientoContable", "AsientoReversion")
+                        .WithMany()
+                        .HasForeignKey("AsientoReversionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCosto")
+                        .WithMany()
+                        .HasForeignKey("CentroCostoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ActivoFijo");
+
+                    b.Navigation("AsientoContable");
+
+                    b.Navigation("AsientoReversion");
+
+                    b.Navigation("CentroCosto");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.MovimientoActivoFijo", b =>
@@ -11442,7 +11693,77 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.AsientoContable", "AsientoContable")
+                        .WithMany()
+                        .HasForeignKey("AsientoContableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCostoDestino")
+                        .WithMany()
+                        .HasForeignKey("CentroCostoDestinoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCostoOrigen")
+                        .WithMany()
+                        .HasForeignKey("CentroCostoOrigenId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ActivoFijo");
+
+                    b.Navigation("AsientoContable");
+
+                    b.Navigation("CentroCostoDestino");
+
+                    b.Navigation("CentroCostoOrigen");
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ParametrizacionContableActivoFijo", b =>
+                {
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.CentroCosto", "CentroCosto")
+                        .WithMany()
+                        .HasForeignKey("CentroCostoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.ActivosFijos.ClaseActivo", "ClaseActivo")
+                        .WithMany()
+                        .HasForeignKey("ClaseActivoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", "CuentaActivo")
+                        .WithMany()
+                        .HasForeignKey("CuentaActivoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", "CuentaDepreciacionAcumulada")
+                        .WithMany()
+                        .HasForeignKey("CuentaDepreciacionAcumuladaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", "CuentaGastoDepreciacion")
+                        .WithMany()
+                        .HasForeignKey("CuentaGastoDepreciacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Contabilidad.CuentaContable", "CuentaOrigenCapitalizacionPorDefecto")
+                        .WithMany()
+                        .HasForeignKey("CuentaOrigenCapitalizacionPorDefectoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CentroCosto");
+
+                    b.Navigation("ClaseActivo");
+
+                    b.Navigation("CuentaActivo");
+
+                    b.Navigation("CuentaDepreciacionAcumulada");
+
+                    b.Navigation("CuentaGastoDepreciacion");
+
+                    b.Navigation("CuentaOrigenCapitalizacionPorDefecto");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.BitacoraRecepcion", b =>
