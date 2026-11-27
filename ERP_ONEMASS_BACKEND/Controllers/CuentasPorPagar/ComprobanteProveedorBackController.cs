@@ -22,6 +22,10 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
 
         private const string RolesCuentasPorPagar = "ANALISTA_CXP," + RolesErp.AccesoGeneralPruebas;
 
+        private const string RolesLectura =
+            "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+
         private readonly ApplicationDbContext _context;
         private readonly ISucursalScopeService _sucursalScope;
 
@@ -47,7 +51,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(List<ComprobanteProveedorListaDto>),
             StatusCodes.Status200OK
@@ -66,7 +70,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet("{id:long}")]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(
             typeof(ComprobanteProveedorListaDto),
             StatusCodes.Status200OK
@@ -851,7 +855,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         }
 
         [HttpGet("{id:long}/validacion")]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         public async Task<IActionResult> ObtenerValidacion(
     long id,
     CancellationToken cancellationToken)
@@ -1042,7 +1046,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
         // =====================================================
 
         [HttpGet("{id:long}/cuenta-por-pagar")]
-        [Authorize(Roles = "ANALISTA_CXP,PROGRAMADOR_PAGOS,AUTORIZADOR_PAGOS,EJECUTOR_TESORERIA,CONTADOR,AUDITOR,GERENCIA,ACCESO_GENERAL_PRUEBAS")]
+        [Authorize(Roles = RolesLectura)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

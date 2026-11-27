@@ -13,7 +13,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Ventas;
 public sealed class ClientesController : ControllerBase
 {
     private const string RolesLectura =
-        "ANALISTA_CXC,VENDEDOR_CAJERO,GESTOR_MAESTROS,EJECUTOR_TESORERIA,CONTADOR," +
+        "ANALISTA_CXC,VENDEDOR_CAJERO,GESTOR_MAESTROS,EJECUTOR_TESORERIA,CONTADOR,CONTADOR_GENERAL," +
         RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
 
     private const string RolesEscritura =
