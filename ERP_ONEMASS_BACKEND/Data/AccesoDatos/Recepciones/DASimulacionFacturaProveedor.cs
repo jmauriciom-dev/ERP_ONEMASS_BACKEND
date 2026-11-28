@@ -321,6 +321,10 @@ public class DASimulacionFacturaProveedor
             ImporteTotal = total,
             OrdenCompraId = ordenCompra.Id,
             RecepcionId = recepcion.Id,
+            CanalOrigen = "SIMULADOR",
+            EsDocumentoSimulado = true,
+            SucursalId = recepcion.SucursalId,
+            TipoCambio = ordenCompra.TipoCambio > 0m ? ordenCompra.TipoCambio : 1m,
             CreadoPorUsuarioId = usuarioId,
             FechaCreacion = ahoraUtc,
             Habilitado = true

@@ -4076,8 +4076,26 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ComprobanteProveedorId"));
 
+                    b.Property<string>("CanalOrigen")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("XML");
+
                     b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("DescuentoTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<bool>("EsDocumentoSimulado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime2");
@@ -4141,6 +4159,15 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TipoCambio")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)")
+                        .HasDefaultValue(1m);
+
                     b.Property<string>("TipoComprobanteCodigo")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -4154,6 +4181,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.HasIndex("OrdenCompraId");
 
                     b.HasIndex("RecepcionId");
+
+                    b.HasIndex("SucursalId");
 
                     b.HasIndex("TipoComprobanteCodigo");
 
@@ -4446,18 +4475,52 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("DocumentoProveedorRecibidoId"));
 
+                    b.Property<int?>("AdjuntadoCdrPorUsuarioId")
+                        .HasColumnType("int");
+
                     b.Property<short>("CanalRecepcion")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("CodigoRespuestaCdr")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<long?>("ComprobanteProveedorId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ContenidoCdr")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ContenidoXml")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("ContieneFirmaDigital")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("DescripcionRespuestaCdr")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("EstadoFirmaDigital")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("NO_EVALUADA");
+
                     b.Property<short>("EstadoProcesamiento")
                         .HasColumnType("smallint");
+
+                    b.Property<string>("EstadoSunatCdr")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasDefaultValue("SIN_EVIDENCIA_CDR");
+
+                    b.Property<DateTime?>("FechaAdjuntoCdrUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("datetime2");
@@ -4480,6 +4543,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("HashSha256Cdr")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -4497,6 +4565,10 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<string>("NombreArchivoCdr")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
                     b.Property<string>("NombreArchivoOriginal")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -4505,8 +4577,14 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<int>("NumeroIntentosProcesamiento")
                         .HasColumnType("int");
 
+                    b.Property<long?>("OrdenCompraPropuestaId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("ProveedorId")
                         .HasColumnType("int");
+
+                    b.Property<long?>("RecepcionPropuestaId")
+                        .HasColumnType("bigint");
 
                     b.Property<int?>("RecibidoPorUsuarioId")
                         .HasColumnType("int");
@@ -4529,7 +4607,13 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("SucursalPropuestaId")
+                        .HasColumnType("int");
+
                     b.Property<long>("TamanoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("TamanoBytesCdr")
                         .HasColumnType("bigint");
 
                     b.Property<string>("TipoContenido")
@@ -4629,6 +4713,196 @@ namespace ERP_ONEMASS_BACKEND.Migrations
 
                             t.HasCheckConstraint("CK_MovimientoCxp_Saldos", "[SaldoAnterior] >= 0 AND [SaldoPosterior] >= 0");
                         });
+                });
+
+            modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.SimulacionIngresoFacturaProveedor", b =>
+                {
+                    b.Property<Guid>("SimulacionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CanalOrigen")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("CodigoRespuestaCdr")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<long?>("ComprobanteProveedorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ContenidoCdrOriginal")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContenidoXmlOriginal")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("ContieneFirmaDigital")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("DescripcionRespuestaCdr")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("DescuentoTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<long?>("DocumentoProveedorRecibidoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("DuplicadoPorHash")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("DuplicadoPorSerieNumero")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("EsDocumentoSimulado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("EstadoFirmaDigital")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("EstadoSunatCdr")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("ExpiraEnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaConfirmacionUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("HashIntegridad")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("HashSha256Cdr")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("HashSha256Xml")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("IdempotencyKeyConfirmacion")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<decimal>("ImporteTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Impuesto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("MonedaCodigo")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("NombreArchivoCdr")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("NombreArchivoXml")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<long?>("OrdenCompraId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PayloadNormalizadoJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ProveedorId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PuedeConfirmar")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RecepcionIdsCsv")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ResultadoSimulacionJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("RucEmisor")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<string>("Serie")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("SucursalId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("TamanoBytesCdr")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("TamanoBytesXml")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("TipoCambio")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("TipoComprobanteCodigo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SimulacionId");
+
+                    b.HasIndex("UsuarioId", "IdempotencyKeyConfirmacion")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKeyConfirmacion] IS NOT NULL");
+
+                    b.HasIndex("UsuarioId", "Estado", "ExpiraEnUtc");
+
+                    b.ToTable("SimulacionesIngresoFacturaProveedor");
                 });
 
             modelBuilder.Entity("ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar.ValidacionDocumentaria", b =>
@@ -14198,6 +14472,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .HasForeignKey("RecepcionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ERP_ONEMASS_BACKEND.Models.Entidades.Maestros.TipoComprobante", "TipoComprobante")
                         .WithMany()
                         .HasForeignKey("TipoComprobanteCodigo")
@@ -14211,6 +14490,8 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Navigation("Proveedor");
 
                     b.Navigation("Recepcion");
+
+                    b.Navigation("Sucursal");
 
                     b.Navigation("TipoComprobante");
                 });

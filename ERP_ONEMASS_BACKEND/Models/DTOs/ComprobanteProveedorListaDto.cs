@@ -17,6 +17,10 @@
         decimal ImporteTotal,
         long? OrdenCompraId,
         long? RecepcionId,
-        bool Habilitado
+        bool Habilitado,
+        string CanalOrigen = "XML",
+        bool EsDocumentoSimulado = false,
+        int? SucursalId = null,
+        decimal TipoCambio = 1m
     );
 }

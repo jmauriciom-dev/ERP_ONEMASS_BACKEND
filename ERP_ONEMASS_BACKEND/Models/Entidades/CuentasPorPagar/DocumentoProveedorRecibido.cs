@@ -140,12 +140,49 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
          */
         public int? RecibidoPorUsuarioId { get; set; }
 
+        public int? SucursalPropuestaId { get; set; }
+
+        public long? OrdenCompraPropuestaId { get; set; }
+
+        public long? RecepcionPropuestaId { get; set; }
+
+        public bool ContieneFirmaDigital { get; set; }
+
+        [Required]
+        [MaxLength(40)]
+        public string EstadoFirmaDigital { get; set; } = "NO_EVALUADA";
+
+        [MaxLength(255)]
+        public string? NombreArchivoCdr { get; set; }
+
+        [Column(TypeName = "nvarchar(max)")]
+        public string? ContenidoCdr { get; set; }
+
+        public long? TamanoBytesCdr { get; set; }
+
+        [MaxLength(64)]
+        public string? HashSha256Cdr { get; set; }
+
+        public DateTime? FechaAdjuntoCdrUtc { get; set; }
+
+        public int? AdjuntadoCdrPorUsuarioId { get; set; }
+
+        [MaxLength(10)]
+        public string? CodigoRespuestaCdr { get; set; }
+
+        [MaxLength(500)]
+        public string? DescripcionRespuestaCdr { get; set; }
+
+        [Required]
+        [MaxLength(60)]
+        public string EstadoSunatCdr { get; set; } = "SIN_EVIDENCIA_CDR";
+
         public DateTime FechaCreacion { get; set; }
             = DateTime.UtcNow;
 
         public DateTime? FechaModificacion { get; set; }
 
         [Timestamp]
-        public byte[] RowVersion { get; set; } = null!;
+        public byte[] RowVersion { get; set; } = [1, 0, 0, 0, 0, 0, 0, 1];
     }
 }

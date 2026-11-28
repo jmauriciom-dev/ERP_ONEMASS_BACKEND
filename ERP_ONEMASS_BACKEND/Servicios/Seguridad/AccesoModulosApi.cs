@@ -32,9 +32,9 @@ public static class AccesoModulosApi
         new("/api/almacenes", [.. MaestrosLectura, .. Supervision], ["GESTOR_MAESTROS", "CONTROL_INVENTARIO"]),
         new("/api/inventario", [.. Inventario, .. Supervision, "JEFATURA_AREA", "CONTADOR"], ["CONTROL_INVENTARIO", "OPERADOR_RECEPCION", "JEFATURA_AREA"]),
         new("/api/activosfijos", ["CONTROL_PATRIMONIAL", "CONTROL_INVENTARIO", "CONTADOR", "ANALISTA_CXP"], ["CONTROL_PATRIMONIAL", "CONTADOR"]),
-        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
+        new("/api/recepciones", ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "CONTROL_INVENTARIO", "CONTROL_PATRIMONIAL", "ANALISTA_CXP", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["OPERADOR_RECEPCION", "INSPECTOR_CALIDAD", "ANALISTA_CXP"]),
         new("/api/planeamiento", ["ANALISTA_PLANEAMIENTO"], ["ANALISTA_PLANEAMIENTO"]),
-        new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP"], ["ANALISTA_CXP"]),
+        new("/api/integraciones/proveedores/facturas", ["ANALISTA_CXP", "OPERADOR_RECEPCION", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXP", "OPERADOR_RECEPCION"]),
         new("/api/comprobantes-proveedor", ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXP"]),
         new("/api/cuentas-por-pagar", ["ANALISTA_CXP", "PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA", "CONTADOR", "CONTADOR_GENERAL", .. Supervision], ["ANALISTA_CXP"]),
         new("/api/programaciones-pago", Finanzas, ["PROGRAMADOR_PAGOS", "AUTORIZADOR_PAGOS", "EJECUTOR_TESORERIA"]),
@@ -76,6 +76,8 @@ public static class AccesoModulosApi
 
     public static bool Permitido(PathString ruta, string metodo, ClaimsPrincipal usuario, bool entornoPruebas = false)
     {
+        if (ruta.StartsWithSegments("/api/integraciones/proveedores/facturas/simulador", StringComparison.OrdinalIgnoreCase))
+            return entornoPruebas && usuario.IsInRole(RolesErp.AccesoGeneralPruebas);
         if (usuario.IsInRole(RolesErp.AccesoGeneralPruebas) && entornoPruebas) return true;
         if (ruta.StartsWithSegments("/api/solicitudes-area", StringComparison.OrdinalIgnoreCase))
             return (metodo is "GET" or "HEAD" && TieneRol(usuario, Compras)) ||

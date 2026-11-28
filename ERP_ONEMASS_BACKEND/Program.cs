@@ -7,6 +7,7 @@ using ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Maestros;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Planeamiento;
 using ERP_ONEMASS_BACKEND.Services.Comprobantes;
+using ERP_ONEMASS_BACKEND.Servicios.Comprobantes;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Distribucion;
 using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos;
 using Microsoft.EntityFrameworkCore;
@@ -72,6 +73,8 @@ builder.Services.AddOptions<PaymentsOptions>()
     .Bind(builder.Configuration.GetSection("Payments"))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+builder.Services.Configure<IngresoFacturaProveedorOptions>(
+    builder.Configuration.GetSection("IngresoFacturaProveedor"));
 
 // Servicios de acceso a datos del equipo
 builder.Services.AddScoped<DAProveedor>();
@@ -137,6 +140,7 @@ builder.Services.AddScoped<DACierreRecepcion>();
 builder.Services.AddScoped<DACicloPlaneamiento>();
 builder.Services.AddScoped<DACatalogosCompartidos>();
 builder.Services.AddScoped<LectorFacturaXmlService>();
+builder.Services.AddScoped<IIngresoFacturaProveedorService, IngresoFacturaProveedorService>();
 builder.Services.AddScoped<DAPedidoReposicion>();
 builder.Services.AddScoped<DADespacho>();
 builder.Services.AddScoped<DADatasetLogistico>();

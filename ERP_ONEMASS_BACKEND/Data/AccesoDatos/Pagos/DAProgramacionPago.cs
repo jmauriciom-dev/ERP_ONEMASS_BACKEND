@@ -42,15 +42,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             {
                 await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
                 query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d =>
-                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
-                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value)));
+                    d.CuentaPorPagar.ComprobanteProveedor.SucursalId == sucursalId.Value ||
+                    (!d.CuentaPorPagar.ComprobanteProveedor.SucursalId.HasValue &&
+                        ((d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                         (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value)))));
             }
             else if (!alcance.AlcanceGlobalConsulta)
             {
                 var permitidas = alcance.SucursalesConsultaIds;
                 query = query.Where(p => p.Detalles.Count > 0 && p.Detalles.All(d =>
-                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
-                    (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.Value))));
+                    (d.CuentaPorPagar.ComprobanteProveedor.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.SucursalId.Value)) ||
+                    (!d.CuentaPorPagar.ComprobanteProveedor.SucursalId.HasValue &&
+                        ((d.CuentaPorPagar.ComprobanteProveedor.Recepcion != null && d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
+                         (d.CuentaPorPagar.ComprobanteProveedor.Recepcion == null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null && d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(d.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId.Value))))));
             }
 
             var rows = await query
@@ -448,7 +452,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
         {
             var sucursales = await _context.ProgramacionPagoDetalle
                 .Where(x => x.ProgramacionPagoId == id)
-                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion == null ? (int?)null : x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId)
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.SucursalId ??
+                    (x.CuentaPorPagar.ComprobanteProveedor.Recepcion != null
+                        ? x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId
+                        : (x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null ? x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null)))
                 .Distinct()
                 .ToListAsync(cancellationToken);
             if (sucursales.Count != 1 || !sucursales[0].HasValue)
@@ -473,9 +480,10 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.Pagos
             if (alcance.AlcanceGlobalConsulta) return true;
             var sucursales = await _context.ProgramacionPagoDetalle
                 .Where(x => x.ProgramacionPagoId == id)
-                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.Recepcion != null
-                    ? x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId
-                    : (x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null ? x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null))
+                .Select(x => x.CuentaPorPagar.ComprobanteProveedor.SucursalId ??
+                    (x.CuentaPorPagar.ComprobanteProveedor.Recepcion != null
+                        ? x.CuentaPorPagar.ComprobanteProveedor.Recepcion.SucursalId
+                        : (x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra != null ? x.CuentaPorPagar.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null)))
                 .Distinct()
                 .ToListAsync(cancellationToken);
 

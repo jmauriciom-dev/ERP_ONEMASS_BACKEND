@@ -124,6 +124,21 @@ public class RecepcionesController : ControllerBase
     public Task<IActionResult> OrdenesPendientes([FromQuery] int? sucursalId = null)
         => Ejecutar(() => _documental.ListarOrdenesPendientesAsync(sucursalId));
 
+    [HttpGet("pendientes-facturacion")]
+    [Authorize(Roles = "OPERADOR_RECEPCION,INSPECTOR_CALIDAD,CONTROL_INVENTARIO,CONTROL_PATRIMONIAL,ANALISTA_CXP,CONTADOR,CONTADOR_GENERAL," + RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas)]
+    public Task<IActionResult> PendientesFacturacion(
+        [FromQuery] int? sucursalId = null,
+        [FromQuery] int? proveedorId = null,
+        [FromQuery] long? ordenCompraId = null,
+        [FromQuery] string? monedaCodigo = null,
+        CancellationToken cancellationToken = default)
+        => Ejecutar(() => _da.ListarPendientesFacturacionAsync(
+            sucursalId,
+            proveedorId,
+            ordenCompraId,
+            monedaCodigo,
+            cancellationToken));
+
     [HttpGet("dashboard-kpis")]
     public Task<IActionResult> ObtenerDashboardKpis([FromQuery] int? sucursalId = null)
         => Ejecutar(() => _da.ObtenerDashboardKpisAsync(sucursalId));

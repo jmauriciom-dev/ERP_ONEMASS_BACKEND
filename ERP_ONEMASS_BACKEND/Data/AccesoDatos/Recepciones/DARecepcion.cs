@@ -1,4 +1,5 @@
-﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
+﻿using ERP_ONEMASS_BACKEND.Models.DTOs.Integraciones;
+using ERP_ONEMASS_BACKEND.Models.DTOs.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Inventario;
 using ERP_ONEMASS_BACKEND.Models.Entidades.Maestros;
@@ -540,6 +541,167 @@ public class DARecepcion
         return consulta.Where(r =>
             r.SucursalId.HasValue
             && sucursalesPermitidas.Contains(r.SucursalId.Value));
+    }
+
+    public async Task<List<RecepcionPendienteFacturacionDto>> ListarPendientesFacturacionAsync(
+        int? sucursalId = null,
+        int? proveedorId = null,
+        long? ordenCompraId = null,
+        string? monedaCodigo = null,
+        CancellationToken cancellationToken = default)
+    {
+        var consulta = _db.Recepcion
+            .AsNoTracking()
+            .Where(r => r.Habilitado && r.Estado == EstadoRecepcion.Conforme);
+
+        consulta = await AplicarFiltroConsultaAsync(consulta, sucursalId);
+
+        if (proveedorId.HasValue)
+            consulta = consulta.Where(r => r.ProveedorId == proveedorId.Value);
+
+        if (ordenCompraId.HasValue)
+            consulta = consulta.Where(r => r.OrdenCompraId == ordenCompraId.Value);
+
+        if (!string.IsNullOrWhiteSpace(monedaCodigo))
+        {
+            var mon = monedaCodigo.Trim().ToUpperInvariant();
+            consulta = consulta.Where(r => r.OrdenCompra.MonedaCodigo == mon);
+        }
+
+        var recepciones = await consulta
+            .OrderByDescending(r => r.FechaCierre ?? r.FechaLlegada)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new
+            {
+                r.Id,
+                r.Numero,
+                r.SerieGuia,
+                r.NumeroGuia,
+                r.SucursalId,
+                SucursalNombre = r.Sucursal != null ? r.Sucursal.Nombre : null,
+                r.OrdenCompraId,
+                NumeroOrdenCompra = r.OrdenCompra.Numero,
+                r.ProveedorId,
+                ProveedorRuc = r.Proveedor.Ruc,
+                ProveedorRazonSocial = r.Proveedor.RazonSocial,
+                MonedaCodigo = r.OrdenCompra.MonedaCodigo,
+                TipoCambioOc = r.OrdenCompra.TipoCambio,
+                r.FechaLlegada,
+                r.FechaCierre,
+                Estado = r.Estado,
+                Detalles = r.Detalles
+                    .Where(d => d.Habilitado && (d.CantidadAceptada ?? 0m) > 0m)
+                    .OrderBy(d => d.NumeroLinea)
+                    .Select(d => new
+                    {
+                        d.Id,
+                        d.OrdenCompraDetalleId,
+                        d.NumeroLinea,
+                        d.ProductoId,
+                        Sku = d.Producto.SKU,
+                        ProductoNombre = d.Producto.Nombre,
+                        CantidadAceptada = d.CantidadAceptada ?? 0m,
+                        d.PrecioUnitarioOC,
+                        PorcentajeImpuesto = d.OrdenCompraDetalle.PorcentajeImpuesto
+                    })
+                    .ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        var detalleIds = recepciones
+            .SelectMany(r => r.Detalles.Select(d => d.Id))
+            .Distinct()
+            .ToList();
+
+        if (detalleIds.Count == 0)
+            return [];
+
+        var facturadoRows = await _db.ComprobanteProveedorDetalle
+            .AsNoTracking()
+            .Where(d => d.RecepcionDetalleId.HasValue
+                && detalleIds.Contains(d.RecepcionDetalleId.Value)
+                && d.ComprobanteProveedor.Habilitado)
+            .Select(d => new
+            {
+                RecepcionDetalleId = d.RecepcionDetalleId!.Value,
+                d.Cantidad
+            })
+            .ToListAsync(cancellationToken);
+
+        var facturadoPorDetalle = facturadoRows
+            .GroupBy(x => x.RecepcionDetalleId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad));
+
+        var resultado = new List<RecepcionPendienteFacturacionDto>();
+
+        foreach (var r in recepciones)
+        {
+            var lineasPendientes = new List<RecepcionPendienteFacturacionLineaDto>();
+            decimal totalAceptado = 0m;
+            decimal totalFacturado = 0m;
+            decimal saldoTotal = 0m;
+            decimal valorPendiente = 0m;
+
+            foreach (var d in r.Detalles)
+            {
+                var facturada = facturadoPorDetalle.GetValueOrDefault(d.Id, 0m);
+                var saldo = Math.Max(0m, Math.Round(d.CantidadAceptada - facturada, 4));
+                totalAceptado += d.CantidadAceptada;
+                totalFacturado += Math.Min(d.CantidadAceptada, facturada);
+                saldoTotal += saldo;
+
+                if (saldo <= 0m)
+                    continue;
+
+                var pctIgv = d.PorcentajeImpuesto;
+                valorPendiente += Math.Round(saldo * d.PrecioUnitarioOC * (1m + pctIgv / 100m), 2);
+
+                lineasPendientes.Add(new RecepcionPendienteFacturacionLineaDto
+                {
+                    RecepcionDetalleId = d.Id,
+                    OrdenCompraDetalleId = d.OrdenCompraDetalleId,
+                    NumeroLinea = d.NumeroLinea,
+                    ProductoId = d.ProductoId,
+                    Sku = d.Sku,
+                    ProductoNombre = d.ProductoNombre,
+                    CantidadAceptada = d.CantidadAceptada,
+                    CantidadFacturada = facturada,
+                    SaldoPendienteFacturar = saldo,
+                    PrecioUnitarioOc = d.PrecioUnitarioOC,
+                    PorcentajeImpuesto = pctIgv
+                });
+            }
+
+            if (lineasPendientes.Count == 0 || saldoTotal <= 0m)
+                continue;
+
+            resultado.Add(new RecepcionPendienteFacturacionDto
+            {
+                RecepcionId = r.Id,
+                Numero = r.Numero,
+                Guia = ArmarGuia(r.SerieGuia, r.NumeroGuia),
+                SucursalId = r.SucursalId,
+                SucursalNombre = r.SucursalNombre,
+                OrdenCompraId = r.OrdenCompraId,
+                NumeroOrdenCompra = r.NumeroOrdenCompra,
+                ProveedorId = r.ProveedorId,
+                ProveedorRuc = r.ProveedorRuc,
+                ProveedorRazonSocial = r.ProveedorRazonSocial,
+                MonedaCodigo = string.IsNullOrWhiteSpace(r.MonedaCodigo) ? "PEN" : r.MonedaCodigo,
+                TipoCambioOc = r.TipoCambioOc > 0m ? r.TipoCambioOc : 1m,
+                FechaLlegada = r.FechaLlegada,
+                FechaCierre = r.FechaCierre,
+                EstadoRecepcion = r.Estado.ToString(),
+                EstadoFacturacion = totalFacturado > 0m ? "FACTURADA_PARCIAL" : "PENDIENTE_FACTURA",
+                CantidadAceptadaTotal = Math.Round(totalAceptado, 4),
+                CantidadFacturadaTotal = Math.Round(totalFacturado, 4),
+                SaldoPendienteTotal = Math.Round(saldoTotal, 4),
+                ValorPendienteEstimado = Math.Round(valorPendiente, 2),
+                Lineas = lineasPendientes
+            });
+        }
+
+        return resultado;
     }
 
     private static string ArmarGuia(string serie, string numero)

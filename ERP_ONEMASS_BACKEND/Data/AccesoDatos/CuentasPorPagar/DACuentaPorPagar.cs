@@ -27,15 +27,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
             {
                 await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value, cancellationToken);
                 query = query.Where(x =>
-                    (x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
-                    (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value));
+                    x.ComprobanteProveedor.SucursalId == sucursalId.Value ||
+                    (!x.ComprobanteProveedor.SucursalId.HasValue &&
+                        ((x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId == sucursalId.Value) ||
+                         (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId == sucursalId.Value))));
             }
             else if (!alcance.AlcanceGlobalConsulta)
             {
                 var permitidas = alcance.SucursalesConsultaIds;
                 query = query.Where(x =>
-                    (x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
-                    (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.OrdenCompra.SucursalId.Value)));
+                    (x.ComprobanteProveedor.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.SucursalId.Value)) ||
+                    (!x.ComprobanteProveedor.SucursalId.HasValue &&
+                        ((x.ComprobanteProveedor.Recepcion != null && x.ComprobanteProveedor.Recepcion.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.Recepcion.SucursalId.Value)) ||
+                         (x.ComprobanteProveedor.Recepcion == null && x.ComprobanteProveedor.OrdenCompra != null && x.ComprobanteProveedor.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.ComprobanteProveedor.OrdenCompra.SucursalId.Value)))));
             }
 
             return await query
@@ -73,9 +77,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                 .Where(x => x.CuentaPorPagarId == id)
                 .Select(x => new
                 {
-                    SucursalId = x.ComprobanteProveedor.Recepcion != null
+                    SucursalId = x.ComprobanteProveedor.SucursalId ?? (x.ComprobanteProveedor.Recepcion != null
                         ? x.ComprobanteProveedor.Recepcion.SucursalId
-                        : (x.ComprobanteProveedor.OrdenCompra != null ? x.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null)
+                        : (x.ComprobanteProveedor.OrdenCompra != null ? x.ComprobanteProveedor.OrdenCompra.SucursalId : (int?)null))
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
