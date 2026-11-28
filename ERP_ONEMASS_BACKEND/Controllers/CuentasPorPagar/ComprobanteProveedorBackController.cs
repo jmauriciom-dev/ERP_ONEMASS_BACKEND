@@ -382,6 +382,36 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             // VALIDACIÓN DE DETALLES
             // =================================================
 
+            var recepcionesPorId = new Dictionary<long, ERP_ONEMASS_BACKEND.Models.Entidades.Recepcion>
+            {
+                [recepcion.Id] = recepcion
+            };
+            var recepcionIdsExtra = comprobante.Detalles
+                .Where(d => d.RecepcionDetalleId.HasValue)
+                .Select(d => d.RecepcionDetalleId!.Value)
+                .Distinct()
+                .ToList();
+
+            var detallesRecepcionMap = recepcionIdsExtra.Count == 0
+                ? new Dictionary<long, ERP_ONEMASS_BACKEND.Models.Entidades.RecepcionDetalle>()
+                : await _context.RecepcionDetalle
+                    .AsNoTracking()
+                    .Include(rd => rd.Recepcion)
+                    .Where(rd => recepcionIdsExtra.Contains(rd.Id))
+                    .ToDictionaryAsync(rd => rd.Id, cancellationToken);
+
+            var facturadoOtrosMap = recepcionIdsExtra.Count == 0
+                ? new Dictionary<long, decimal>()
+                : await _context.ComprobanteProveedorDetalle
+                    .AsNoTracking()
+                    .Where(d => d.RecepcionDetalleId.HasValue
+                        && recepcionIdsExtra.Contains(d.RecepcionDetalleId.Value)
+                        && d.ComprobanteProveedorId != comprobante.ComprobanteProveedorId
+                        && d.ComprobanteProveedor.Habilitado)
+                    .GroupBy(d => d.RecepcionDetalleId!.Value)
+                    .Select(g => new { Id = g.Key, Cantidad = g.Sum(x => x.Cantidad) })
+                    .ToDictionaryAsync(x => x.Id, x => x.Cantidad, cancellationToken);
+
             foreach (var detalleFactura
                      in comprobante.Detalles)
             {
@@ -431,16 +461,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                     continue;
                 }
 
-                var detalleRecepcion =
-                    await _context.RecepcionDetalle
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(
-                            x =>
-                                x.Id ==
-                                detalleFactura
-                                    .RecepcionDetalleId.Value,
-                            cancellationToken
-                        );
+                detallesRecepcionMap.TryGetValue(detalleFactura.RecepcionDetalleId.Value, out var detalleRecepcion);
 
                 if (detalleRecepcion is null)
                 {
@@ -454,7 +475,7 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 }
 
                 // ---------------------------------------------
-                // PERTENENCIA A LA ORDEN Y RECEPCIÓN
+                // PERTENENCIA A LA ORDEN Y RECEPCIÓN (soporta múltiples recepciones de la misma OC)
                 // ---------------------------------------------
 
                 if (detalleOrden.OrdenCompraId !=
@@ -467,13 +488,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                     );
                 }
 
-                if (detalleRecepcion.RecepcionId !=
-                    recepcion.Id)
+                var recepcionDeLinea = detalleRecepcion.Recepcion ?? recepcion;
+                if (recepcionDeLinea.OrdenCompraId != ordenCompra.Id || recepcionDeLinea.ProveedorId != comprobante.ProveedorId)
                 {
                     observaciones.Add(
                         $"El detalle de recepción de la línea " +
                         $"{detalleFactura.NumeroLinea} no " +
-                        "pertenece a la recepción asociada."
+                        "pertenece a la orden de compra o proveedor del comprobante."
                     );
                 }
 
@@ -503,8 +524,11 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 }
 
                 // ---------------------------------------------
-                // CANTIDAD
+                // CANTIDAD (soporta facturación parcial y múltiples facturas dentro del saldo aceptado)
                 // ---------------------------------------------
+
+                var cantidadAceptadaRecepcion = detalleRecepcion.CantidadAceptada ?? detalleOrden.CantidadRecibida;
+                var yaFacturadoOtros = facturadoOtrosMap.GetValueOrDefault(detalleRecepcion.Id, 0m);
 
                 if (detalleFactura.Cantidad >
                     detalleOrden.CantidadOrdenada)
@@ -516,28 +540,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                     );
                 }
 
-                if (detalleFactura.Cantidad >
-                    detalleOrden.CantidadRecibida)
+                if (Math.Round(yaFacturadoOtros + detalleFactura.Cantidad, 4) >
+                    Math.Round(cantidadAceptadaRecepcion, 4))
                 {
                     observaciones.Add(
                         $"La cantidad facturada de la línea " +
                         $"{detalleFactura.NumeroLinea} supera " +
-                        "la cantidad recibida."
-                    );
-                }
-
-                if (Math.Round(
-                        detalleFactura.Cantidad,
-                        4) !=
-                    Math.Round(
-                        detalleOrden.CantidadRecibida,
-                        4))
-                {
-                    observaciones.Add(
-                        $"La cantidad facturada de la línea " +
-                        $"{detalleFactura.NumeroLinea} no " +
-                        "coincide exactamente con la cantidad " +
-                        "recibida."
+                        "la cantidad aceptada disponible de la recepción."
                     );
                 }
 
@@ -1221,24 +1230,21 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
             try { await ValidarAlcanceSucursalOrThrowAsync(id, operar: true, cancellationToken); }
             catch (AlcanceSucursalException ex) { return ex.MapearErrorHttp(); }
 
-            var estrategia =
-                _context.Database.CreateExecutionStrategy();
-
             object? resultadoOperacion = null;
 
             try
             {
-                await estrategia.ExecuteAsync(
-                    async () =>
+                async Task EjecutarGeneracionCxpAsync()
+                {
+                    var txPropia = _context.Database.CurrentTransaction is null;
+                    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaccion = null;
+                    if (txPropia)
                     {
-                        await using var transaccion =
-                            await _context.Database
-                                .BeginTransactionAsync(
-                                    cancellationToken
-                                );
+                        transaccion = await _context.Database.BeginTransactionAsync(cancellationToken);
+                    }
 
-                        try
-                        {
+                    try
+                    {
                             // =========================================
                             // COMPROBANTE
                             // =========================================
@@ -1293,9 +1299,12 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                         cuentaExistente.Codigo
                                 };
 
-                                await transaccion.RollbackAsync(
-                                    cancellationToken
-                                );
+                                if (transaccion is not null)
+                                {
+                                    await transaccion.RollbackAsync(
+                                        cancellationToken
+                                    );
+                                }
 
                                 return;
                             }
@@ -1437,16 +1446,26 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                 comprobante.FechaEmision
                                     .AddDays(diasCredito) < fechaRegistro ? fechaRegistro : comprobante.FechaEmision.AddDays(diasCredito);
 
-                            var tipoCambio =
-                                comprobante.MonedaCodigo == "PEN"
-                                    ? 1m
-                                    : 1m;
+                            decimal tipoCambio = 1m;
+                            if (!string.Equals(comprobante.MonedaCodigo, "PEN", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var tasaTabla = await _context.TipoCambio
+                                    .AsNoTracking()
+                                    .Where(tc => tc.MonedaOrigenCodigo == comprobante.MonedaCodigo && tc.MonedaDestinoCodigo == "PEN" && tc.Fecha <= comprobante.FechaEmision)
+                                    .OrderByDescending(tc => tc.Fecha)
+                                    .Select(tc => tc.TasaVenta)
+                                    .FirstOrDefaultAsync(cancellationToken);
 
-                            /*
-                             * Para moneda extranjera debe recuperarse
-                             * el tipo de cambio registrado para la
-                             * fecha del comprobante.
-                             */
+                                tipoCambio = comprobante.TipoCambio > 1m
+                                    ? comprobante.TipoCambio
+                                    : (tasaTabla > 0m ? tasaTabla : (ordenCompra.TipoCambio > 0m ? ordenCompra.TipoCambio : 0m));
+
+                                if (tipoCambio <= 0m)
+                                {
+                                    throw new InvalidOperationException(
+                                        $"No se encontró un tipo de cambio válido para la moneda {comprobante.MonedaCodigo}.");
+                                }
+                            }
                             var importeMonedaBase =
                                 Math.Round(
                                     comprobante.ImporteTotal *
@@ -1689,9 +1708,12 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                                 cancellationToken
                             );
 
-                            await transaccion.CommitAsync(
-                                cancellationToken
-                            );
+                            if (transaccion is not null)
+                            {
+                                await transaccion.CommitAsync(
+                                    cancellationToken
+                                );
+                            }
 
                             resultadoOperacion = new
                             {
@@ -1737,14 +1759,31 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                         }
                         catch
                         {
-                            await transaccion.RollbackAsync(
-                                cancellationToken
-                            );
+                            if (transaccion is not null)
+                            {
+                                await transaccion.RollbackAsync(
+                                    cancellationToken
+                                );
+                            }
 
                             throw;
                         }
+                        finally
+                        {
+                            if (transaccion is not null)
+                                await transaccion.DisposeAsync();
+                        }
                     }
-                );
+
+                if (_context.Database.CurrentTransaction is not null)
+                {
+                    await EjecutarGeneracionCxpAsync();
+                }
+                else
+                {
+                    var estrategia = _context.Database.CreateExecutionStrategy();
+                    await estrategia.ExecuteAsync(EjecutarGeneracionCxpAsync);
+                }
             }
             catch (InvalidOperationException ex)
             {
@@ -1806,9 +1845,9 @@ namespace ERP_ONEMASS_BACKEND.Controllers.CuentasPorPagar
                 .Where(x => x.ComprobanteProveedorId == comprobanteId)
                 .Select(x => new
                 {
-                    SucursalId = x.Recepcion != null
+                    SucursalId = x.SucursalId ?? (x.Recepcion != null
                         ? x.Recepcion.SucursalId
-                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null)
+                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null))
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 

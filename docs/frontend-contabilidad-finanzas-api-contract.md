@@ -1422,3 +1422,118 @@ Los siguientes módulos operan de forma **corporativa o inter-sucursal transvers
 1. **Transporte y Flota** (`/api/vehiculos`, `/api/conductores`, `/api/rutas`, `/api/operaciones-transporte`, `/api/entregas-flete`): flota, choferes y rutas troncales compartidas entre CEDI y múltiples tiendas destino.
 2. **Cadena de Frío Corporativa** (`/api/camaras`, `/api/temperaturas`): monitoreo centralizado de cámaras y lecturas telemétricas corporativas (el control territorial de almacenes se aplica al inventario/almacén asociado vía `/api/almacenes` e `/api/inventario`).
 3. **Planeamiento Corporativo** (`/api/planeamiento/*`, salvo endpoints ya enlazados por almacen/ciclo): pronósticos, parámetros globales y consolidación central de necesidades de abastecimiento multitienda.
+
+---
+
+## 28. Fase 5G: Ingreso Dual de Facturas de Proveedor (`XML` y `Simulador`) y Recepciones Pendientes de Facturación
+
+> **Principio de arquitectura y flujo obligatorio:**
+> Ambos canales convergen internamente hacia el DTO unificado `FacturaProveedorNormalizadaDto` dentro de `IngresoFacturaProveedorService` y ejecutan exactamente el flujo en dos pasos:
+> **`Normalizar -> Simular (Paso 1, sin persistir ComprobanteProveedor) -> Confirmar (Paso 2 idempotente con HashIntegridad) -> PENDIENTE_VALIDACION -> ValidarTresVias -> GenerarCxP`**
+> 1. **Cierre de recepción física:** `POST /api/recepciones/{id}/orden-ingreso` ya **no** exige factura previa ni genera comprobantes automáticamente; una recepción conforme sin factura queda en estado `PENDIENTE_FACTURA`.
+> 2. **Canal XML (`POST .../xml/simular`):** Canal principal, habilitado en **todos** los entornos (incluida Producción) vía `multipart/form-data`. Deshabilita DTD/XXE (`DtdProcessing.Prohibit`, `XmlResolver = null`), limita profundidad (64 niveles) y tamaño máximo configurable (`IngresoFacturaProveedor:TamanoMaximoXmlBytes`, 5 MB por defecto), preserva el XML original, detecta `<ds:Signature>` sin declarar validez criptográfica (`PRESENTE_NO_VERIFICADA` vs `SIN_FIRMA`), y nunca declara aceptación SUNAT sin CDR adjunto (`SIN_EVIDENCIA_CDR` vs `CDR_ACEPTADO_CON_EVIDENCIA_DOCUMENTAL`).
+> 3. **Canal Simulador (`POST .../simulador/simular`):** Habilitado **únicamente** en `Development` y `Testing` para usuarios con rol `ACCESO_GENERAL_PRUEBAS` (`403 Forbidden` en Producción o cualquier otro rol). Recibe JSON estructurado, **no genera XML** ni `DocumentoProveedorRecibido`, asigna `CanalOrigen = "SIMULADOR"`, `EsDocumentoSimulado = true` y exige series con prefijo `SIM` (ej. `SIM1`, `SIM01`).
+
+### 28.1 Catálogo de Endpoints
+
+| Método y Ruta | Contenido / Parámetros | Roles Permitidos | Respuesta |
+|---|---|---|---|
+| `GET /api/recepciones/pendientes-facturacion` y `GET /api/integraciones/proveedores/facturas/recepciones-pendientes` | Query optional: `sucursalId`, `proveedorId`, `ordenCompraId`, `monedaCodigo` | Lectura Recepciones/CXP/Contabilidad, `AUDITOR`, `GERENCIA`, `ACCESO_GENERAL_PRUEBAS` | `200 OK` (`RecepcionPendienteFacturacionDto[]`), `403` fuera de alcance territorial |
+| `POST /api/integraciones/proveedores/facturas/xml/simular` | `multipart/form-data`: `archivoXml` (`.xml` obligatorio), `archivoCdr` (`.xml`/`.zip` opcional), campos opcionales `ordenCompraId`, `recepcionIds` (CSV), `sucursalId`, `tipoCambio` | `ANALISTA_CXP`, `OPERADOR_RECEPCION`, `ACCESO_GENERAL_PRUEBAS` (Dev/Testing) | `200 OK` (`SimulacionFacturaProveedorRespuestaDto`) |
+| `POST /api/integraciones/proveedores/facturas/simulador/simular` | `application/json`: `SimularFacturaDualDto` (`serie` debe iniciar con `SIM`) | **Exclusivo** `ACCESO_GENERAL_PRUEBAS` y entorno `Development`/`Testing` | `200 OK` (`SimulacionFacturaProveedorRespuestaDto`), `403` en Producción / sin rol |
+| `POST /api/integraciones/proveedores/facturas/simulaciones/{simulacionId}/confirmar` | `application/json`: `ConfirmarSimulacionFacturaDto` (`hashContenidoValidado`, `idempotencyKey?`, `sucursalId?`) | `ANALISTA_CXP`, `OPERADOR_RECEPCION`, `ACCESO_GENERAL_PRUEBAS` (Dev/Testing); propietario de simulación | `201 Created` (primera vez) / `200 OK` (reintento idempotente) (`ConfirmacionFacturaProveedorRespuestaDto`) |
+| `POST /api/integraciones/proveedores/facturas/{id}/cdr` | `multipart/form-data`: `archivoCdr` (`.xml` o `.zip` obligatorio) | `ANALISTA_CXP`, `OPERADOR_RECEPCION`, `ACCESO_GENERAL_PRUEBAS` (Dev/Testing) | `200 OK` (`AdjuntarCdrRespuestaDto`) |
+| `POST /api/comprobantes-proveedor/{id}/validar` | Sin body | `ANALISTA_CXP`, `ACCESO_GENERAL_PRUEBAS` | `200 OK` (`CONFORME` u `OBSERVADO`; soporta parciales y múltiples recepciones de la misma OC) |
+| `POST /api/comprobantes-proveedor/{id}/generar-cuenta-por-pagar` | Sin body | `ANALISTA_CXP`, `ACCESO_GENERAL_PRUEBAS` | `200 OK` (calcula `TipoCambio` e `ImporteMonedaBase` para moneda extranjera) / `409` duplicado |
+
+### 28.2 Estados, Firma, CDR e Idempotencia
+
+- **Estados de Simulación (`SimulacionIngresoFacturaProveedor.Estado`):**
+  - `VIGENTE`: generada en Paso 1 y válida hasta `expiraEnUtc` (default 30 min).
+  - `CONFIRMADA`: Paso 2 ejecutado; reintentar con la misma `idempotencyKey` (o vacía) del mismo usuario propietario devuelve `200 OK` (`esIdempotente = true`) con el comprobante ya creado.
+  - `EXPIRADA`: superó `expiraEnUtc`; confirmar devuelve `422 Unprocessable Entity`.
+- **Seguridad anti-manipulación entre Simular y Confirmar:**
+  - `Confirmar` exige que `simulacion.UsuarioId == usuarioAutenticado`, coincidencia territorial (`ISucursalScopeService`), entorno válido si es simulador y `hashContenidoValidado == HashIntegridad` (SHA-256 calculado sobre `SimulacionId`, `UsuarioId` y `PayloadNormalizadoJson` persistido en servidor).
+- **Estados de Firma Digital (`estadoFirmaDigital`):**
+  - `NO_APLICA` (Simulador), `SIN_FIRMA`, `PRESENTE_NO_VERIFICADA` (`firmaDigitalVerificadaCriptograficamente` siempre `false`).
+- **Estados de CDR SUNAT (`estadoSunatCdr`):**
+  - `NO_APLICA` (Simulador), `SIN_EVIDENCIA_CDR`, `CDR_ACEPTADO_CON_EVIDENCIA_DOCUMENTAL` (`responseCode == "0"`), `CDR_OBSERVADO_O_RECHAZADO` (`responseCode != "0"`). `firmaCdrVerificadaCriptograficamente` siempre `false`.
+
+### 28.3 Códigos HTTP de Error
+
+| Código | Cuándo se produce |
+|---|---|
+| `400 Bad Request` | Archivo XML/CDR faltante o vacío, extensión inválida, tamaño máximo excedido, XML malformado, declaración `DTD` / intento `XXE`, serie de simulador sin prefijo `SIM`, importes/RUC/líneas inválidas, `hashContenidoValidado` faltante. |
+| `401 Unauthorized` | Token ausente o inválido / sin claim de usuario. |
+| `403 Forbidden` | Sucursal/recepción/documento fuera del alcance territorial (`ISucursalScopeService`), usuario distinto intenta confirmar simulación ajena, uso de `/simulador/*` en Producción o sin rol `ACCESO_GENERAL_PRUEBAS`. |
+| `404 Not Found` | `ordenCompraId`, `recepcionIds`, `simulacionId` o `documentoProveedorRecibidoId` inexistente. |
+| `409 Conflict` | `HashSha256` del XML ya registrado, `(ProveedorId, Tipo, Serie, Numero)` duplicado al confirmar, saldo de recepción agotado concurrentemente, `idempotencyKey` reutilizada en otra simulación. |
+| `422 Unprocessable Entity` | `puedeConfirmar == false` (proveedor desconocido, IGV incorrecto, cantidad excede saldo de recepción, OC/recepción incompatible), simulación expirada (`SIMULACION_EXPIRADA`), `hashContenidoValidado` manipulado (`CONTENIDO_MANIPULADO`), o CDR adjunto correspondiente a otro comprobante. |
+
+### 28.4 Ejemplos reales de Payloads
+
+**Ejemplo 1 — `POST /api/integraciones/proveedores/facturas/simulador/simular` (`SimularFacturaDualDto`):**
+```json
+{
+  "rucProveedor": "20111222331",
+  "tipoComprobanteCodigo": "FACTURA",
+  "serie": "SIM1",
+  "numero": "00000001",
+  "fechaEmision": "2026-11-20",
+  "monedaCodigo": "PEN",
+  "subtotal": 100.00,
+  "descuentoTotal": 0.00,
+  "impuesto": 18.00,
+  "importeTotal": 118.00,
+  "ordenCompraId": 1,
+  "recepcionIds": [1],
+  "lineas": [
+    {
+      "codigoProducto": "SKU-001",
+      "descripcion": "Producto 1",
+      "cantidad": 10,
+      "precioUnitario": 10.00,
+      "descuento": 0,
+      "subtotal": 100.00,
+      "porcentajeImpuesto": 18,
+      "importeImpuesto": 18.00,
+      "importeTotal": 118.00
+    }
+  ]
+}
+```
+
+**Ejemplo 2 — `POST /api/integraciones/proveedores/facturas/simulaciones/{simulacionId}/confirmar` (`ConfirmarSimulacionFacturaDto`):**
+```json
+{
+  "hashContenidoValidado": "a94f3c...",
+  "idempotencyKey": "FACT-SIM1-00000001-20261127"
+}
+```
+
+**Ejemplo 3 — Respuesta `201 Created` (`ConfirmacionFacturaProveedorRespuestaDto`):**
+```json
+{
+  "simulacionId": "4f85c4e2-08f5-4b74-a6e7-72c01f0c8f11",
+  "comprobanteProveedorId": 120,
+  "documentoProveedorRecibidoId": null,
+  "tipoComprobanteCodigo": "FACTURA",
+  "serie": "SIM1",
+  "numero": "00000001",
+  "serieNumero": "SIM1-00000001",
+  "canalOrigen": "SIMULADOR",
+  "esDocumentoSimulado": true,
+  "sucursalId": 1,
+  "ordenCompraId": 1,
+  "recepcionPrincipalId": 1,
+  "recepcionIds": [1],
+  "estado": "PENDIENTE_VALIDACION",
+  "estadoValidacionDocumentaria": "PENDIENTE",
+  "estadoSunatCdr": "NO_APLICA",
+  "estadoFirmaDigital": "NO_APLICA",
+  "siguienteAccion": "VALIDAR_TRES_VIAS",
+  "rutaSiguienteAccion": "/api/comprobantes-proveedor/120/validar",
+  "esIdempotente": false,
+  "mensaje": "Factura confirmada y registrada en estado PendienteValidacion."
+}
+```

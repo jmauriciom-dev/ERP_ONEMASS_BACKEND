@@ -1,12 +1,17 @@
-﻿using System.Security.Cryptography;
+﻿using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Data.AccesoDatos.Recepciones;
 using ERP_ONEMASS_BACKEND.Models.DTOs.Integraciones;
 using ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using ERP_ONEMASS_BACKEND.Models.Enums;
 using ERP_ONEMASS_BACKEND.Services.Comprobantes;
+using ERP_ONEMASS_BACKEND.Servicios.Comprobantes;
 using ERP_ONEMASS_BACKEND.Servicios.Seguridad;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +25,13 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
         private const int TamanoMaximoBytes =
             5 * 1024 * 1024;
 
+        private const string RolesOperacionIngreso =
+            "ANALISTA_CXP,OPERADOR_RECEPCION," + RolesErp.AccesoGeneralPruebas;
+
+        private const string RolesLecturaIngreso =
+            "ANALISTA_CXP,OPERADOR_RECEPCION,CONTADOR,CONTADOR_GENERAL," +
+            RolesErp.Auditor + "," + RolesErp.Gerencia + "," + RolesErp.AccesoGeneralPruebas;
+
         private readonly ApplicationDbContext _context;
 
         private readonly LectorFacturaXmlService
@@ -27,14 +39,242 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
 
         private readonly ISucursalScopeService? _sucursalScope;
 
+        private readonly IIngresoFacturaProveedorService? _ingresoService;
+
+        private readonly DARecepcion? _daRecepcion;
+
+        private readonly IHostEnvironment? _environment;
+
         public FacturasProveedorIntegracionController(
             ApplicationDbContext context,
             LectorFacturaXmlService lectorXml,
-            ISucursalScopeService? sucursalScope = null)
+            ISucursalScopeService? sucursalScope = null,
+            IIngresoFacturaProveedorService? ingresoService = null,
+            DARecepcion? daRecepcion = null,
+            IHostEnvironment? environment = null)
         {
             _context = context;
             _lectorXml = lectorXml;
             _sucursalScope = sucursalScope;
+            _ingresoService = ingresoService;
+            _daRecepcion = daRecepcion;
+            _environment = environment;
+        }
+
+        private int? UsuarioActualId =>
+            int.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                ? id
+                : null;
+
+        private int ExigirUsuarioAutenticadoId()
+            => UsuarioActualId
+                ?? throw new UnauthorizedAccessException("Usuario no autenticado.");
+
+        // =====================================================
+        // RECEPCIONES CONFIRMADAS PENDIENTES DE FACTURACIÓN
+        // =====================================================
+
+        [HttpGet("recepciones-pendientes")]
+        [Authorize(Roles = RolesLecturaIngreso)]
+        public async Task<IActionResult> ListarRecepcionesPendientesFacturacion(
+            [FromQuery] int? sucursalId = null,
+            [FromQuery] int? proveedorId = null,
+            [FromQuery] long? ordenCompraId = null,
+            [FromQuery] string? monedaCodigo = null,
+            CancellationToken cancellationToken = default)
+        {
+            var daRec = _daRecepcion
+                ?? (_sucursalScope is not null ? new DARecepcion(_context, _sucursalScope) : null);
+
+            if (daRec is null)
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Servicio de recepciones no disponible." });
+
+            try
+            {
+                var lista = await daRec.ListarPendientesFacturacionAsync(
+                    sucursalId,
+                    proveedorId,
+                    ordenCompraId,
+                    monedaCodigo,
+                    cancellationToken);
+
+                return Ok(lista);
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+        }
+
+        // =====================================================
+        // CANAL 1 (PRINCIPAL): SIMULAR DESDE XML (multipart/form-data)
+        // =====================================================
+
+        [HttpPost("xml/simular")]
+        [Consumes("multipart/form-data")]
+        [Authorize(Roles = RolesOperacionIngreso)]
+        public async Task<IActionResult> SimularXml(
+            [FromForm] IFormFile? archivoXml,
+            [FromForm] IFormFile? archivoCdr = null,
+            [FromForm] SimularXmlFormularioMetadata? metadata = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (_ingresoService is null)
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Motor de ingreso de facturas no configurado." });
+
+            try
+            {
+                var usuarioId = ExigirUsuarioAutenticadoId();
+                var res = await _ingresoService.SimularDesdeXmlAsync(
+                    archivoXml,
+                    archivoCdr,
+                    metadata,
+                    usuarioId,
+                    cancellationToken);
+
+                return Ok(res);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { mensaje = ex.Message });
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+            catch (IngresoFacturaProveedorException ex)
+            {
+                return StatusCode(ex.StatusCode, new { codigoError = ex.CodigoError, mensaje = ex.Message, detalle = ex.DetalleExtra });
+            }
+        }
+
+        // =====================================================
+        // CANAL 2 (SOLO DEV/TESTING): SIMULAR DESDE DTO JSON
+        // =====================================================
+
+        [HttpPost("simulador/simular")]
+        [Authorize(Roles = RolesErp.AccesoGeneralPruebas)]
+        public async Task<IActionResult> SimularJson(
+            [FromBody] SimularFacturaDualDto? dto,
+            CancellationToken cancellationToken = default)
+        {
+            if (_environment is not null && !_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    codigoError = "SIMULADOR_BLOQUEADO_ENTORNO",
+                    mensaje = "El canal simulador solo está disponible en entornos Development o Testing."
+                });
+            }
+
+            if (_ingresoService is null)
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Motor de ingreso de facturas no configurado." });
+
+            try
+            {
+                var usuarioId = ExigirUsuarioAutenticadoId();
+                var res = await _ingresoService.SimularDesdeJsonAsync(
+                    dto,
+                    usuarioId,
+                    User,
+                    cancellationToken);
+
+                return Ok(res);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { mensaje = ex.Message });
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+            catch (IngresoFacturaProveedorException ex)
+            {
+                return StatusCode(ex.StatusCode, new { codigoError = ex.CodigoError, mensaje = ex.Message, detalle = ex.DetalleExtra });
+            }
+        }
+
+        // =====================================================
+        // PASO 2 COMPARTIDO: CONFIRMAR SIMULACIÓN VIGENTE
+        // =====================================================
+
+        [HttpPost("simulaciones/{simulacionId:guid}/confirmar")]
+        [Authorize(Roles = RolesOperacionIngreso)]
+        public async Task<IActionResult> ConfirmarSimulacion(
+            Guid simulacionId,
+            [FromBody] ConfirmarSimulacionFacturaDto? dto,
+            CancellationToken cancellationToken = default)
+        {
+            if (_ingresoService is null)
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Motor de ingreso de facturas no configurado." });
+
+            try
+            {
+                var usuarioId = ExigirUsuarioAutenticadoId();
+                var res = await _ingresoService.ConfirmarSimulacionAsync(
+                    simulacionId,
+                    dto,
+                    usuarioId,
+                    User,
+                    cancellationToken);
+
+                return res.EsIdempotente
+                    ? Ok(res)
+                    : StatusCode(StatusCodes.Status201Created, res);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { mensaje = ex.Message });
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+            catch (IngresoFacturaProveedorException ex)
+            {
+                return StatusCode(ex.StatusCode, new { codigoError = ex.CodigoError, mensaje = ex.Message, detalle = ex.DetalleExtra });
+            }
+        }
+
+        // =====================================================
+        // ADJUNTAR CDR POR SEPARADO
+        // =====================================================
+
+        [HttpPost("{id:long}/cdr")]
+        [Consumes("multipart/form-data")]
+        [Authorize(Roles = RolesOperacionIngreso)]
+        public async Task<IActionResult> AdjuntarCdr(
+            long id,
+            [FromForm] IFormFile? archivoCdr,
+            CancellationToken cancellationToken = default)
+        {
+            if (_ingresoService is null)
+                return StatusCode(StatusCodes.Status500InternalServerError, new { mensaje = "Motor de ingreso de facturas no configurado." });
+
+            try
+            {
+                var usuarioId = ExigirUsuarioAutenticadoId();
+                var res = await _ingresoService.AdjuntarCdrAsync(
+                    id,
+                    archivoCdr,
+                    usuarioId,
+                    cancellationToken);
+
+                return Ok(res);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { mensaje = ex.Message });
+            }
+            catch (AlcanceSucursalException ex)
+            {
+                return ex.MapearErrorHttp();
+            }
+            catch (IngresoFacturaProveedorException ex)
+            {
+                return StatusCode(ex.StatusCode, new { codigoError = ex.CodigoError, mensaje = ex.Message, detalle = ex.DetalleExtra });
+            }
         }
 
         // =====================================================
@@ -702,6 +942,24 @@ namespace ERP_ONEMASS_BACKEND.Controllers.Integraciones
                 documento.IdempotencyKey,
 
                 documento.MensajeError,
+
+                documento.ContieneFirmaDigital,
+
+                documento.EstadoFirmaDigital,
+
+                firmaDigitalVerificadaCriptograficamente = false,
+
+                documento.NombreArchivoCdr,
+
+                documento.HashSha256Cdr,
+
+                documento.CodigoRespuestaCdr,
+
+                documento.DescripcionRespuestaCdr,
+
+                documento.EstadoSunatCdr,
+
+                firmaCdrVerificadaCriptograficamente = false,
 
                 proveedor =
                     documento.Proveedor is null

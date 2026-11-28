@@ -323,7 +323,7 @@ public class DACierreRecepcion
             ? EstadoRecepcion.Rechazada
             : abiertas > 0
                 || lineas.Any(l => l.Estado != "Disponible")
-                || control?.Resultado != ResultadoComprobante.Conforme
+                || (control is not null && control.Resultado != ResultadoComprobante.Conforme)
                     ? EstadoRecepcion.Observada
                     : EstadoRecepcion.Conforme;
 
@@ -339,11 +339,14 @@ public class DACierreRecepcion
 
             if (totalAceptado > 0)
             {
-                await _db.Database.ExecuteSqlRawAsync(
-                    @"DECLARE @r int;
-                      EXEC @r = sp_getapplock @Resource = 'ORDEN_INGRESO_CORRELATIVO',
-                           @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
-                      IF @r < 0 THROW 50000, 'No se pudo generar el correlativo de la orden de ingreso. Intenta de nuevo.', 1;");
+                if (_db.Database.IsSqlServer())
+                {
+                    await _db.Database.ExecuteSqlRawAsync(
+                        @"DECLARE @r int;
+                          EXEC @r = sp_getapplock @Resource = 'ORDEN_INGRESO_CORRELATIVO',
+                               @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                          IF @r < 0 THROW 50000, 'No se pudo generar el correlativo de la orden de ingreso. Intenta de nuevo.', 1;");
+                }
 
                 oi = new OrdenIngreso
                 {
@@ -593,11 +596,11 @@ public class DACierreRecepcion
             faltantes.Add("la inspección y clasificación de lotes (PO.02.03)");
         }
 
-        if (control is null
-            || control.Resultado == ResultadoComprobante.Pendiente)
+        if (control is not null
+            && control.Resultado == ResultadoComprobante.Pendiente)
         {
             faltantes.Add(
-                "el registro y la validación del comprobante (PO.02.04)");
+                "la validación del comprobante adjunto (PO.02.04)");
         }
 
         if (faltantes.Count > 0)

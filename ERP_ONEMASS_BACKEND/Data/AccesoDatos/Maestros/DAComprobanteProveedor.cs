@@ -25,15 +25,19 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
             {
                 await _sucursalScope.ValidarConsultaSucursalAsync(sucursalId.Value);
                 query = query.Where(x =>
-                    (x.Recepcion != null && x.Recepcion.SucursalId == sucursalId.Value) ||
-                    (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId == sucursalId.Value));
+                    x.SucursalId == sucursalId.Value ||
+                    (!x.SucursalId.HasValue &&
+                        ((x.Recepcion != null && x.Recepcion.SucursalId == sucursalId.Value) ||
+                         (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId == sucursalId.Value))));
             }
             else if (!alcance.AlcanceGlobalConsulta)
             {
                 var permitidas = alcance.SucursalesConsultaIds;
                 query = query.Where(x =>
-                    (x.Recepcion != null && x.Recepcion.SucursalId.HasValue && permitidas.Contains(x.Recepcion.SucursalId.Value)) ||
-                    (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.OrdenCompra.SucursalId.Value)));
+                    (x.SucursalId.HasValue && permitidas.Contains(x.SucursalId.Value)) ||
+                    (!x.SucursalId.HasValue &&
+                        ((x.Recepcion != null && x.Recepcion.SucursalId.HasValue && permitidas.Contains(x.Recepcion.SucursalId.Value)) ||
+                         (x.Recepcion == null && x.OrdenCompra != null && x.OrdenCompra.SucursalId.HasValue && permitidas.Contains(x.OrdenCompra.SucursalId.Value)))));
             }
 
             return await query
@@ -61,7 +65,11 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                         x.ImporteTotal,
                         x.OrdenCompraId,
                         x.RecepcionId,
-                        x.Habilitado
+                        x.Habilitado,
+                        x.CanalOrigen,
+                        x.EsDocumentoSimulado,
+                        x.SucursalId ?? (x.Recepcion != null ? x.Recepcion.SucursalId : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : null)),
+                        x.TipoCambio
                     )
                 )
                 .ToListAsync();
@@ -75,9 +83,9 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                 .Where(x => x.ComprobanteProveedorId == id)
                 .Select(x => new
                 {
-                    SucursalId = x.Recepcion != null
+                    SucursalId = x.SucursalId ?? (x.Recepcion != null
                         ? x.Recepcion.SucursalId
-                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null)
+                        : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : (int?)null))
                 })
                 .FirstOrDefaultAsync();
 
@@ -121,7 +129,11 @@ namespace ERP_ONEMASS_BACKEND.Data.AccesoDatos.CuentasPorPagar
                         x.ImporteTotal,
                         x.OrdenCompraId,
                         x.RecepcionId,
-                        x.Habilitado
+                        x.Habilitado,
+                        x.CanalOrigen,
+                        x.EsDocumentoSimulado,
+                        x.SucursalId ?? (x.Recepcion != null ? x.Recepcion.SucursalId : (x.OrdenCompra != null ? x.OrdenCompra.SucursalId : null)),
+                        x.TipoCambio
                     )
                 )
                 .FirstOrDefaultAsync();

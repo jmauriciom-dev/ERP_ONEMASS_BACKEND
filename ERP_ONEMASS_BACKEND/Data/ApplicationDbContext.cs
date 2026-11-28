@@ -162,6 +162,7 @@ namespace ERP_ONEMASS_BACKEND.Data
         public DbSet<CuotaCuentaPorPagar> CuotaCuentaPorPagar { get; set; } = null!;
         public DbSet<MovimientoCuentaPorPagar> MovimientoCuentaPorPagar { get; set; } = null!;
         public DbSet<DocumentoProveedorRecibido> DocumentoProveedorRecibido { get; set; } = null!;
+        public DbSet<SimulacionIngresoFacturaProveedor> SimulacionIngresoFacturaProveedor { get; set; } = null!;
         public DbSet<ProgramacionPago> ProgramacionPago { get; set; } = null!;
         public DbSet<ProgramacionPagoDetalle> ProgramacionPagoDetalle { get; set; } = null!;
         public DbSet<AutorizacionPago> AutorizacionPago { get; set; } = null!;
@@ -1996,6 +1997,7 @@ namespace ERP_ONEMASS_BACKEND.Data
             ConfigurarCuotaCuentaPorPagar(modelBuilder);
             ConfigurarMovimientoCuentaPorPagar(modelBuilder);
             ConfigurarDocumentoProveedorRecibido(modelBuilder);
+            ConfigurarSimulacionIngresoFacturaProveedor(modelBuilder);
         }
         private static void ConfigurarDocumentoProveedorRecibido(
     ModelBuilder modelBuilder)
@@ -2052,6 +2054,37 @@ namespace ERP_ONEMASS_BACKEND.Data
                 entity.Property(x => x.MensajeError)
                     .HasMaxLength(2000);
 
+                entity.Property(x => x.EstadoFirmaDigital)
+                    .HasMaxLength(40)
+                    .HasDefaultValue("NO_EVALUADA")
+                    .IsRequired();
+
+                entity.Property(x => x.NombreArchivoCdr)
+                    .HasMaxLength(255)
+                    .IsRequired(false);
+
+                entity.Property(x => x.ContenidoCdr)
+                    .HasColumnType("nvarchar(max)")
+                    .IsRequired(false);
+
+                entity.Property(x => x.HashSha256Cdr)
+                    .HasMaxLength(64)
+                    .IsUnicode(false)
+                    .IsRequired(false);
+
+                entity.Property(x => x.CodigoRespuestaCdr)
+                    .HasMaxLength(10)
+                    .IsRequired(false);
+
+                entity.Property(x => x.DescripcionRespuestaCdr)
+                    .HasMaxLength(500)
+                    .IsRequired(false);
+
+                entity.Property(x => x.EstadoSunatCdr)
+                    .HasMaxLength(60)
+                    .HasDefaultValue("SIN_EVIDENCIA_CDR")
+                    .IsRequired();
+
                 entity.HasIndex(x => x.HashSha256)
                     .IsUnique();
 
@@ -2088,6 +2121,47 @@ namespace ERP_ONEMASS_BACKEND.Data
                         "[NumeroIntentosProcesamiento] >= 0"
                     );
                 });
+            });
+        }
+
+        private static void ConfigurarSimulacionIngresoFacturaProveedor(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SimulacionIngresoFacturaProveedor>(entity =>
+            {
+                entity.HasKey(x => x.SimulacionId);
+
+                entity.Property(x => x.CanalOrigen).HasMaxLength(30).IsRequired();
+                entity.Property(x => x.RucEmisor).HasMaxLength(11).IsRequired();
+                entity.Property(x => x.TipoComprobanteCodigo).HasMaxLength(10).IsRequired();
+                entity.Property(x => x.Serie).HasMaxLength(10).IsRequired();
+                entity.Property(x => x.Numero).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.MonedaCodigo).HasMaxLength(3).IsRequired();
+                entity.Property(x => x.TipoCambio).HasPrecision(18, 6);
+                entity.Property(x => x.Subtotal).HasPrecision(18, 2);
+                entity.Property(x => x.DescuentoTotal).HasPrecision(18, 2);
+                entity.Property(x => x.Impuesto).HasPrecision(18, 2);
+                entity.Property(x => x.ImporteTotal).HasPrecision(18, 2);
+                entity.Property(x => x.RecepcionIdsCsv).HasMaxLength(500);
+                entity.Property(x => x.PayloadNormalizadoJson).HasColumnType("nvarchar(max)").IsRequired();
+                entity.Property(x => x.ResultadoSimulacionJson).HasColumnType("nvarchar(max)").IsRequired();
+                entity.Property(x => x.HashIntegridad).HasMaxLength(64).IsUnicode(false).IsRequired();
+                entity.Property(x => x.NombreArchivoXml).HasMaxLength(255);
+                entity.Property(x => x.ContenidoXmlOriginal).HasColumnType("nvarchar(max)");
+                entity.Property(x => x.HashSha256Xml).HasMaxLength(64).IsUnicode(false);
+                entity.Property(x => x.EstadoFirmaDigital).HasMaxLength(40).IsRequired();
+                entity.Property(x => x.NombreArchivoCdr).HasMaxLength(255);
+                entity.Property(x => x.ContenidoCdrOriginal).HasColumnType("nvarchar(max)");
+                entity.Property(x => x.HashSha256Cdr).HasMaxLength(64).IsUnicode(false);
+                entity.Property(x => x.CodigoRespuestaCdr).HasMaxLength(10);
+                entity.Property(x => x.DescripcionRespuestaCdr).HasMaxLength(500);
+                entity.Property(x => x.EstadoSunatCdr).HasMaxLength(60).IsRequired();
+                entity.Property(x => x.Estado).HasMaxLength(30).IsRequired();
+                entity.Property(x => x.IdempotencyKeyConfirmacion).HasMaxLength(150);
+
+                entity.HasIndex(x => new { x.UsuarioId, x.Estado, x.ExpiraEnUtc });
+                entity.HasIndex(x => new { x.UsuarioId, x.IdempotencyKeyConfirmacion })
+                    .IsUnique()
+                    .HasFilter("[IdempotencyKeyConfirmacion] IS NOT NULL");
             });
         }
         private static void ConfigurarComprobanteProveedor(
@@ -2135,6 +2209,27 @@ namespace ERP_ONEMASS_BACKEND.Data
 
                 entity.Property(x => x.ImporteTotal)
                     .HasPrecision(18, 2);
+
+                entity.Property(x => x.CanalOrigen)
+                    .HasMaxLength(30)
+                    .HasDefaultValue("XML")
+                    .IsRequired();
+
+                entity.Property(x => x.EsDocumentoSimulado)
+                    .HasDefaultValue(false);
+
+                entity.Property(x => x.TipoCambio)
+                    .HasPrecision(18, 6)
+                    .HasDefaultValue(1m);
+
+                entity.Property(x => x.DescuentoTotal)
+                    .HasPrecision(18, 2)
+                    .HasDefaultValue(0m);
+
+                entity.HasOne(x => x.Sucursal)
+                    .WithMany()
+                    .HasForeignKey(x => x.SucursalId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasIndex(x => new
                 {

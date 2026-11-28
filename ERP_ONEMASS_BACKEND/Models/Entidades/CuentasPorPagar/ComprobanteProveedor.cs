@@ -52,6 +52,22 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.CuentasPorPagar
         [Precision(18, 2)]
         public decimal ImporteTotal { get; set; }
 
+        [Required]
+        [StringLength(30)]
+        public string CanalOrigen { get; set; } = "XML";
+
+        public bool EsDocumentoSimulado { get; set; }
+
+        public int? SucursalId { get; set; }
+
+        public Sucursal? Sucursal { get; set; }
+
+        [Precision(18, 6)]
+        public decimal TipoCambio { get; set; } = 1m;
+
+        [Precision(18, 2)]
+        public decimal DescuentoTotal { get; set; }
+
         /* =========================
            Documentos relacionados
            ========================= */
