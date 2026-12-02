@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using ERP_ONEMASS_BACKEND.Data;
+using ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,8 @@ public class SesionAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    ApplicationDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    ApplicationDbContext db,
+    IHostEnvironment? environment = null) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Esquema = "SesionErp";
     public const string ClaimDebeCambiarPassword = "erp:debe_cambiar_password";
@@ -45,7 +47,22 @@ public class SesionAuthenticationHandler(
         {
             claims.Add(new Claim(ClaimDebeCambiarPassword, "true"));
         }
-        claims.AddRange(roles.Select(rol => new Claim(ClaimTypes.Role, rol)));
+
+        var permitirRolPruebas = environment is null
+            || environment.IsDevelopment()
+            || environment.IsEnvironment("Testing");
+
+        foreach (var rol in roles)
+        {
+            if (!permitirRolPruebas &&
+                string.Equals(rol, RolesErp.AccesoGeneralPruebas, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            claims.Add(new Claim(ClaimTypes.Role, rol));
+        }
+
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Esquema));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Esquema));
     }
