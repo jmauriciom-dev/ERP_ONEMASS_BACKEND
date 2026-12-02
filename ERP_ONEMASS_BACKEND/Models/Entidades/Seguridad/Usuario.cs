@@ -75,5 +75,9 @@ namespace ERP_ONEMASS_BACKEND.Models.Entidades.Seguridad
             ErrorMessage = "El código del estado debe tener como máximo 40 caracteres"
         )]
         public string EstadoCodigo { get; set; } = "ACTIVO";
+
+        public bool DebeCambiarPassword { get; set; }
+
+        public DateTime? PasswordActualizadaEn { get; set; }
     }
 }

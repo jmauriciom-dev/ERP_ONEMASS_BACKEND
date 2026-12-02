@@ -14,6 +14,7 @@ public class SesionAuthenticationHandler(
     ApplicationDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Esquema = "SesionErp";
+    public const string ClaimDebeCambiarPassword = "erp:debe_cambiar_password";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -40,6 +41,10 @@ public class SesionAuthenticationHandler(
             new(ClaimTypes.Name, usuario.Nombre + " " + usuario.Apellidos),
             new(ClaimTypes.Email, usuario.Correo)
         };
+        if (usuario.DebeCambiarPassword)
+        {
+            claims.Add(new Claim(ClaimDebeCambiarPassword, "true"));
+        }
         claims.AddRange(roles.Select(rol => new Claim(ClaimTypes.Role, rol)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Esquema));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Esquema));

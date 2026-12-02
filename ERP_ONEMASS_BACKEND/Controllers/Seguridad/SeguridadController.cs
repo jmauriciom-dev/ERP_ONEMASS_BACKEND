@@ -138,6 +138,7 @@ public class SeguridadController(
         var rolesActor = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
         var ambiente = HttpContext?.RequestServices.GetService<IHostEnvironment>()?.EnvironmentName ?? "Production";
         var actorTecnico = User.FindFirstValue(ClaimTypes.Email) ?? $"Usuario:{actorId}";
+        var direccionIp = HttpContext?.Connection?.RemoteIpAddress?.ToString();
 
         try
         {
@@ -148,7 +149,8 @@ public class SeguridadController(
                 rolesActor,
                 ambiente,
                 actorTecnico,
-                cancellationToken);
+                cancellationToken,
+                direccionIp);
             return Ok(resultado);
         }
         catch (SeguridadTerritorialException ex)
@@ -166,6 +168,118 @@ public class SeguridadController(
             return StatusCode(
                 StatusCodes.Status500InternalServerError,
                 new { mensaje = "No fue posible restablecer la contraseña del usuario." });
+        }
+    }
+
+    [Authorize(Roles = RolesErp.Administrador)]
+    [HttpPatch("usuarios/{usuarioId:int}/restablecer-contrasena")]
+    [ProducesResponseType(typeof(RestablecerContrasenaAdminResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RestablecerContrasenaAdmin(
+        int usuarioId,
+        [FromBody] RestablecerContrasenaAdminRequestDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (usuarioId <= 0)
+        {
+            return BadRequest(new { mensaje = "El identificador del usuario no es válido." });
+        }
+
+        if (!TryObtenerUsuarioAutenticadoId(out var actorId))
+        {
+            return Forbid();
+        }
+
+        var rolesActor = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
+        var ambiente = HttpContext?.RequestServices.GetService<IHostEnvironment>()?.EnvironmentName ?? "Production";
+        var actorTecnico = User.FindFirstValue(ClaimTypes.Email) ?? $"Usuario:{actorId}";
+        var direccionIp = HttpContext?.Connection?.RemoteIpAddress?.ToString();
+
+        try
+        {
+            var resultado = await seguridad.RestablecerContrasenaPorAdminAsync(
+                usuarioId,
+                dto,
+                actorId,
+                rolesActor,
+                ambiente,
+                actorTecnico,
+                direccionIp,
+                cancellationToken);
+            return Ok(resultado);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            return MapearErrorTerritorial(ex);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Error inesperado en restablecimiento administrativo de contraseña del usuario {UsuarioId} por Actor {ActorId}.",
+                usuarioId,
+                actorId);
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible restablecer la contraseña del usuario." });
+        }
+    }
+
+    [Authorize]
+    [HttpPost("cambiar-contrasena-obligatorio")]
+    [ProducesResponseType(typeof(CambiarContrasenaObligatorioResultadoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CambiarContrasenaObligatorio(
+        [FromBody] CambiarContrasenaObligatorioDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryObtenerUsuarioAutenticadoId(out var usuarioId))
+        {
+            return Unauthorized();
+        }
+
+        var authHeader = Request?.Headers.Authorization.ToString();
+        var tokenActual = !string.IsNullOrWhiteSpace(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader[7..].Trim()
+            : null;
+        var ambiente = HttpContext?.RequestServices.GetService<IHostEnvironment>()?.EnvironmentName ?? "Production";
+        var actorTecnico = User.FindFirstValue(ClaimTypes.Email) ?? $"Usuario:{usuarioId}";
+        var direccionIp = HttpContext?.Connection?.RemoteIpAddress?.ToString();
+
+        try
+        {
+            var resultado = await seguridad.CambiarContrasenaObligatorioAsync(
+                usuarioId,
+                dto,
+                tokenActual,
+                ambiente,
+                actorTecnico,
+                direccionIp,
+                cancellationToken);
+            return Ok(resultado);
+        }
+        catch (SeguridadTerritorialException ex)
+        {
+            return MapearErrorTerritorial(ex);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Error inesperado al completar el cambio obligatorio de contraseña del usuario {UsuarioId}.",
+                usuarioId);
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { mensaje = "No fue posible completar el cambio obligatorio de contraseña." });
         }
     }
 

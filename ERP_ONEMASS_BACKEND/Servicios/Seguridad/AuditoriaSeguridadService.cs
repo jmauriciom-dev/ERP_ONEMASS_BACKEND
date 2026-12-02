@@ -16,7 +16,10 @@ public sealed record EventoAuditoriaSeguridad(
     string Motivo,
     string Resultado,
     int SesionesRevocadas,
-    string? Detalle = null);
+    string? Detalle = null,
+    string? DireccionIp = null,
+    bool? CerrarSesiones = null,
+    bool? DebeCambiarContrasena = null);
 
 public interface IAuditoriaSeguridadService
 {
@@ -63,7 +66,7 @@ public sealed class AuditoriaSeguridadService : IAuditoriaSeguridadService
         }
 
         _logger.LogInformation(
-            "AUDITORIA_SEGURIDAD EventoId={EventoId} Operacion={TipoOperacion} Resultado={Resultado} UsuarioId={UsuarioId} Correo={Correo} ActorUsuarioId={ActorUsuarioId} ActorTecnico={ActorTecnico} Ambiente={Ambiente} SesionesRevocadas={SesionesRevocadas} Motivo={Motivo}",
+            "AUDITORIA_SEGURIDAD EventoId={EventoId} Operacion={TipoOperacion} Resultado={Resultado} UsuarioId={UsuarioId} Correo={Correo} ActorUsuarioId={ActorUsuarioId} ActorTecnico={ActorTecnico} Ambiente={Ambiente} SesionesRevocadas={SesionesRevocadas} DireccionIp={DireccionIp} CerrarSesiones={CerrarSesiones} DebeCambiarContrasena={DebeCambiarContrasena} Motivo={Motivo}",
             evento.EventoId,
             evento.TipoOperacion,
             evento.Resultado,
@@ -73,6 +76,9 @@ public sealed class AuditoriaSeguridadService : IAuditoriaSeguridadService
             evento.ActorTecnico ?? "N/A",
             evento.Ambiente,
             evento.SesionesRevocadas,
+            evento.DireccionIp ?? "N/A",
+            evento.CerrarSesiones?.ToString() ?? "N/A",
+            evento.DebeCambiarContrasena?.ToString() ?? "N/A",
             evento.Motivo);
 
         try

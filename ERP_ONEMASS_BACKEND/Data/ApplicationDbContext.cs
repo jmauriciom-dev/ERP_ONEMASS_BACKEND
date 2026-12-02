@@ -272,6 +272,15 @@ namespace ERP_ONEMASS_BACKEND.Data
                 .HasMaxLength(10)
                 .HasDefaultValue(TipoSolicitudPedido.Material);
 
+            modelBuilder.Entity<Usuario>(e =>
+            {
+                e.Property(x => x.DebeCambiarPassword)
+                    .HasDefaultValue(false)
+                    .IsRequired();
+                e.Property(x => x.PasswordActualizadaEn)
+                    .HasColumnType("datetime2");
+            });
+
             modelBuilder.Entity<Rol>(e =>
             {
                 e.HasKey(x => x.RolId);

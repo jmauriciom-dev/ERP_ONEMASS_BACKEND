@@ -10688,6 +10688,11 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                     b.Property<int?>("CreadoPorUsuarioId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("DebeCambiarPassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("EstadoCodigo")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -10717,6 +10722,9 @@ namespace ERP_ONEMASS_BACKEND.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("PasswordActualizadaEn")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
