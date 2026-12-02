@@ -18,8 +18,22 @@ public class CrearUsuarioDto
 public record AsignarRolesDto([Required] string[] Roles);
 public record CambiarEstadoUsuarioDto(bool Activar);
 public record RolDto(string Codigo, string Nombre);
-public record UsuarioDto(int UsuarioId, string Correo, string Nombre, string Apellidos, string Estado, string[] Roles);
-public record SesionDto(string Token, DateTime ExpiraUtc, UsuarioDto Usuario);
+public record UsuarioDto(
+    int UsuarioId,
+    string Correo,
+    string Nombre,
+    string Apellidos,
+    string Estado,
+    string[] Roles,
+    bool RequiereCambioContrasena = false,
+    DateTime? PasswordActualizadaEnUtc = null,
+    string? RowVersion = null);
+
+public record SesionDto(
+    string Token,
+    DateTime ExpiraUtc,
+    UsuarioDto Usuario,
+    bool RequiereCambioContrasena = false);
 
 public class RestablecerPasswordAdminDto
 {
@@ -35,4 +49,44 @@ public record RestablecerPasswordResultadoDto(
     DateTime FechaRestablecimientoUtc,
     int SesionesRevocadas,
     string RowVersionUsuario,
+    string Mensaje);
+
+public class RestablecerContrasenaAdminRequestDto
+{
+    public string NuevaContrasena { get; set; } = string.Empty;
+    public string ConfirmarContrasena { get; set; } = string.Empty;
+    public bool DebeCambiarContrasena { get; set; } = true;
+    public bool CerrarSesiones { get; set; } = true;
+    public string? Motivo { get; set; }
+    public string? RowVersionUsuario { get; set; }
+}
+
+public record RestablecerContrasenaAdminResponseDto(
+    int UsuarioId,
+    string UsuarioName,
+    string Correo,
+    bool DebeCambiarPassword,
+    bool RequiereCambioContrasena,
+    DateTime PasswordActualizadaEnUtc,
+    DateTime FechaModificacionUtc,
+    int ModificadoPorUsuarioId,
+    bool CerrarSesionesSolicitado,
+    int SesionesRevocadas,
+    string RowVersionUsuario,
+    string Mensaje);
+
+public class CambiarContrasenaObligatorioDto
+{
+    public string NuevaContrasena { get; set; } = string.Empty;
+    public string ConfirmarContrasena { get; set; } = string.Empty;
+}
+
+public record CambiarContrasenaObligatorioResultadoDto(
+    int UsuarioId,
+    string Correo,
+    bool DebeCambiarPassword,
+    bool RequiereCambioContrasena,
+    DateTime PasswordActualizadaEnUtc,
+    DateTime FechaModificacionUtc,
+    int OtrasSesionesRevocadas,
     string Mensaje);

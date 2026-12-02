@@ -7,30 +7,131 @@ public static class PoliticaPasswordSeguridad
     public const int LongitudMinimaMotivo = 5;
     public const int LongitudMaximaMotivo = 500;
 
-    public static void ValidarNuevaContrasena(string? nuevaContrasena, string? confirmacion)
+    public static void ValidarContrasenaUnica(
+        string? contrasena,
+        string? usuarioName = null,
+        string? correo = null)
     {
-        if (string.IsNullOrEmpty(nuevaContrasena) || string.IsNullOrWhiteSpace(nuevaContrasena))
+        if (string.IsNullOrEmpty(contrasena) || string.IsNullOrWhiteSpace(contrasena))
         {
             throw new SeguridadTerritorialException(
                 TipoErrorSeguridadTerritorial.DatosInvalidos,
-                "La nueva contraseña es obligatoria y no puede estar vacía ni contener solo espacios.");
+                "La contraseña es obligatoria y no puede estar vacía ni contener solo espacios.");
         }
 
-        if (nuevaContrasena.Length < LongitudMinima)
+        if (!string.Equals(contrasena, contrasena.Trim(), StringComparison.Ordinal))
         {
             throw new SeguridadTerritorialException(
                 TipoErrorSeguridadTerritorial.DatosInvalidos,
-                $"La nueva contraseña debe tener al menos {LongitudMinima} caracteres.");
+                "La contraseña no puede contener espacios al inicio ni al final.");
         }
 
-        if (nuevaContrasena.Length > LongitudMaxima)
+        if (contrasena.Length < LongitudMinima)
         {
             throw new SeguridadTerritorialException(
                 TipoErrorSeguridadTerritorial.DatosInvalidos,
-                $"La nueva contraseña no puede superar los {LongitudMaxima} caracteres.");
+                $"La contraseña debe tener al menos {LongitudMinima} caracteres.");
         }
 
-        if (confirmacion is null || !string.Equals(nuevaContrasena, confirmacion, StringComparison.Ordinal))
+        if (contrasena.Length > LongitudMaxima)
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                $"La contraseña no puede superar los {LongitudMaxima} caracteres.");
+        }
+
+        if (!contrasena.Any(char.IsUpper))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La contraseña debe incluir al menos una letra mayúscula.");
+        }
+
+        if (!contrasena.Any(char.IsLower))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La contraseña debe incluir al menos una letra minúscula.");
+        }
+
+        if (!contrasena.Any(char.IsDigit))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La contraseña debe incluir al menos un número.");
+        }
+
+        if (!contrasena.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c)))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La contraseña debe incluir al menos un carácter especial.");
+        }
+
+        ValidarContraIdentidad(contrasena, usuarioName, correo);
+    }
+
+    public static void ValidarContraIdentidad(
+        string contrasena,
+        string? usuarioName,
+        string? correo)
+    {
+        if (string.IsNullOrEmpty(contrasena))
+        {
+            return;
+        }
+
+        var userLimpio = usuarioName?.Trim();
+        if (!string.IsNullOrWhiteSpace(userLimpio) &&
+            userLimpio.Length >= 3 &&
+            contrasena.Contains(userLimpio, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La contraseña no puede contener el nombre de usuario.");
+        }
+
+        var correoLimpio = correo?.Trim();
+        if (!string.IsNullOrWhiteSpace(correoLimpio))
+        {
+            if (correoLimpio.Length >= 3 &&
+                contrasena.Contains(correoLimpio, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SeguridadTerritorialException(
+                    TipoErrorSeguridadTerritorial.DatosInvalidos,
+                    "La contraseña no puede contener el correo electrónico del usuario.");
+            }
+
+            var indiceArroba = correoLimpio.IndexOf('@');
+            if (indiceArroba >= 3)
+            {
+                var parteLocal = correoLimpio[..indiceArroba];
+                if (contrasena.Contains(parteLocal, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new SeguridadTerritorialException(
+                        TipoErrorSeguridadTerritorial.DatosInvalidos,
+                        "La contraseña no puede contener la parte inicial del correo del usuario.");
+                }
+            }
+        }
+    }
+
+    public static void ValidarNuevaContrasena(
+        string? nuevaContrasena,
+        string? confirmacion,
+        string? usuarioName = null,
+        string? correo = null)
+    {
+        ValidarContrasenaUnica(nuevaContrasena, usuarioName, correo);
+
+        if (string.IsNullOrEmpty(confirmacion))
+        {
+            throw new SeguridadTerritorialException(
+                TipoErrorSeguridadTerritorial.DatosInvalidos,
+                "La confirmación de la nueva contraseña es obligatoria.");
+        }
+
+        if (!string.Equals(nuevaContrasena, confirmacion, StringComparison.Ordinal))
         {
             throw new SeguridadTerritorialException(
                 TipoErrorSeguridadTerritorial.DatosInvalidos,

@@ -200,6 +200,25 @@ if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"
 }
 app.Use(async (context, next) =>
 {
+    if (PoliticaAccesoCambioPasswordObligatorio.DebeBloquearSolicitud(
+            context.Request.Path,
+            context.Request.Method,
+            context.User))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "application/json; charset=utf-8";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            codigo = "CAMBIO_CONTRASENA_OBLIGATORIO",
+            mensaje = "Debes cambiar tu contraseña antes de continuar operando en el ERP.",
+            requiereCambioContrasena = true
+        });
+        return;
+    }
+    await next();
+});
+app.Use(async (context, next) =>
+{
     if (context.Request.Path.StartsWithSegments("/api") &&
         !context.Request.Path.StartsWithSegments("/api/seguridad") &&
         !context.Request.Path.StartsWithSegments("/api/salud") &&

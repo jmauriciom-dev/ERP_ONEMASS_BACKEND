@@ -18,7 +18,7 @@ namespace ERP_ONEMASS_BACKEND.Tests;
 public sealed class SeguridadRecuperacionPasswordTests
 {
     private const string PwdInicial = "ClaveInicialSegura#2026";
-    private const string PwdNueva = "Frase Con Espacios Valida 2026";
+    private const string PwdNueva = "Frase Con Espacios Valida #2026";
 
     private sealed class SeguridadFixture : IAsyncDisposable
     {
