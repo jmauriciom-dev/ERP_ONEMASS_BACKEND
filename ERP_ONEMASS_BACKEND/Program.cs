@@ -177,7 +177,25 @@ var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.ContentType = "application/json; charset=utf-8";
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    mensaje = "Ocurrió un error interno en el servidor."
+                });
+                return;
+            }
+
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            await context.Response.WriteAsync("Ocurrió un error interno en el servidor.");
+        });
+    });
     app.UseHsts();
 }
 
@@ -186,18 +204,6 @@ app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseRateLimiter();
 app.UseAuthentication();
-if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
-{
-    app.Use(async (context, next) =>
-    {
-        foreach (var identity in context.User.Identities)
-        {
-            foreach (var claim in identity.FindAll(identity.RoleClaimType).Where(x => x.Value == RolesErp.AccesoGeneralPruebas).ToArray())
-                identity.RemoveClaim(claim);
-        }
-        await next();
-    });
-}
 app.Use(async (context, next) =>
 {
     if (PoliticaAccesoCambioPasswordObligatorio.DebeBloquearSolicitud(
