@@ -8,10 +8,10 @@ param(
     [long]$ComprobanteProveedorDestinoId = 2,
     [decimal]$PrecioUnitario = 50.00,
     [decimal]$Cantidad = 2,
-    [string]$CorreoAdmin = "admin@tiendasmass.pe",
-    [string]$CorreoCxc = "cxc@tiendasmass.pe",
-    [string]$CorreoTesoreria = "tesoreria@tiendasmass.pe",
-    [string]$CorreoContador = "contabilidad@tiendasmass.pe"
+    [string]$CorreoAdmin = "admin@onemass.demo",
+    [string]$CorreoCxc = "cxc@onemass.demo",
+    [string]$CorreoTesoreria = "tesoreria@onemass.demo",
+    [string]$CorreoContador = "contabilidad@onemass.demo"
 )
 
 $ErrorActionPreference = "Stop"

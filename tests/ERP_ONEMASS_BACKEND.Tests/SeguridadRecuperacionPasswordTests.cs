@@ -81,8 +81,8 @@ public sealed class SeguridadRecuperacionPasswordTests
             var admin1 = new Usuario
             {
                 UsuarioId = 1,
-                UsuarioName = "admin1@tiendasmass.pe",
-                Correo = "admin1@tiendasmass.pe",
+                UsuarioName = "admin1@onemass.demo",
+                Correo = "admin1@onemass.demo",
                 Nombre = "Admin",
                 Apellidos = "Uno",
                 TipoDocumento = "DNI",
@@ -97,8 +97,8 @@ public sealed class SeguridadRecuperacionPasswordTests
             var admin2 = new Usuario
             {
                 UsuarioId = 2,
-                UsuarioName = "admin@tiendasmass.pe",
-                Correo = "admin@tiendasmass.pe",
+                UsuarioName = "admin@onemass.demo",
+                Correo = "admin@onemass.demo",
                 Nombre = "Admin",
                 Apellidos = "Principal",
                 TipoDocumento = "DNI",
@@ -113,8 +113,8 @@ public sealed class SeguridadRecuperacionPasswordTests
             var operativo = new Usuario
             {
                 UsuarioId = 20,
-                UsuarioName = "cajero@tiendasmass.pe",
-                Correo = "cajero@tiendasmass.pe",
+                UsuarioName = "cajero@onemass.demo",
+                Correo = "cajero@onemass.demo",
                 Nombre = "Cajero",
                 Apellidos = "Operativo",
                 TipoDocumento = "DNI",
@@ -129,8 +129,8 @@ public sealed class SeguridadRecuperacionPasswordTests
             var inactivo = new Usuario
             {
                 UsuarioId = 99,
-                UsuarioName = "inactivo@tiendasmass.pe",
-                Correo = "inactivo@tiendasmass.pe",
+                UsuarioName = "inactivo@onemass.demo",
+                Correo = "inactivo@onemass.demo",
                 Nombre = "Usuario",
                 Apellidos = "Inactivo",
                 TipoDocumento = "DNI",
@@ -170,7 +170,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "noexiste@tiendasmass.pe",
+                "noexiste@onemass.demo",
                 PwdNueva,
                 PwdNueva,
                 "Recuperación de prueba",
@@ -187,7 +187,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "inactivo@tiendasmass.pe",
+                "inactivo@onemass.demo",
                 PwdNueva,
                 PwdNueva,
                 "Intento sobre cuenta deshabilitada",
@@ -204,7 +204,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "admin@tiendasmass.pe",
+                "admin@onemass.demo",
                 PwdNueva,
                 PwdNueva + "!",
                 "Confirmación distinta",
@@ -225,7 +225,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "admin@tiendasmass.pe",
+                "admin@onemass.demo",
                 candidata,
                 candidata,
                 "Validación política",
@@ -242,7 +242,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "admin@tiendasmass.pe",
+                "admin@onemass.demo",
                 PwdInicial,
                 PwdInicial,
                 "Intento reutilizar contraseña actual",
@@ -257,13 +257,13 @@ public sealed class SeguridadRecuperacionPasswordTests
     {
         await using var fx = await SeguridadFixture.CrearAsync();
 
-        var sesionPrevia = await fx.Servicio.LoginAsync(new LoginDto("admin@tiendasmass.pe", PwdInicial));
+        var sesionPrevia = await fx.Servicio.LoginAsync(new LoginDto("admin@onemass.demo", PwdInicial));
         Assert.NotNull(sesionPrevia);
         var hashTokenPrevio = SeguridadService.HashToken(sesionPrevia!.Token);
 
         var motivo = "Recuperación administrativa para continuar validación Fase 3";
         var res = await fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-            "admin@tiendasmass.pe",
+            "admin@onemass.demo",
             PwdNueva,
             PwdNueva,
             motivo,
@@ -272,7 +272,7 @@ public sealed class SeguridadRecuperacionPasswordTests
             actorTecnico: "operador@dev-host");
 
         Assert.Equal(fx.AdminId, res.UsuarioId);
-        Assert.Equal("admin@tiendasmass.pe", res.Correo);
+        Assert.Equal("admin@onemass.demo", res.Correo);
         Assert.Equal(1, res.SesionesRevocadas);
 
         // Hash oficial PBKDF2 de IPasswordHasher<Usuario>
@@ -280,10 +280,10 @@ public sealed class SeguridadRecuperacionPasswordTests
         Assert.Equal(PasswordVerificationResult.Success, fx.Hasher.VerifyHashedPassword(usuarioDb, usuarioDb.PasswordHash, PwdNueva));
 
         // Contraseña anterior rechazada
-        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("admin@tiendasmass.pe", PwdInicial)));
+        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("admin@onemass.demo", PwdInicial)));
 
         // Login con nueva contraseña exitoso
-        var sesionNueva = await fx.Servicio.LoginAsync(new LoginDto("admin@tiendasmass.pe", PwdNueva));
+        var sesionNueva = await fx.Servicio.LoginAsync(new LoginDto("admin@onemass.demo", PwdNueva));
         Assert.NotNull(sesionNueva);
 
         // Sesión previa revocada en BD
@@ -294,7 +294,7 @@ public sealed class SeguridadRecuperacionPasswordTests
         var eventos = fx.Auditoria.ObtenerEventosRecientes();
         var ev = Assert.Single(eventos, e => e.Resultado == "EXITOSO" && e.UsuarioIdAfectado == fx.AdminId);
         Assert.Equal("RECUPERACION_LOCAL_CLI", ev.TipoOperacion);
-        Assert.Equal("admin@tiendasmass.pe", ev.CorreoAfectado);
+        Assert.Equal("admin@onemass.demo", ev.CorreoAfectado);
         Assert.Equal(motivo, ev.Motivo);
         Assert.Equal("Development", ev.Ambiente);
         Assert.Equal("operador@dev-host", ev.ActorTecnico);
@@ -317,7 +317,7 @@ public sealed class SeguridadRecuperacionPasswordTests
 
         var ex = await Assert.ThrowsAsync<SeguridadTerritorialException>(() =>
             fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-                "admin@tiendasmass.pe",
+                "admin@onemass.demo",
                 PwdNueva,
                 PwdNueva,
                 "Intento en producción sin permiso",
@@ -328,7 +328,7 @@ public sealed class SeguridadRecuperacionPasswordTests
         Assert.Contains(fx.Auditoria.ObtenerEventosRecientes(), e => e.Resultado == "RECHAZADO_AMBIENTE");
 
         var ok = await fx.Servicio.RestablecerPasswordRecuperacionLocalAsync(
-            "admin@tiendasmass.pe",
+            "admin@onemass.demo",
             PwdNueva,
             PwdNueva,
             "Autorización explícita temporal",
@@ -400,7 +400,7 @@ public sealed class SeguridadRecuperacionPasswordTests
     public async Task EndpointAdmin_RowVersionObsoleto_DevuelveConflicto_Y_ExitoRevocaSesiones()
     {
         await using var fx = await SeguridadFixture.CrearAsync();
-        var sesionOp = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial));
+        var sesionOp = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial));
         Assert.NotNull(sesionOp);
 
         var objetivo = await fx.Db.Usuario.AsNoTracking().FirstAsync(u => u.UsuarioId == fx.UsuarioOperativoId);
@@ -435,12 +435,12 @@ public sealed class SeguridadRecuperacionPasswordTests
             fx.AdminId,
             [RolesErp.Administrador],
             "Development",
-            "admin@tiendasmass.pe");
+            "admin@onemass.demo");
 
         Assert.Equal(fx.UsuarioOperativoId, res.UsuarioId);
         Assert.Equal(1, res.SesionesRevocadas);
         Assert.NotEqual(rvActual, res.RowVersionUsuario);
-        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial)));
-        Assert.NotNull(await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdNueva)));
+        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial)));
+        Assert.NotNull(await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdNueva)));
     }
 }

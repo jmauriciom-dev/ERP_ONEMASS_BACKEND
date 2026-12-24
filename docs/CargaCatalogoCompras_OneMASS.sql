@@ -22,10 +22,10 @@ SELECT DB_NAME() AS BaseSeleccionada, @Aplicar AS AplicarCambios;
 DECLARE @CambiosSku table
 (Anterior nvarchar(50) PRIMARY KEY, Nuevo nvarchar(50) UNIQUE, Nombre nvarchar(200));
 INSERT INTO @CambiosSku VALUES
-(N'MASS-001',N'PROD-031',N'Leche Fresca Bells 1L'),
-(N'MASS-002',N'PROD-032',N'Arroz Extra Mass 1Kg'),
+(N'MASS-001',N'PROD-031',N'Leche Fresca Demo 1L'),
+(N'MASS-002',N'PROD-032',N'Arroz Extra Demo 1Kg'),
 (N'MASS-003',N'PROD-033',N'Yogurt Fresa 1L'),
-(N'MASS-004',N'PROD-034',N'Aceite Vegetal Bells 1L');
+(N'MASS-004',N'PROD-034',N'Aceite Vegetal Demo 1L');
 
 -- Permite ejecutar el archivo nuevamente después de una carga completada.
 IF EXISTS (

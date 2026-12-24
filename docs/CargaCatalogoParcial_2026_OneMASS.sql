@@ -1,4 +1,4 @@
--- Completa el catálogo de bd-erp-onemass-2026 sin borrar registros existentes.
+-- Completa el catálogo de ERP_OneMASS_Demo sin borrar registros existentes.
 -- Normaliza los tres SKU actuales y agrega solo códigos faltantes.
 -- @Aplicar = 0 muestra una vista previa; cambiar a 1 solo tras revisarla.
 -- No crea stock, proveedores, usuarios, movimientos ni activos físicos.
@@ -6,8 +6,8 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 DECLARE @Aplicar bit = 0;
 
-IF DB_NAME() <> N'bd-erp-onemass-2026'
-    THROW 51010, 'Base incorrecta: solo se permite bd-erp-onemass-2026.', 1;
+IF DB_NAME() <> N'ERP_OneMASS_Demo'
+    THROW 51010, 'Base incorrecta: solo se permite ERP_OneMASS_Demo.', 1;
 
 IF OBJECT_ID(N'dbo.UnidadMedida',N'U') IS NULL OR OBJECT_ID(N'dbo.CategoriaProducto',N'U') IS NULL
    OR OBJECT_ID(N'dbo.Producto',N'U') IS NULL OR OBJECT_ID(N'dbo.CatalogoServicio',N'U') IS NULL
@@ -57,10 +57,10 @@ DECLARE @Productos table
 (SKU nvarchar(50) PRIMARY KEY, Nombre nvarchar(200), Categoria nvarchar(20),
  Unidad nvarchar(10), PrecioVenta decimal(18,2), Descripcion nvarchar(250));
 INSERT INTO @Productos VALUES
-(N'PROD-031',N'Leche Fresca Bells 1L',N'CAT-FRIO',N'UND',4.50,N'Leche fresca; requiere cadena de frío'),
-(N'PROD-032',N'Arroz Extra Mass 1Kg',N'CAT-SECO',N'UND',3.80,N'Mercadería de ejemplo'),
+(N'PROD-031',N'Leche Fresca Demo 1L',N'CAT-FRIO',N'UND',4.50,N'Leche fresca; requiere cadena de frío'),
+(N'PROD-032',N'Arroz Extra Demo 1Kg',N'CAT-SECO',N'UND',3.80,N'Mercadería de ejemplo'),
 (N'PROD-033',N'Yogurt Fresa 1L',N'CAT-FRIO',N'UND',6.20,N'Yogur; requiere cadena de frío'),
-(N'PROD-034',N'Aceite Vegetal Bells 1L',N'CAT-SECO',N'UND',4.50,N'Mercadería de ejemplo'),
+(N'PROD-034',N'Aceite Vegetal Demo 1L',N'CAT-SECO',N'UND',4.50,N'Mercadería de ejemplo'),
 (N'PROD-002',N'Azúcar blanca 1 kg',N'CAT-SECO',N'UND',4.20,N'Mercadería de ejemplo'),
 (N'PROD-004',N'Fideos spaghetti 500 g',N'CAT-SECO',N'UND',3.50,N'Mercadería de ejemplo'),
 (N'PROD-005',N'Harina de trigo 1 kg',N'CAT-SECO',N'UND',4.80,N'Mercadería de ejemplo'),

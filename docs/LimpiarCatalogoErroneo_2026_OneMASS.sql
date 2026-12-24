@@ -1,12 +1,12 @@
 -- Elimina SOLO los tres productos ajenos al catálogo acordado y sus documentos
--- dependientes. Vista previa por defecto. Ejecutar en bd-erp-onemass-2026.
+-- dependientes. Vista previa por defecto. Ejecutar en ERP_OneMASS_Demo.
 -- Si hay otras dependencias, toda la operación se revierte.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 DECLARE @Aplicar bit = 0;
 
-IF DB_NAME() <> N'bd-erp-onemass-2026'
-    THROW 51300, 'Base incorrecta. Selecciona bd-erp-onemass-2026.', 1;
+IF DB_NAME() <> N'ERP_OneMASS_Demo'
+    THROW 51300, 'Base incorrecta. Selecciona ERP_OneMASS_Demo.', 1;
 
 DECLARE @Productos table (Id int PRIMARY KEY);
 INSERT INTO @Productos

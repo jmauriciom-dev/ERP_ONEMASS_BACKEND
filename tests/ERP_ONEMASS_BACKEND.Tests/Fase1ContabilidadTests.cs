@@ -41,7 +41,7 @@ public sealed class Fase1ContabilidadTests
         [
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
             new Claim(ClaimTypes.Role, role),
-            new Claim(ClaimTypes.Name, "contador@tiendasmass.pe")
+            new Claim(ClaimTypes.Name, "contador@onemass.demo")
         ], "test-auth"));
 
     private sealed class ScopeStub : ISucursalScopeService
@@ -480,7 +480,7 @@ public sealed class Fase1ContabilidadTests
 
         // Exportación CSV del Libro Diario
         var csvDiario = Encoding.UTF8.GetString(await daLibros.ExportarLibroDiarioCsvAsync(
-            new LibroDiarioFiltroDto { Ejercicio = 2026, Periodo = 11 }, "contador@tiendasmass.pe"));
+            new LibroDiarioFiltroDto { Ejercicio = 2026, Periodo = 11 }, "contador@onemass.demo"));
         Assert.Contains("Libro Diario", csvDiario);
         Assert.Contains("TOTALES,,,,,,107.38,107.38", csvDiario);
 

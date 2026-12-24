@@ -279,8 +279,8 @@ file sealed class Fase5EFixture : IAsyncDisposable
         byte[] rv = [1, 0, 0, 0, 0, 0, 0, 1];
 
         Db.Usuario.AddRange(
-            new Usuario { UsuarioId = 941, Nombre = "Contador", Apellidos = "Ple", Correo = "c5e@tiendasmass.pe", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
-            new Usuario { UsuarioId = 942, Nombre = "ContadorGeneral", Apellidos = "Ple", Correo = "cg5e@tiendasmass.pe", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora });
+            new Usuario { UsuarioId = 941, Nombre = "Contador", Apellidos = "Ple", Correo = "c5e@onemass.demo", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
+            new Usuario { UsuarioId = 942, Nombre = "ContadorGeneral", Apellidos = "Ple", Correo = "cg5e@onemass.demo", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora });
 
         Db.Moneda.Add(new Moneda { MonedaCodigo = "PEN", Nombre = "Sol", Simbolo = "S/", EsMonedaBase = true, Habilitada = true });
         Db.Sucursal.Add(new Sucursal { Id = 1, Codigo = "SUC-01", Nombre = "Sucursal 1", TipoSucursal = "TIENDA", Activo = true, Habilitado = true, FechaCreacion = ahora, RowVersion = rv });

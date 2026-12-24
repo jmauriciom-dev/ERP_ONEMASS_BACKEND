@@ -33,10 +33,10 @@ if ($salud.estado -ne "ok" -or -not $salud.baseDeDatos) {
 }
 
 Write-Host "`n=== 1. SESIÓN ANALISTA CXP (sin imprimir token) ===" -ForegroundColor Cyan
-$hdrCxp = Get-BearerHeader -Correo "cxp@tiendasmass.pe"
+$hdrCxp = Get-BearerHeader -Correo "cxp@onemass.demo"
 
 Write-Host "`n=== 2. SESIÓN CONTADOR (sin imprimir token) ===" -ForegroundColor Cyan
-$hdrContador = Get-BearerHeader -Correo "contabilidad@tiendasmass.pe"
+$hdrContador = Get-BearerHeader -Correo "contabilidad@onemass.demo"
 
 Write-Host "`n=== 3. CONFIRMAR CUENTAS 6011, 40111, 4212 Y PARAMETRIZACIÓN 2 (sin recargar PCGE ni recrear) ===" -ForegroundColor Cyan
 $cuentas = Invoke-RestMethod -Uri "$BaseUrl/api/cuentas-contables" -Method Get -Headers $hdrContador

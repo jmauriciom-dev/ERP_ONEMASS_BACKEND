@@ -39,7 +39,7 @@ public sealed class SimularFacturaProveedorTests
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Role, role),
-            new(ClaimTypes.Name, "operador@tiendasmass.pe")
+            new(ClaimTypes.Name, "operador@onemass.demo")
         };
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "test-auth"));
     }

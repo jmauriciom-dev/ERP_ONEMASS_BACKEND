@@ -34,13 +34,13 @@ if ($salud.estado -ne "ok" -or -not $salud.baseDeDatos) {
 Write-Host "Salud OK: estado=$($salud.estado), baseDeDatos=$($salud.baseDeDatos)"
 
 if ($SoloReanudarFase3) {
-    $secAdmin1 = Read-Host "Contraseña actual de admin@tiendasmass.pe" -AsSecureString
+    $secAdmin1 = Read-Host "Contraseña actual de admin@onemass.demo" -AsSecureString
     $secAdmin2 = $null
     $secOp     = Read-Host "Contraseña de usuarios operativos de Fase 3" -AsSecureString
     $motivo    = $null
 } else {
-    $secAdmin1 = Read-Host "Nueva contraseña para admin@tiendasmass.pe (12-64 caracteres)" -AsSecureString
-    $secAdmin2 = Read-Host "Confirmar nueva contraseña para admin@tiendasmass.pe" -AsSecureString
+    $secAdmin1 = Read-Host "Nueva contraseña para admin@onemass.demo (12-64 caracteres)" -AsSecureString
+    $secAdmin2 = Read-Host "Confirmar nueva contraseña para admin@onemass.demo" -AsSecureString
     $secOp     = Read-Host "Contraseña para usuarios operativos de Fase 3 (12-64 caracteres)" -AsSecureString
     $motivo    = Read-Host "Motivo de recuperación [Enter = Recuperación administrativa para continuar validación Fase 3]"
     if ([string]::IsNullOrWhiteSpace($motivo)) {
@@ -57,12 +57,12 @@ try {
     $pOp = ConvertFrom-SecurePlain -Secure $secOp
 
     if ([string]::IsNullOrWhiteSpace($p1) -or $p1.Length -lt 12 -or $p1.Length -gt 64) {
-        throw "La contraseña de admin@tiendasmass.pe debe tener entre 12 y 64 caracteres."
+        throw "La contraseña de admin@onemass.demo debe tener entre 12 y 64 caracteres."
     }
     if (-not $SoloReanudarFase3) {
         $p2 = ConvertFrom-SecurePlain -Secure $secAdmin2
         if ($p1 -cne $p2) {
-            throw "La nueva contraseña de admin@tiendasmass.pe y su confirmación no coinciden."
+            throw "La nueva contraseña de admin@onemass.demo y su confirmación no coinciden."
         }
     }
     if ([string]::IsNullOrWhiteSpace($pOp) -or $pOp.Length -lt 12 -or $pOp.Length -gt 64) {
@@ -73,11 +73,11 @@ try {
     Start-Transcript -Path $logPath -Force | Out-Null
     try {
         if (-not $SoloReanudarFase3) {
-            Write-Host "`n=== 1. RESTABLECIMIENTO LOCAL SEGURO DE admin@tiendasmass.pe ===" -ForegroundColor Cyan
+            Write-Host "`n=== 1. RESTABLECIMIENTO LOCAL SEGURO DE admin@onemass.demo ===" -ForegroundColor Cyan
             $env:ASPNETCORE_ENVIRONMENT = "Development"
             $psi = New-Object System.Diagnostics.ProcessStartInfo
             $psi.FileName = "dotnet"
-            $psi.Arguments = "exec `"$cliDll`" reset-password --usuario `"admin@tiendasmass.pe`""
+            $psi.Arguments = "exec `"$cliDll`" reset-password --usuario `"admin@onemass.demo`""
             $psi.WorkingDirectory = $repoRoot
             $psi.UseShellExecute = $false
             $psi.RedirectStandardInput = $true
@@ -105,7 +105,7 @@ try {
             Write-Host "=== 2. COMPROBACIÓN DE LOGIN (SIN MOSTRAR JWT) ===" -ForegroundColor Cyan
             $badStatus = $null
             try {
-                $badBody = @{ correo = "admin@tiendasmass.pe"; contrasena = "ClaveAnteriorInvalida#2026" } | ConvertTo-Json
+                $badBody = @{ correo = "admin@onemass.demo"; contrasena = "ClaveAnteriorInvalida#2026" } | ConvertTo-Json
                 $null = Invoke-RestMethod -Uri "$BaseUrl/api/seguridad/login" -Method Post -ContentType "application/json; charset=utf-8" -Body $badBody
             } catch {
                 if ($_.Exception.Response) { $badStatus = [int]$_.Exception.Response.StatusCode }
@@ -115,14 +115,14 @@ try {
             }
             Write-Host "Contraseña anterior/inválida rechazada: HTTP 401."
 
-            $okBody = @{ correo = "admin@tiendasmass.pe"; contrasena = $p1 } | ConvertTo-Json
+            $okBody = @{ correo = "admin@onemass.demo"; contrasena = $p1 } | ConvertTo-Json
             $p1 = $null
             $loginResp = Invoke-RestMethod -Uri "$BaseUrl/api/seguridad/login" -Method Post -ContentType "application/json; charset=utf-8" -Body $okBody
             $okBody = $null
             if ([string]::IsNullOrWhiteSpace($loginResp.token)) {
                 throw "Login con nueva contraseña no devolvió token."
             }
-            Write-Host "Login exitoso para admin@tiendasmass.pe (UsuarioId=$($loginResp.usuario.usuarioId), Roles=$($loginResp.usuario.roles -join ','))."
+            Write-Host "Login exitoso para admin@onemass.demo (UsuarioId=$($loginResp.usuario.usuarioId), Roles=$($loginResp.usuario.roles -join ','))."
             $loginResp = $null
         } else {
             $p1 = $null

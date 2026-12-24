@@ -15,10 +15,10 @@ Este archivo está preparado para una base que ya contiene los cuatro productos 
 
 | SKU sugerido | Artículo de catálogo | Categoría sugerida | Unidad | Uso |
 | --- | --- | --- | --- | --- |
-| PROD-031 (antes MASS-001) | Leche fresca Bells 1 L | Lácteos y refrigerados | UND | Venta y cadena de frío |
+| PROD-031 (antes MASS-001) | Leche fresca Demo 1 L | Lácteos y refrigerados | UND | Venta y cadena de frío |
 | PROD-032 (antes MASS-002) | Arroz extra Mass 1 kg | Abarrotes secos | UND | Venta; revisar `PROD-001` duplicado |
 | PROD-002 | Azúcar blanca 1 kg | Abarrotes | UND | Venta |
-| PROD-034 (antes MASS-004) | Aceite vegetal Bells 1 L | Lácteos y refrigerados (actual) | UND | Venta; corregir categoría y ubicación en un cambio posterior |
+| PROD-034 (antes MASS-004) | Aceite vegetal Demo 1 L | Lácteos y refrigerados (actual) | UND | Venta; corregir categoría y ubicación en un cambio posterior |
 | PROD-004 | Fideos spaghetti 500 g | Abarrotes | UND | Venta |
 | PROD-005 | Harina de trigo 1 kg | Abarrotes | UND | Venta |
 | PROD-006 | Sal yodada 1 kg | Abarrotes | UND | Venta |
@@ -100,8 +100,8 @@ Los archivos de `csv/` no tienen fila de encabezados y usan punto y coma. Se int
 
 **Revisiones pendientes tras la carga:**
 
-1. `MASS-002 · Arroz Extra Mass 1Kg` y `PROD-001 · Arroz extra 1 kg` parecen el mismo artículo. El primero se renombra a `PROD-032`; el segundo muestra precio de venta base `99.99` y descripción de prueba, pero tiene OC, recepciones y comprobantes. Decidir cuál es canónico y revisar referencias antes de desactivar alguno; el script no fusiona sus historiales.
-2. `MASS-004 · Aceite Vegetal Bells 1L` usa la categoría 7 (`Lácteos y Refrigerados`), que no corresponde a aceite. El 18/11/2026 tiene 136 unidades en una zona `FRIO`. El script solo cambia su SKU a `PROD-034`: primero hay que definir una categoría seca con condición técnica `SECO` y trasladar el stock mediante el flujo de inventario antes de corregir la categoría.
+1. `MASS-002 · Arroz Extra Demo 1Kg` y `PROD-001 · Arroz extra 1 kg` parecen el mismo artículo. El primero se renombra a `PROD-032`; el segundo muestra precio de venta base `99.99` y descripción de prueba, pero tiene OC, recepciones y comprobantes. Decidir cuál es canónico y revisar referencias antes de desactivar alguno; el script no fusiona sus historiales.
+2. `MASS-004 · Aceite Vegetal Demo 1L` usa la categoría 7 (`Lácteos y Refrigerados`), que no corresponde a aceite. El 18/11/2026 tiene 136 unidades en una zona `FRIO`. El script solo cambia su SKU a `PROD-034`: primero hay que definir una categoría seca con condición técnica `SECO` y trasladar el stock mediante el flujo de inventario antes de corregir la categoría.
 3. Leche, arroz, yogur y aceite son los cuatro productos existentes. El script cambia únicamente sus códigos; no crea duplicados de esos cuatro artículos.
 4. El script `docs/CargaCatalogoCompras_OneMASS.sql` prepara 13 categorías nuevas para este catálogo (conservas, frescos, frutas y verduras, panadería, snacks, cuidado personal, insumos operativos y categorías de equipo). Las tres `ClaseActivo` existentes cubren refrigeración, POS y anaqueles; otros activos propuestos requieren validar una clase apropiada.
 5. Hasta aplicar la migración nueva, la base aún no tiene `TipoCatalogo`. Los prefijos `PROD-` y `ACT-` solo sirven para clasificar las filas iniciales durante la migración; después, el filtro usa el campo explícito y valida el tipo también al guardar.

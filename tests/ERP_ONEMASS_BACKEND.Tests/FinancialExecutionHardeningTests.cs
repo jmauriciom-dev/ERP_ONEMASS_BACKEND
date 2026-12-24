@@ -636,10 +636,19 @@ public sealed class FinancialExecutionHardeningTests
             var creditAccount = new CuentaContable { CuentaContableId = 2, Codigo = "1041", Nombre = "Banco", NaturalezaCodigo = "DEUDORA", PermiteMovimiento = true, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
             bankAccount.CuentaContableId = creditAccount.CuentaContableId;
 
-            var period = new PeriodoContable { PeriodoContableId = 1, Anio = 2026, Mes = 11, Estado = EstadoPeriodoContable.Abierto, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
-            var param = new ParametrizacionContable { ParametrizacionContableId = 1, TipoOperacionCodigo = "PAGO_PROVEEDOR", CuentaDebeId = 1, CuentaHaberId = 2, MonedaCodigo = "PEN", FechaInicio = new DateOnly(2026, 1, 1), Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
+            var hoyUtc = DateTime.UtcNow;
+            var periodos = new List<PeriodoContable>
+            {
+                new() { PeriodoContableId = 1, Anio = hoyUtc.Year, Mes = hoyUtc.Month, Estado = EstadoPeriodoContable.Abierto, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] }
+            };
+            if (hoyUtc.Year != 2026 || hoyUtc.Month != 11)
+            {
+                periodos.Add(new PeriodoContable { PeriodoContableId = 2, Anio = 2026, Mes = 11, Estado = EstadoPeriodoContable.Abierto, Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] });
+            }
+            var param = new ParametrizacionContable { ParametrizacionContableId = 1, TipoOperacionCodigo = "PAGO_PROVEEDOR", CuentaDebeId = 1, CuentaHaberId = 2, MonedaCodigo = "PEN", FechaInicio = new DateOnly(Math.Min(2026, hoyUtc.Year), 1, 1), Habilitado = true, RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
 
-            Db.AddRange(branch, currency, condition, supplier, invoiceType, purchase, receipt, invoice, payable, quota, bank, bankAccount, program, detail, auth, debitAccount, creditAccount, period, param);
+            Db.AddRange(branch, currency, condition, supplier, invoiceType, purchase, receipt, invoice, payable, quota, bank, bankAccount, program, detail, auth, debitAccount, creditAccount, param);
+            Db.AddRange(periodos);
             await Db.SaveChangesAsync();
         }
 

@@ -5,6 +5,8 @@
 
 # dotenv files
 .env
+.env.*
+!.env.example
 
 # User-specific files
 *.rsuser
@@ -482,5 +484,19 @@ $RECYCLE.BIN/
 *.swp
 # ASP.NET Core User Secrets & Local AppSettings
 appsettings*.json
+!appsettings.example.json
+!**/appsettings.example.json
+secrets.json
+
+# Certificates & private keys
+*.pem
+*.key
+*.p12
+*.cer
+*.crt
+
+# Backups & local session artifacts
+*.bak
+session-state/
 
 *.zip

@@ -5,16 +5,16 @@ param(
     [int]$SucursalDestinoId = 2,
     [int]$CuentaBancariaOrigenId = 1,
     [int]$CuentaBancariaDestinoId = 0,
-    [string]$CorreoAdmin = "admin@tiendasmass.pe",
-    [string]$CorreoContador = "contabilidad@tiendasmass.pe",
-    [string]$CorreoTesoreria = "tesoreria@tiendasmass.pe",
-    [string]$CorreoIngresos = "ingresos@tiendasmass.pe",
-    [string]$CorreoEgresos = "egresos@tiendasmass.pe",
-    [string]$CorreoAprobador = "aprobador@tiendasmass.pe",
-    [string]$CorreoCajero = "cajero@tiendasmass.pe",
-    [string]$CorreoFondoFijo = "fondofijo@tiendasmass.pe",
-    [string]$CorreoProgramador = "programador@tiendasmass.pe",
-    [string]$CorreoContadorGeneral = "contadorgeneral@tiendasmass.pe",
+    [string]$CorreoAdmin = "admin@onemass.demo",
+    [string]$CorreoContador = "contabilidad@onemass.demo",
+    [string]$CorreoTesoreria = "tesoreria@onemass.demo",
+    [string]$CorreoIngresos = "ingresos@onemass.demo",
+    [string]$CorreoEgresos = "egresos@onemass.demo",
+    [string]$CorreoAprobador = "aprobador@onemass.demo",
+    [string]$CorreoCajero = "cajero@onemass.demo",
+    [string]$CorreoFondoFijo = "fondofijo@onemass.demo",
+    [string]$CorreoProgramador = "programador@onemass.demo",
+    [string]$CorreoContadorGeneral = "contadorgeneral@onemass.demo",
     [System.Security.SecureString]$PasswordAdmin = $null,
     [System.Security.SecureString]$PasswordOperativa = $null,
     [switch]$RestablecerUsuariosOperativosSi401
@@ -615,7 +615,7 @@ $ent = Invoke-ApiJson -Etapa "19.EntregarFondoFijo" -Method Post -Uri "$BaseUrl/
 $ren = Invoke-ApiJson -Etapa "20.RegistrarRendicion" -Method Post -Uri "$BaseUrl/api/rendiciones-fondo" -Headers $hdrFondoFijo -BodyObject @{
     fondoFijoId = $ff.fondoFijoId; entregaFondoFijoId = $ent.entregaFondoFijoId; importeDevuelto = 0.00; observacion = "Gastos tienda"
     detalles = @(
-        @{ fechaGasto = (Get-Date).ToString("yyyy-MM-dd"); categoriaEgresoId = $catEgr.categoriaEgresoId; centroCostoId = $centroCostoId; tipoDocumento = "BOLETA"; serieDocumento = "B001"; numeroDocumento = $sufijo.Substring(6); rucProveedor = "20100047218"; nombreProveedor = "Proveedor Servicios"; concepto = "Útiles y suministro"; importe = 220.00 }
+        @{ fechaGasto = (Get-Date).ToString("yyyy-MM-dd"); categoriaEgresoId = $catEgr.categoriaEgresoId; centroCostoId = $centroCostoId; tipoDocumento = "BOLETA"; serieDocumento = "B001"; numeroDocumento = $sufijo.Substring(6); rucProveedor = "20900000044"; nombreProveedor = "Proveedor Servicios"; concepto = "Útiles y suministro"; importe = 220.00 }
     )
 }
 $renApr = Invoke-ApiJson -Etapa "20.AprobarRendicion" -Method Post -Uri "$BaseUrl/api/rendiciones-fondo/$($ren.rendicionFondoFijoId)/decidir" -Headers $hdrAprobador -BodyObject @{ rowVersion = $ren.rowVersion; decision = "APROBAR"; comentario = "Sustento conforme" }

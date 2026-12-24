@@ -578,7 +578,7 @@ public sealed class Fase3TesoreriaCajaBancosTests
                     {
                         FechaGasto = HoraPeru.Hoy(), CategoriaEgresoId = cat1.CategoriaEgresoId,
                         TipoDocumento = "BOLETA", SerieDocumento = "B001", NumeroDocumento = "999",
-                        RucProveedor = "20100047218", NombreProveedor = "Taxi", Concepto = "Pasajes", Importe = 600m
+                        RucProveedor = "20900000044", NombreProveedor = "Taxi", Concepto = "Pasajes", Importe = 600m
                     }
                 ]
             }, UserRespFondo, CancellationToken.None));
@@ -596,7 +596,7 @@ public sealed class Fase3TesoreriaCajaBancosTests
                 {
                     FechaGasto = HoraPeru.Hoy(), CategoriaEgresoId = cat1.CategoriaEgresoId, CentroCostoId = fx.CentroCostoId,
                     TipoDocumento = "BOLETA", SerieDocumento = "B001", NumeroDocumento = "0001",
-                    RucProveedor = "20100047218", NombreProveedor = "Movil SA", Concepto = "Movilidad", Importe = 180m
+                    RucProveedor = "20900000044", NombreProveedor = "Movil SA", Concepto = "Movilidad", Importe = 180m
                 },
                 new RendicionFondoDetalleCrearDto
                 {
@@ -633,7 +633,7 @@ public sealed class Fase3TesoreriaCajaBancosTests
                     {
                         FechaGasto = HoraPeru.Hoy(), CategoriaEgresoId = cat1.CategoriaEgresoId,
                         TipoDocumento = "BOLETA", SerieDocumento = "B001", NumeroDocumento = "0001",
-                        RucProveedor = "20100047218", NombreProveedor = "Movil SA", Concepto = "Duplicado", Importe = 50m
+                        RucProveedor = "20900000044", NombreProveedor = "Movil SA", Concepto = "Duplicado", Importe = 50m
                     }
                 ]
             }, UserRespFondo, CancellationToken.None));

@@ -417,9 +417,9 @@ file sealed class Fase5DFixture : IAsyncDisposable
         byte[] rv = [1, 0, 0, 0, 0, 0, 0, 1];
 
         Db.Usuario.AddRange(
-            new Usuario { UsuarioId = 931, Nombre = "Contador", Apellidos = "Uno", Correo = "c5d@tiendasmass.pe", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
-            new Usuario { UsuarioId = 932, Nombre = "Contador", Apellidos = "General", Correo = "cg5d@tiendasmass.pe", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
-            new Usuario { UsuarioId = 933, Nombre = "Tesorero", Apellidos = "ERP", Correo = "tes5d@tiendasmass.pe", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora });
+            new Usuario { UsuarioId = 931, Nombre = "Contador", Apellidos = "Uno", Correo = "c5d@onemass.demo", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
+            new Usuario { UsuarioId = 932, Nombre = "Contador", Apellidos = "General", Correo = "cg5d@onemass.demo", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora },
+            new Usuario { UsuarioId = 933, Nombre = "Tesorero", Apellidos = "ERP", Correo = "tes5d@onemass.demo", PasswordHash = "H", EstadoCodigo = "ACTIVO", Habilitado = true, FechaCreacion = ahora });
 
         Db.Moneda.Add(new Moneda { MonedaCodigo = "PEN", Nombre = "Sol", Simbolo = "S/", EsMonedaBase = true, Habilitada = true });
         Db.Sucursal.Add(new Sucursal { Id = Sucursal1Id, Codigo = "SUC-01", Nombre = "Sucursal 1", TipoSucursal = "TIENDA", Activo = true, Habilitado = true, FechaCreacion = ahora, RowVersion = rv });

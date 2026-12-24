@@ -58,10 +58,10 @@ DECLARE @Productos table
 (SKU nvarchar(50) PRIMARY KEY, Nombre nvarchar(200), Categoria nvarchar(20),
  Unidad nvarchar(10), PrecioVenta decimal(18,2), Descripcion nvarchar(250));
 INSERT INTO @Productos VALUES
-(N'PROD-031',N'Leche Fresca Bells 1L',N'CAT-FRIO',N'UND',4.50,N'Leche fresca; requiere cadena de frío'),
-(N'PROD-032',N'Arroz Extra Mass 1Kg',N'CAT-SECO',N'UND',3.80,N'Mercadería de ejemplo'),
+(N'PROD-031',N'Leche Fresca Demo 1L',N'CAT-FRIO',N'UND',4.50,N'Leche fresca; requiere cadena de frío'),
+(N'PROD-032',N'Arroz Extra Demo 1Kg',N'CAT-SECO',N'UND',3.80,N'Mercadería de ejemplo'),
 (N'PROD-033',N'Yogurt Fresa 1L',N'CAT-FRIO',N'UND',6.20,N'Yogur; requiere cadena de frío'),
-(N'PROD-034',N'Aceite Vegetal Bells 1L',N'CAT-SECO',N'UND',4.50,N'Mercadería de ejemplo'),
+(N'PROD-034',N'Aceite Vegetal Demo 1L',N'CAT-SECO',N'UND',4.50,N'Mercadería de ejemplo'),
 (N'PROD-002',N'Azúcar blanca 1 kg',N'CAT-SECO',N'UND',4.20,N'Mercadería de ejemplo'),
 (N'PROD-004',N'Fideos spaghetti 500 g',N'CAT-SECO',N'UND',3.50,N'Mercadería de ejemplo'),
 (N'PROD-005',N'Harina de trigo 1 kg',N'CAT-SECO',N'UND',4.80,N'Mercadería de ejemplo'),

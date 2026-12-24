@@ -153,21 +153,27 @@ builder.Services.AddScoped<DAPoliticaStock>();
 builder.Services.AddScoped<DANecesidadReposicion>();
 builder.Services.AddScoped<DAPlanReabastecimiento>();
 
-// 2. Política CORS unificada
+// 2. Política CORS parametrizada desde configuración (Cors:AllowedOrigins)
 const string PoliticaCors = "FrontendOneMass";
+var origenesCorsPermitidos = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()
+    ?.Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
+if (origenesCorsPermitidos is null || origenesCorsPermitidos.Length == 0)
+{
+    origenesCorsPermitidos = ["http://localhost:4200", "https://localhost:7119"];
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(PoliticaCors, policy =>
     {
         policy
-            .SetIsOriginAllowed(origin =>
-            {
-                if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-                // AQUI PERMITES EL PUERTO 4200 DE ANGULAR Y EL 7119 LOCAL
-                return (uri.Host == "localhost" && (uri.Port == 4200 || uri.Port == 7119))
-                    || uri.Host == "erp-onemass-frontend.pages.dev"
-                    || uri.Host.EndsWith(".erp-onemass-frontend.pages.dev");
-            })
+            .WithOrigins(origenesCorsPermitidos)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -197,9 +203,9 @@ if (!app.Environment.IsDevelopment())
         });
     });
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
 
-// app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors(PoliticaCors);
 app.UseRateLimiter();

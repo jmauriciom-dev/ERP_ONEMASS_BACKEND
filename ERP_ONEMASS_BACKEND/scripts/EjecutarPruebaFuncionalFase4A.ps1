@@ -5,11 +5,11 @@ param(
     [int]$CuentaBancariaId = 0,
     [int]$Anio = 2026,
     [int]$Mes = 12,
-    [string]$CorreoContador = "contabilidad@tiendasmass.pe",
-    [string]$CorreoEjecutor = "tesoreria@tiendasmass.pe",
-    [string]$CorreoAuditor = "auditor@tiendasmass.pe",
-    [string]$CorreoAdmin = "admin@tiendasmass.pe",
-    [string]$CorreoGestorMaestros = "maestros@tiendasmass.pe",
+    [string]$CorreoContador = "contabilidad@onemass.demo",
+    [string]$CorreoEjecutor = "tesoreria@onemass.demo",
+    [string]$CorreoAuditor = "auditor@onemass.demo",
+    [string]$CorreoAdmin = "admin@onemass.demo",
+    [string]$CorreoGestorMaestros = "maestros@onemass.demo",
     [System.Security.SecureString]$PasswordAdmin = $null,
     [System.Security.SecureString]$PasswordOperativa = $null
 )

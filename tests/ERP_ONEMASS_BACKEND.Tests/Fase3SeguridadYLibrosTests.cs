@@ -319,7 +319,7 @@ public sealed class Fase3SeguridadYLibrosTests
                 {
                     FechaGasto = hoy, CategoriaEgresoId = catEgr.CategoriaEgresoId, CentroCostoId = 1,
                     TipoDocumento = "BOLETA", SerieDocumento = "B001", NumeroDocumento = "777",
-                    RucProveedor = "20100047218", NombreProveedor = "Servicios SA", Concepto = "Agua", Importe = 120m
+                    RucProveedor = "20900000044", NombreProveedor = "Servicios SA", Concepto = "Agua", Importe = 120m
                 }
             ]
         }, 205, CancellationToken.None);
@@ -348,7 +348,7 @@ public sealed class Fase3SeguridadYLibrosTests
         var csvDiario = await fx.DaLibros.ExportarLibroDiarioCsvAsync(new LibroDiarioFiltroDto
         {
             Ejercicio = hoy.Year, Periodo = hoy.Month, SucursalId = 1
-        }, "contador@tiendasmass.pe");
+        }, "contador@onemass.demo");
         var txtDiario = Encoding.UTF8.GetString(csvDiario);
         Assert.Contains("TOTALES,,,,,,1155.00,1155.00", txtDiario);
 
@@ -391,7 +391,7 @@ public sealed class Fase3SeguridadYLibrosTests
         var csvBalance = await fx.DaLibros.ExportarBalanceComprobacionCsvAsync(new BalanceComprobacionFiltroDto
         {
             Ejercicio = hoy.Year, Periodo = hoy.Month, SucursalId = 1
-        }, "contador@tiendasmass.pe");
+        }, "contador@onemass.demo");
         var txtBalance = Encoding.UTF8.GetString(csvBalance);
         Assert.Contains("1041", txtBalance);
         Assert.Contains("TOTALES,,,,0.00,0.00,1155.00,1155.00", txtBalance);

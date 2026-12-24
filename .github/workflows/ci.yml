@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+    branches:
+      - 'main'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Restaurar dependencias
+        run: dotnet restore ERP_ONEMASS_BACKEND.slnx
+
+      - name: Compilar solución principal y CLI
+        run: dotnet build ERP_ONEMASS_BACKEND.slnx --configuration Release --no-restore
+
+      - name: Compilar verificador de permisos de Compras
+        run: dotnet build Pruebas/PermisosCompras/PermisosCompras.csproj --configuration Release
+
+      - name: Ejecutar pruebas automatizadas
+        run: dotnet test tests/ERP_ONEMASS_BACKEND.Tests/ERP_ONEMASS_BACKEND.Tests.csproj --configuration Release --verbosity normal

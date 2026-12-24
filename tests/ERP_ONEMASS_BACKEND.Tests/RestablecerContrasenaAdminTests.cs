@@ -39,11 +39,11 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task AdminErp_RestableceContrasenaOtroUsuario_GlobalSinSucursales_ActualizaCamposYHash()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var sesionExistente = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial));
+        var sesionExistente = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial));
         Assert.NotNull(sesionExistente);
 
         var objetivoAntes = await fx.Db.Usuario.AsNoTracking().SingleAsync(u => u.UsuarioId == fx.OperadorId);
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "10.20.30.40");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "10.20.30.40");
 
         var antesUtc = DateTime.UtcNow.AddSeconds(-1);
         var actionResult = await ctrl.RestablecerContrasenaAdmin(
@@ -61,7 +61,7 @@ public sealed class RestablecerContrasenaAdminTests
         var dto = Assert.IsType<RestablecerContrasenaAdminResponseDto>(ok.Value);
 
         Assert.Equal(fx.OperadorId, dto.UsuarioId);
-        Assert.Equal("cajero@tiendasmass.pe", dto.Correo);
+        Assert.Equal("cajero@onemass.demo", dto.Correo);
         Assert.True(dto.DebeCambiarPassword);
         Assert.True(dto.RequiereCambioContrasena);
         Assert.True(dto.CerrarSesionesSolicitado);
@@ -102,7 +102,7 @@ public sealed class RestablecerContrasenaAdminTests
     {
         await using var fx = await AdminResetFixture.CrearAsync();
 
-        var principal = CrearPrincipal(fx.OperadorId, "cajero@tiendasmass.pe", [rolNoAdmin]);
+        var principal = CrearPrincipal(fx.OperadorId, "cajero@onemass.demo", [rolNoAdmin]);
         var status = await AutorizarAccionAsync(
             typeof(SeguridadController),
             nameof(SeguridadController.RestablecerContrasenaAdmin),
@@ -110,7 +110,7 @@ public sealed class RestablecerContrasenaAdminTests
 
         Assert.Equal(StatusCodes.Status403Forbidden, status);
 
-        var ctrl = fx.CrearController(999, "otro@tiendasmass.pe", [rolNoAdmin], "10.0.0.5");
+        var ctrl = fx.CrearController(999, "otro@onemass.demo", [rolNoAdmin], "10.0.0.5");
         var res = await ctrl.RestablecerContrasenaAdmin(
             fx.OperadorId,
             new RestablecerContrasenaAdminRequestDto
@@ -152,7 +152,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task Administrador_NoPuedeRestablecerSuPropiaContrasena_Retorna403YAudita()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "192.168.1.50");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "192.168.1.50");
 
         var res = await ctrl.RestablecerContrasenaAdmin(
             fx.AdminId,
@@ -175,7 +175,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task UsuarioInexistente_Devuelve404()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "127.0.0.1");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "127.0.0.1");
 
         var res = await ctrl.RestablecerContrasenaAdmin(
             999999,
@@ -194,7 +194,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task UsuarioDeshabilitadoOInactivo_EsRechazado(int usuarioObjetivoId)
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "127.0.0.1");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "127.0.0.1");
 
         var res = await ctrl.RestablecerContrasenaAdmin(
             usuarioObjetivoId,
@@ -211,7 +211,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task ContrasenasDiferentes_SonRechazadasCon400()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "127.0.0.1");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "127.0.0.1");
 
         var res = await ctrl.RestablecerContrasenaAdmin(
             fx.OperadorId,
@@ -235,12 +235,12 @@ public sealed class RestablecerContrasenaAdminTests
     [InlineData(" EspacioInicio#2026")]        // espacio al inicio
     [InlineData("EspacioFinal#2026 ")]         // espacio al final
     [InlineData("ClaveCon_cajero_#2026")]      // contiene parte local antes de @ / usuarioName
-    [InlineData("Mi cajero@tiendasmass.pe!1")] // contiene correo completo
+    [InlineData("Mi cajero@onemass.demo!1")] // contiene correo completo
     [InlineData(PwdInicial)]                   // igual a contraseña actual
     public async Task ContrasenaFueraDePoliticaOIdentidad_EsRechazadaCon400(string candidata)
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "127.0.0.1");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "127.0.0.1");
 
         var res = await ctrl.RestablecerContrasenaAdmin(
             fx.OperadorId,
@@ -257,7 +257,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task LoginReal_VerificaNuevoHash_RechazaAnterior_Y_RetornaBanderaCambioObligatorio()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "10.0.0.8");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "10.0.0.8");
 
         var resReset = Assert.IsType<OkObjectResult>(await ctrl.RestablecerContrasenaAdmin(
             fx.OperadorId,
@@ -271,10 +271,10 @@ public sealed class RestablecerContrasenaAdminTests
         Assert.IsType<RestablecerContrasenaAdminResponseDto>(resReset.Value);
 
         // Contraseña anterior falla
-        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial)));
+        Assert.Null(await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial)));
 
         // Login con nueva contraseña funciona e indica requiereCambioContrasena = true
-        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdTemporal));
+        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdTemporal));
         Assert.NotNull(sesion);
         Assert.True(sesion!.RequiereCambioContrasena);
         Assert.True(sesion.Usuario.RequiereCambioContrasena);
@@ -285,13 +285,13 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task CerrarSesionesTrue_RevocaSesionesEnBdYRechazaToken_CerrarSesionesFalse_MantieneSesiones()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var sesion1 = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial));
+        var sesion1 = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial));
         Assert.NotNull(sesion1);
 
         var authAntes = await AutenticarConHandlerAsync(fx.Db, $"Bearer {sesion1!.Token}");
         Assert.True(authAntes.Succeeded);
 
-        var ctrl = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "10.0.0.11");
+        var ctrl = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "10.0.0.11");
 
         // Caso cerrarSesiones = false: mantiene sesiones existentes y no exige cambio
         var resNoCerrar = Assert.IsType<OkObjectResult>(await ctrl.RestablecerContrasenaAdmin(
@@ -332,7 +332,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task CambioObligatorio_RestringeRutasNormales_PermiteMeLogoutYCambio_YLuegoLiberaAcceso()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrlAdmin = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "10.0.0.15");
+        var ctrlAdmin = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "10.0.0.15");
 
         Assert.IsType<OkObjectResult>(await ctrlAdmin.RestablecerContrasenaAdmin(
             fx.OperadorId,
@@ -345,8 +345,8 @@ public sealed class RestablecerContrasenaAdminTests
             }));
 
         // Sesiones activas en dos dispositivos
-        var sesionActual = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdTemporal));
-        var otraSesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdTemporal));
+        var sesionActual = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdTemporal));
+        var otraSesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdTemporal));
         Assert.NotNull(sesionActual);
         Assert.NotNull(otraSesion);
 
@@ -369,7 +369,7 @@ public sealed class RestablecerContrasenaAdminTests
         // No puede reutilizar la contraseña temporal en el cambio obligatorio
         var ctrlUsuario = fx.CrearController(
             fx.OperadorId,
-            "cajero@tiendasmass.pe",
+            "cajero@onemass.demo",
             ["CAJERO_TESORERIA"],
             "172.16.0.99",
             bearerToken: sesionActual.Token);
@@ -419,7 +419,7 @@ public sealed class RestablecerContrasenaAdminTests
     public async Task Auditoria_RegistraMetadatosSinSecretosEnMemoriaYArchivo()
     {
         await using var fx = await AdminResetFixture.CrearAsync();
-        var ctrlAdmin = fx.CrearController(fx.AdminId, "admin@tiendasmass.pe", [RolesErp.Administrador], "200.10.20.30");
+        var ctrlAdmin = fx.CrearController(fx.AdminId, "admin@onemass.demo", [RolesErp.Administrador], "200.10.20.30");
 
         var resReset = Assert.IsType<OkObjectResult>(await ctrlAdmin.RestablecerContrasenaAdmin(
             fx.OperadorId,
@@ -432,10 +432,10 @@ public sealed class RestablecerContrasenaAdminTests
             }));
         Assert.IsType<RestablecerContrasenaAdminResponseDto>(resReset.Value);
 
-        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdTemporal));
+        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdTemporal));
         Assert.NotNull(sesion);
 
-        var ctrlUsuario = fx.CrearController(fx.OperadorId, "cajero@tiendasmass.pe", ["CAJERO_TESORERIA"], "200.10.20.31", sesion!.Token);
+        var ctrlUsuario = fx.CrearController(fx.OperadorId, "cajero@onemass.demo", ["CAJERO_TESORERIA"], "200.10.20.31", sesion!.Token);
         Assert.IsType<OkObjectResult>(await ctrlUsuario.CambiarContrasenaObligatorio(new CambiarContrasenaObligatorioDto
         {
             NuevaContrasena = PwdUsuarioFinal,
@@ -471,7 +471,7 @@ public sealed class RestablecerContrasenaAdminTests
     {
         await using var fx = await AdminResetFixture.CrearAsync();
 
-        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@tiendasmass.pe", PwdInicial));
+        var sesion = await fx.Servicio.LoginAsync(new LoginDto("cajero@onemass.demo", PwdInicial));
         Assert.NotNull(sesion);
         Assert.False(sesion!.RequiereCambioContrasena);
         Assert.False(sesion.Usuario.RequiereCambioContrasena);
@@ -490,7 +490,7 @@ public sealed class RestablecerContrasenaAdminTests
         var usuarioInicial = await sqlite.Db.Usuario.AsNoTracking().SingleAsync(u => u.UsuarioId == 20);
         var rvObsoleto = Convert.ToBase64String([9, 9, 9, 9, 9, 9, 9, 9]);
 
-        var ctrl = sqlite.CrearController(2, "admin@tiendasmass.pe", [RolesErp.Administrador]);
+        var ctrl = sqlite.CrearController(2, "admin@onemass.demo", [RolesErp.Administrador]);
 
         // 1. RowVersion obsoleto enviado explícitamente
         var conflictRes = await ctrl.RestablecerContrasenaAdmin(
@@ -530,7 +530,7 @@ public sealed class RestablecerContrasenaAdminTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fx.Servicio.CrearUsuarioAsync(new CrearUsuarioDto
             {
-                Correo = "nuevo.usuario@tiendasmass.pe",
+                Correo = "nuevo.usuario@onemass.demo",
                 Contrasena = "debil",
                 Nombre = "Nuevo",
                 Apellidos = "Usuario",
@@ -541,7 +541,7 @@ public sealed class RestablecerContrasenaAdminTests
 
         var creado = await fx.Servicio.CrearUsuarioAsync(new CrearUsuarioDto
         {
-            Correo = "nuevo.usuario@tiendasmass.pe",
+            Correo = "nuevo.usuario@onemass.demo",
             Contrasena = "ClaveFuerte#2026",
             Nombre = "Nuevo",
             Apellidos = "Usuario",
@@ -552,7 +552,7 @@ public sealed class RestablecerContrasenaAdminTests
 
         Assert.False(creado.RequiereCambioContrasena);
         Assert.NotNull(creado.PasswordActualizadaEnUtc);
-        Assert.NotNull(await fx.Servicio.LoginAsync(new LoginDto("nuevo.usuario@tiendasmass.pe", "ClaveFuerte#2026")));
+        Assert.NotNull(await fx.Servicio.LoginAsync(new LoginDto("nuevo.usuario@onemass.demo", "ClaveFuerte#2026")));
     }
 
     [Fact]
@@ -740,8 +740,8 @@ public sealed class RestablecerContrasenaAdminTests
             var admin = new Usuario
             {
                 UsuarioId = 2,
-                UsuarioName = "admin@tiendasmass.pe",
-                Correo = "admin@tiendasmass.pe",
+                UsuarioName = "admin@onemass.demo",
+                Correo = "admin@onemass.demo",
                 Nombre = "Admin",
                 Apellidos = "ERP",
                 TipoDocumento = "DNI",
@@ -756,8 +756,8 @@ public sealed class RestablecerContrasenaAdminTests
             var operador = new Usuario
             {
                 UsuarioId = 20,
-                UsuarioName = "cajero@tiendasmass.pe",
-                Correo = "cajero@tiendasmass.pe",
+                UsuarioName = "cajero@onemass.demo",
+                Correo = "cajero@onemass.demo",
                 Nombre = "Cajero",
                 Apellidos = "Uno",
                 TipoDocumento = "DNI",
@@ -772,8 +772,8 @@ public sealed class RestablecerContrasenaAdminTests
             var deshabilitado = new Usuario
             {
                 UsuarioId = 98,
-                UsuarioName = "deshab@tiendasmass.pe",
-                Correo = "deshab@tiendasmass.pe",
+                UsuarioName = "deshab@onemass.demo",
+                Correo = "deshab@onemass.demo",
                 Nombre = "Usuario",
                 Apellidos = "Deshabilitado",
                 TipoDocumento = "DNI",
@@ -788,8 +788,8 @@ public sealed class RestablecerContrasenaAdminTests
             var inactivo = new Usuario
             {
                 UsuarioId = 99,
-                UsuarioName = "inactivo@tiendasmass.pe",
-                Correo = "inactivo@tiendasmass.pe",
+                UsuarioName = "inactivo@onemass.demo",
+                Correo = "inactivo@onemass.demo",
                 Nombre = "Usuario",
                 Apellidos = "Inactivo",
                 TipoDocumento = "DNI",
@@ -894,8 +894,8 @@ public sealed class RestablecerContrasenaAdminTests
             var admin = new Usuario
             {
                 UsuarioId = 2,
-                UsuarioName = "admin@tiendasmass.pe",
-                Correo = "admin@tiendasmass.pe",
+                UsuarioName = "admin@onemass.demo",
+                Correo = "admin@onemass.demo",
                 Nombre = "Admin",
                 Apellidos = "ERP",
                 TipoDocumento = "DNI",
@@ -910,8 +910,8 @@ public sealed class RestablecerContrasenaAdminTests
             var op = new Usuario
             {
                 UsuarioId = 20,
-                UsuarioName = "cajero@tiendasmass.pe",
-                Correo = "cajero@tiendasmass.pe",
+                UsuarioName = "cajero@onemass.demo",
+                Correo = "cajero@onemass.demo",
                 Nombre = "Cajero",
                 Apellidos = "Uno",
                 TipoDocumento = "DNI",

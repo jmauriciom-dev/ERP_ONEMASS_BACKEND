@@ -1,7 +1,7 @@
 -- Solo lectura. Comprueba los productos actuales y referencias antes de decidir borrados.
 SET NOCOUNT ON;
-IF DB_NAME() <> N'bd-erp-onemass-2026'
-    THROW 51100, 'Selecciona bd-erp-onemass-2026 antes de ejecutar.', 1;
+IF DB_NAME() <> N'ERP_OneMASS_Demo'
+    THROW 51100, 'Selecciona ERP_OneMASS_Demo antes de ejecutar.', 1;
 
 SELECT Id, SKU, Nombre, TipoCatalogo, Activo, Habilitado,
        CategoriaProductoId, UnidadMedidaId

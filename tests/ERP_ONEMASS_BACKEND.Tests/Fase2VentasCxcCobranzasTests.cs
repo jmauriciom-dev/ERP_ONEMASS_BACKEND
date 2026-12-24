@@ -687,7 +687,7 @@ internal sealed class Fase2Fixture : IAsyncDisposable
 
         Db.Proveedor.Add(new Proveedor
         {
-            ProveedorId = 4, Ruc = "20100055237", RazonSocial = "ALICORP S.A.A.",
+            ProveedorId = 4, Ruc = "20900000011", RazonSocial = "DISTRIBUIDORA ALIMENTOS DEMO S.A.C.",
             MonedaCodigo = "PEN", FechaCreacion = ahora, Habilitado = true, RowVersion = rv
         });
 

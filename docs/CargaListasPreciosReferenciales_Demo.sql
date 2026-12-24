@@ -6,7 +6,7 @@
 */
 SET NOCOUNT ON;
 DECLARE @Aplicar bit = 0;
-DECLARE @BaseEsperada sysname = N'bd-erp-onemass-2026';
+DECLARE @BaseEsperada sysname = N'ERP_OneMASS_Demo';
 
 IF DB_NAME() <> @BaseEsperada
     THROW 51070, 'La base seleccionada no es la base esperada. No se aplico la carga.', 1;
@@ -23,9 +23,9 @@ DECLARE @Empresas TABLE (
     PlazoDias int
 );
 INSERT INTO @Empresas VALUES
-    ('20100055237', N'ALICORP S.A.A.', N'Alicorp', 0.7000, 5),
-    ('20608300393', N'COMPAÑÍA FOOD RETAIL S.A.C.', N'Food Retail', 0.7300, 3),
-    ('20251995967', N'PERUANA DE MOLDEADOS S.A.C.', N'Pamolsa', 0.7600, 2);
+    ('20900000011', N'DISTRIBUIDORA ALIMENTOS DEMO S.A.C.', N'Alimentos Demo', 0.7000, 5),
+    ('20900000022', N'COMERCIAL RETAIL DEMO S.A.C.', N'Retail Demo', 0.7300, 3),
+    ('20900000033', N'ENVASES Y EMPAQUES DEMO S.A.C.', N'Empaques Demo', 0.7600, 2);
 
 -- Estos cinco insumos internos no tienen precio de venta. Los importes son
 -- bases de compra SIMULADAS para la demostración, no cotizaciones reales.
@@ -37,11 +37,11 @@ INSERT INTO @Insumos VALUES
     (N'PROD-029', 7.00),  -- Cinta de embalaje
     (N'PROD-030', 20.00); -- Papel térmico x10
 
--- El RUC 20251993748 no corresponde al RUC oficial de Pamolsa.
+-- El RUC 20900000034 no corresponde al RUC oficial de Empaques Demo.
 IF EXISTS (SELECT 1 FROM dbo.Proveedor
-           WHERE Ruc = '20251993748'
-             AND (UPPER(RazonSocial) LIKE '%PAMOLSA%' OR UPPER(RazonSocial) LIKE '%MOLDEADOS%'))
-    THROW 51073, 'Hay una ficha Pamolsa con otro RUC. Revisarla antes de la carga; este script no la modifica.', 1;
+           WHERE Ruc = '20900000034'
+             AND (UPPER(RazonSocial) LIKE '%EMPAQUES DEMO%' OR UPPER(RazonSocial) LIKE '%ENVASES%'))
+    THROW 51073, 'Hay una ficha Empaques Demo con otro RUC. Revisarla antes de la carga; este script no la modifica.', 1;
 
 SELECT DB_NAME() AS BaseActual, @Aplicar AS Aplicar,
        (SELECT COUNT(*) FROM dbo.Producto WHERE TipoCatalogo = 'MATERIAL' AND Activo = 1 AND Habilitado = 1 AND PrecioVentaBase > 0) AS MaterialesConPrecioVenta,

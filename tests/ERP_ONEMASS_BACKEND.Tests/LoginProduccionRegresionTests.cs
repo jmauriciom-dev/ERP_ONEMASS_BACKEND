@@ -37,13 +37,13 @@ public sealed class LoginProduccionRegresionTests
         var scopeQueLanza = new ThrowingSucursalScopeService();
         var ctrl = fx.CrearSeguridadController(scopeOverride: scopeQueLanza);
 
-        var res = await ctrl.Login(new LoginDto("admin@tiendasmass.pe", PwdValida));
+        var res = await ctrl.Login(new LoginDto("admin@onemass.demo", PwdValida));
         var ok = Assert.IsType<OkObjectResult>(res);
         var sesion = Assert.IsType<SesionDto>(ok.Value);
 
         Assert.False(string.IsNullOrWhiteSpace(sesion.Token));
         Assert.Equal(64, sesion.Token.Length);
-        Assert.Equal("admin@tiendasmass.pe", sesion.Usuario.Correo);
+        Assert.Equal("admin@onemass.demo", sesion.Usuario.Correo);
         Assert.Equal(0, scopeQueLanza.Invocaciones);
     }
 
@@ -53,7 +53,7 @@ public sealed class LoginProduccionRegresionTests
         await using var fx = await RegresionFixture.CrearAsync();
         var ctrl = fx.CrearSeguridadController();
 
-        var res = await ctrl.Login(new LoginDto("admin@tiendasmass.pe", "ClaveIncorrecta#999"));
+        var res = await ctrl.Login(new LoginDto("admin@onemass.demo", "ClaveIncorrecta#999"));
         var unauth = Assert.IsType<UnauthorizedObjectResult>(res);
         Assert.Equal(StatusCodes.Status401Unauthorized, unauth.StatusCode);
         Assert.Contains("Correo o contraseña incorrectos.", unauth.Value?.ToString(), StringComparison.Ordinal);
@@ -65,7 +65,7 @@ public sealed class LoginProduccionRegresionTests
         await using var fx = await RegresionFixture.CrearAsync();
 
         // Login anónimo funciona normalmente incluso para una cuenta con ACCESO_GENERAL_PRUEBAS
-        var sesion = await fx.Servicio.LoginAsync(new LoginDto("usugeneral@tiendasmass.pe", PwdValida));
+        var sesion = await fx.Servicio.LoginAsync(new LoginDto("usugeneral@onemass.demo", PwdValida));
         Assert.NotNull(sesion);
         Assert.Equal(64, sesion!.Token.Length);
 
@@ -99,7 +99,7 @@ public sealed class LoginProduccionRegresionTests
     {
         await using var fx = await RegresionFixture.CrearAsync();
 
-        var sesion = await fx.Servicio.LoginAsync(new LoginDto("sin.sucursal@tiendasmass.pe", PwdValida));
+        var sesion = await fx.Servicio.LoginAsync(new LoginDto("sin.sucursal@onemass.demo", PwdValida));
         Assert.NotNull(sesion);
 
         var auth = await AutenticarTokenAsync(fx.Db, sesion!.Token, Environments.Production);
@@ -283,8 +283,8 @@ public sealed class LoginProduccionRegresionTests
             var admin = new Usuario
             {
                 UsuarioId = 2,
-                UsuarioName = "admin@tiendasmass.pe",
-                Correo = "admin@tiendasmass.pe",
+                UsuarioName = "admin@onemass.demo",
+                Correo = "admin@onemass.demo",
                 Nombre = "Admin",
                 Apellidos = "ERP",
                 TipoDocumento = "DNI",
@@ -299,8 +299,8 @@ public sealed class LoginProduccionRegresionTests
             var pruebas = new Usuario
             {
                 UsuarioId = 3,
-                UsuarioName = "usugeneral@tiendasmass.pe",
-                Correo = "usugeneral@tiendasmass.pe",
+                UsuarioName = "usugeneral@onemass.demo",
+                Correo = "usugeneral@onemass.demo",
                 Nombre = "Usuario",
                 Apellidos = "General",
                 TipoDocumento = "DNI",
@@ -315,8 +315,8 @@ public sealed class LoginProduccionRegresionTests
             var sinSucursal = new Usuario
             {
                 UsuarioId = 30,
-                UsuarioName = "sin.sucursal@tiendasmass.pe",
-                Correo = "sin.sucursal@tiendasmass.pe",
+                UsuarioName = "sin.sucursal@onemass.demo",
+                Correo = "sin.sucursal@onemass.demo",
                 Nombre = "Sin",
                 Apellidos = "Sucursal",
                 TipoDocumento = "DNI",

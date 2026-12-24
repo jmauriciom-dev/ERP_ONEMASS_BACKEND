@@ -8,8 +8,8 @@ DECLARE @Aplicar bit = 0;
 DECLARE @SucursalId int;
 DECLARE @Cantidad int = 0;
 
-IF DB_NAME() <> N'bd-erp-onemass-2026'
-    THROW 51001, 'Base incorrecta: seleccione bd-erp-onemass-2026.', 1;
+IF DB_NAME() <> N'ERP_OneMASS_Demo'
+    THROW 51001, 'Base incorrecta: seleccione ERP_OneMASS_Demo.', 1;
 
 IF OBJECT_ID(N'dbo.SolicitudPedido', N'U') IS NULL
     OR COL_LENGTH(N'dbo.SolicitudPedido', N'SucursalId') IS NULL

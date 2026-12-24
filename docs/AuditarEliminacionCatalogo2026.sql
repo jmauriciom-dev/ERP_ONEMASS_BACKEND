@@ -1,7 +1,7 @@
 -- Solo lectura: dependencias de los tres productos ajenos al catálogo acordado.
 SET NOCOUNT ON;
-IF DB_NAME() <> N'bd-erp-onemass-2026'
-    THROW 51200, 'Selecciona bd-erp-onemass-2026.', 1;
+IF DB_NAME() <> N'ERP_OneMASS_Demo'
+    THROW 51200, 'Selecciona ERP_OneMASS_Demo.', 1;
 
 SELECT DB_NAME() AS BaseSeleccionada, Id, SKU, Nombre
 FROM dbo.Producto WHERE Id IN (1,2,3);
