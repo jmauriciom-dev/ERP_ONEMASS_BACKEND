@@ -19,20 +19,6 @@ Backend API REST del sistema **ERP OneMASS**, orientado a la gestión integral d
 
 ---
 
-## Mi participación / Módulos desarrollados
-
-> _Sección lista para completar con tu aporte individual antes de presentar el repositorio en tu portafolio:_
-
-- **Rol en el equipo:** `[Completar: ej. Desarrollador Backend / Arquitecto de Finanzas y Seguridad]`
-- **Módulos desarrollados / liderados:**
-  - `[Completar: ej. Seguridad — Autenticación por sesiones, restablecimiento administrativo de contraseña y cambio obligatorio]`
-  - `[Completar: ej. Cuentas por Pagar e Integraciones — Ingreso dual de facturas XML UBL y simulador]`
-  - `[Completar: ej. Pagos, Tesorería y/o Contabilidad — especificar endpoints, servicios y reglas de negocio]`
-- **Principales logros técnicos:**
-  - `[Completar: ej. diseño de control de concurrencia optimista con RowVersion, pruebas automatizadas, resiliencia ante microcortes en SQL Server, etc.]`
-
----
-
 ## Arquitectura y módulos implementados
 
 La API sigue una arquitectura modular por dominio con controladores delgados, capa de acceso a datos (`Data/AccesoDatos`), servicios de dominio (`Servicios`), DTOs desacoplados de las entidades EF Core (`Models/DTOs` vs. `Models/Entidades`) y configuración explícita de mapeos en `Data/Configuraciones`.
